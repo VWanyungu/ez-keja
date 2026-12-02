@@ -25,7 +25,7 @@ interface GlyphProps {
  * An icon with no background, drawn from the SVG's shape as a mask so it can take a bright fill
  * that stays legible on any photo. The soft shadow sits on a wrapper because a mask would clip it.
  */
-function Glyph({ src, label, className, wrapperClassName }: GlyphProps) {
+export function Glyph({ src, label, className, wrapperClassName }: GlyphProps) {
   // Quoted: Vite inlines small SVGs as data URIs, and an unquoted url() with parentheses is dropped.
   const mask = `url("${src}")`;
   return (

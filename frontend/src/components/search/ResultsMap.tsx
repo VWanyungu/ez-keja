@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LngLatBounds, Map as MapLibreMap, Marker, setWorkerUrl, type StyleSpecification } from 'maplibre-gl';
-import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import { LngLatBounds, Map as MapLibreMap, Marker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Link } from 'react-router-dom';
 import closeUrl from '@/assets/icons/close.svg';
@@ -9,12 +8,10 @@ import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
 import { formatRent } from '@/lib/format';
 import { clusterBuildings, formatPinPrice } from '@/lib/map-clusters';
+import { MAP_STYLE_URLS, resolveMapTransform } from '@/lib/map-style';
 import { cn } from '@/lib/utils';
 import type { Area } from '@/types/reference';
 import type { BuildingCard } from '@/types/search';
-
-// Vite pre-bundles maplibre-gl into .vite/deps/, breaking its relative worker URL lookup.
-setWorkerUrl(maplibreWorkerUrl);
 
 interface ResultsMapProps {
   buildings: BuildingCard[];
@@ -27,76 +24,6 @@ interface ResultsMapProps {
 // MapLibre uses [lng, lat] order.
 const NGONG_CENTRE: [number, number] = [36.6569, -1.3617];
 const DEFAULT_ZOOM = 12;
-
-const STYLE_URLS = {
-  dark: 'https://tiles.openfreemap.org/styles/dark',
-  light: 'https://tiles.openfreemap.org/styles/positron',
-} as const;
-
-const DARK_FILL_OVERRIDES: Record<string, string> = {
-  water: '#1a2426',
-  landuse_residential: '#2a3030',
-  landcover_wood: '#27332e',
-  landuse_park: '#27332e',
-  building: '#323a39',
-};
-
-const DARK_LINE_OVERRIDES: Record<string, string> = {
-  waterway: '#253639',
-  highway_path: '#485251',
-  highway_minor: '#4b5655',
-  highway_major_casing: '#6d7a78',
-  highway_major_inner: '#3c4645',
-  highway_major_subtle: '#5a6664',
-  highway_motorway_casing: '#7d8a88',
-  highway_motorway_inner: '#404b4a',
-  highway_motorway_subtle: '#626e6c',
-  boundary_state: '#5a6664',
-  'boundary_country_z0-4': '#687573',
-  'boundary_country_z5-': '#687573',
-};
-
-const PROMINENT_LABELS = new Set([
-  'place_town',
-  'place_city',
-  'place_city_large',
-  'place_state',
-  'place_country_other',
-  'place_country_minor',
-  'place_country_major',
-]);
-
-/**
- * OpenFreeMap's default `dark` style uses #0c0c0c land and #181818 minor roads, which are too dark
- * to read easily. Lift the charcoal tones and label contrast to match KHunt's dark surfaces.
- */
-function enhanceDarkStyle(nextStyle: StyleSpecification): StyleSpecification {
-  return {
-    ...nextStyle,
-    layers: nextStyle.layers.map((layer) => {
-      if (layer.type === 'background') {
-        return { ...layer, paint: { ...layer.paint, 'background-color': '#242929' } };
-      }
-      if (layer.type === 'fill' && DARK_FILL_OVERRIDES[layer.id]) {
-        return { ...layer, paint: { ...layer.paint, 'fill-color': DARK_FILL_OVERRIDES[layer.id] } };
-      }
-      if (layer.type === 'line' && DARK_LINE_OVERRIDES[layer.id]) {
-        return { ...layer, paint: { ...layer.paint, 'line-color': DARK_LINE_OVERRIDES[layer.id] } };
-      }
-      if (layer.type === 'symbol' && layer.paint && 'text-color' in layer.paint) {
-        return {
-          ...layer,
-          paint: {
-            ...layer.paint,
-            'text-color': PROMINENT_LABELS.has(layer.id) ? '#d6dfdf' : '#a8b5b4',
-            'text-halo-color': 'rgba(20, 25, 25, 0.88)',
-          },
-        };
-      }
-      return layer;
-    }),
-  };
-}
 
 function buildPinElement(label: string, active: boolean): HTMLButtonElement {
   const wrapper = document.createElement('button');
@@ -194,8 +121,8 @@ export function ResultsMap({
 
     const map = new MapLibreMap({
       container: el,
-      style: STYLE_URLS[styleThemeRef.current],
-      transformStyle: (_prev, next) => (styleThemeRef.current === 'dark' ? enhanceDarkStyle(next) : next),
+      style: MAP_STYLE_URLS[styleThemeRef.current],
+      transformStyle: resolveMapTransform(styleThemeRef.current),
       center: NGONG_CENTRE,
       zoom: DEFAULT_ZOOM,
       attributionControl: { compact: true },
@@ -230,8 +157,8 @@ export function ResultsMap({
     const map = mapRef.current;
     if (!map || styleThemeRef.current === resolvedTheme) return;
     styleThemeRef.current = resolvedTheme;
-    map.setStyle(STYLE_URLS[resolvedTheme], {
-      transformStyle: (_prev, next) => (resolvedTheme === 'dark' ? enhanceDarkStyle(next) : next),
+    map.setStyle(MAP_STYLE_URLS[resolvedTheme], {
+      transformStyle: resolveMapTransform(resolvedTheme),
     });
   }, [resolvedTheme]);
 

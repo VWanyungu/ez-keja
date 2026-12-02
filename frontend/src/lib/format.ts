@@ -3,7 +3,7 @@ import type { SpaceCategory } from '@/types/reference';
 import type { BuildingCard } from '@/types/search';
 
 /** The API carries both names, so categories switch language with the UI. */
-export const categoryName = (category: SpaceCategory, language: Language) =>
+export const categoryName = (category: Pick<SpaceCategory, 'nameEn' | 'nameSw'>, language: Language) =>
   language === 'sw' ? category.nameSw : category.nameEn;
 
 const MS_PER_DAY = 86_400_000;
