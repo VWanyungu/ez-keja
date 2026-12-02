@@ -12,6 +12,10 @@ const buttonVariants = cva(
         default: 'border-2 border-background bg-primary text-primary-foreground shadow-cta hover:bg-primary-dark',
         outline: 'bg-card text-foreground ring-1 ring-foreground/10 hover:bg-muted',
         ghost: 'text-foreground hover:bg-muted',
+        // The primary button without the keyline and ring: one flat teal fill, for the lister pages.
+        solid: 'bg-primary text-primary-foreground hover:bg-primary-dark',
+        // A tinted fill with no outline: the secondary button on the lister pages.
+        soft: 'bg-muted text-foreground hover:bg-tint',
       },
       size: {
         default: 'px-4 py-1.5',
