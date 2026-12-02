@@ -20,7 +20,7 @@ const WHEN_OPTIONS: { id: CommuteWhen; labelKey: 'commute.now' | 'commute.mornin
 ];
 
 const dropdownTrigger =
-  'rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground transition-colors duration-300 ease-fluid hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring';
+  'rounded-xl bg-background px-3 py-2.5 text-sm text-foreground transition-colors duration-300 ease-fluid hover:bg-background/60 focus-visible:ring-2 focus-visible:ring-ring';
 
 const MODES: { id: CommuteMode; labelKey: 'commute.transit' | 'commute.drive' | 'commute.walk' }[] = [
   { id: 'transit', labelKey: 'commute.transit' },
@@ -60,7 +60,8 @@ export function BuildingCommuteCard({ buildingId, buildingName, areaName, locati
   };
 
   return (
-    <aside className={cn('flex flex-col gap-5 rounded-3xl border border-border bg-card p-6 shadow-panel', className)}>
+    // Separation is tonal, not a border: a soft tray, with lighter surfaces for the controls inside it.
+    <aside className={cn('flex flex-col gap-5 rounded-[28px] bg-muted/50 p-6', className)}>
       <h2 className="text-lg font-semibold tracking-tight text-foreground">{t('commute.title')}</h2>
 
       {/* Time and mode */}
@@ -115,7 +116,7 @@ export function BuildingCommuteCard({ buildingId, buildingName, areaName, locati
 
           <div className="min-w-0">
             {query.isFetching ? (
-              <span className="inline-flex items-center rounded-lg bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground">
+              <span className="inline-flex items-center rounded-lg bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground">
                 {t('common.loading')}…
               </span>
             ) : data?.available && activeResult?.available ? (
@@ -133,7 +134,7 @@ export function BuildingCommuteCard({ buildingId, buildingName, areaName, locati
         </div>
 
         {editing ? (
-          <form onSubmit={submitDestination} className="flex items-center gap-2 rounded-2xl bg-muted p-2.5">
+          <form onSubmit={submitDestination} className="flex items-center gap-2 rounded-2xl bg-background p-2.5">
             <input
               type="text"
               value={draftDestination}
@@ -157,7 +158,7 @@ export function BuildingCommuteCard({ buildingId, buildingName, areaName, locati
               setDraftDestination(destination);
               setEditing(true);
             }}
-            className="flex w-full items-center gap-3.5 rounded-2xl bg-muted px-2 py-3 text-left transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex w-full items-center gap-3.5 rounded-2xl bg-background px-2 py-3 text-left transition-colors duration-300 ease-fluid hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="flex size-7 shrink-0 items-center justify-center">
               <span className="flex size-5 items-center justify-center rounded-full border-2 border-foreground">
