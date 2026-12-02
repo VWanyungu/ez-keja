@@ -18,6 +18,7 @@ const config: Config = {
         line: 'hsl(var(--line))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
+        destructive: 'hsl(var(--destructive))',
         primary: {
           DEFAULT: 'hsl(var(--primary))',
           foreground: 'hsl(var(--primary-foreground))',

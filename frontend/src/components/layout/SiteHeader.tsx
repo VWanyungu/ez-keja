@@ -2,6 +2,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { LanguageSwitch } from '@/components/layout/LanguageSwitch';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { Button } from '@/components/ui/button';
+import { useLogout } from '@/hooks/queries/use-auth';
+import { useSession } from '@/hooks/queries/use-session';
 import { useLanguage } from '@/hooks/use-language';
 import { useScrolled } from '@/hooks/use-scrolled';
 import type { MessageKey } from '@/i18n/messages';
@@ -22,6 +24,8 @@ export function SiteHeader() {
   const { pathname } = useLocation();
   const { t } = useLanguage();
   const scrolled = useScrolled();
+  const { user, isPending } = useSession();
+  const { mutate: logout, isPending: isLoggingOut } = useLogout();
   // "Find a rental" is the section both the home page and the search results belong to.
   const isActive = (to: string) => (to === '/search' ? pathname === '/' || pathname.startsWith('/search') : pathname.startsWith(to));
 
@@ -63,12 +67,26 @@ export function SiteHeader() {
           </nav>
         </div>
         <div className="flex items-center gap-5">
-          <Link to="/login" className="text-sm font-medium transition-colors duration-500 ease-fluid hover:text-primary">
-            {t('nav.login')}
-          </Link>
-          <Button asChild>
-            <Link to="/register">{t('nav.register')}</Link>
-          </Button>
+          {user ? (
+            <>
+              <span className="hidden max-w-[140px] truncate text-sm font-medium sm:inline">{user.displayName}</span>
+              <Button variant="outline" disabled={isLoggingOut} onClick={() => logout()}>
+                {t('nav.logout')}
+              </Button>
+            </>
+          ) : (
+            // Nothing while the session is still loading, so a signed-in visitor never sees these flash.
+            !isPending && (
+              <>
+                <Link to="/login" className="text-sm font-medium transition-colors duration-500 ease-fluid hover:text-primary">
+                  {t('nav.login')}
+                </Link>
+                <Button asChild>
+                  <Link to="/register">{t('nav.register')}</Link>
+                </Button>
+              </>
+            )
+          )}
         </div>
       </header>
     </>

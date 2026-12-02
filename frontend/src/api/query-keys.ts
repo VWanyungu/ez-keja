@@ -1,4 +1,5 @@
 export const queryKeys = {
+  session: ['session'] as const,
   reference: {
     areas: ['reference', 'areas'] as const,
     currencies: ['reference', 'currencies'] as const,

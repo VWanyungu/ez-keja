@@ -16,6 +16,7 @@
     /* A firmer hairline than border/default, for the outline of the search controls. */
     --line: 220 10% 80%;
     --ring: 172 69% 28%;
+    --destructive: 0 72% 45%; /* form errors */
     --primary: 172 69% 28%; /* teal/600 */
     --primary-foreground: 0 0% 100%;
     --primary-dark: 172 72% 21%; /* teal/700 */
@@ -42,6 +43,7 @@
     --input: 200 8% 19%;
     --line: 200 8% 30%;
     --ring: 172 55% 48%;
+    --destructive: 0 70% 62%;
     --primary: 172 60% 34%;
     --primary-foreground: 0 0% 100%;
     --primary-dark: 172 62% 27%;
