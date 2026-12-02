@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useLanguage } from '@/hooks/use-language';
 import { formatMoney } from '@/lib/building-summary';
 import { categoryName, formatUpdated } from '@/lib/format';
@@ -19,7 +20,11 @@ export function SpaceTypeCard({ spaceType, canCall, onCall }: SpaceTypeCardProps
       {/* Top row: tagline pill + call button */}
       <div className="flex h-[68px] items-stretch gap-2.5">
         <div className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-[32px] bg-muted px-6">
-          <h3 className="truncate text-[15px] font-medium text-foreground">{spaceType.name}</h3>
+          <h3 className="truncate text-[15px] font-medium text-foreground">
+          <Link to={`/space-types/${spaceType.id}`} className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {spaceType.name}
+          </Link>
+        </h3>
           {spaceType.sizeSqm !== null && (
             <span className="shrink-0 text-xs font-medium text-muted-foreground">{spaceType.sizeSqm} m²</span>
           )}
@@ -45,7 +50,13 @@ export function SpaceTypeCard({ spaceType, canCall, onCall }: SpaceTypeCardProps
       </div>
 
       {/* Middle photo */}
-      <div className="relative h-[240px] w-full overflow-hidden rounded-[32px] bg-muted">
+      {/* Same destination as the title link, so the photo is a mouse target only. */}
+      <Link
+        to={`/space-types/${spaceType.id}`}
+        tabIndex={-1}
+        aria-hidden
+        className="relative block h-[240px] w-full overflow-hidden rounded-[32px] bg-muted"
+      >
         {spaceType.photo ? (
           <img
             src={spaceType.photo.medium}
@@ -61,7 +72,7 @@ export function SpaceTypeCard({ spaceType, canCall, onCall }: SpaceTypeCardProps
           </div>
         )}
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-black/20" />
-      </div>
+      </Link>
 
       {/* Bottom row: vacancy counter + info bar */}
       <div className="flex h-[68px] items-stretch gap-2.5">

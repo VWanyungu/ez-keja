@@ -5,10 +5,14 @@ import type {
   CommuteWhen,
   PublicBuildingPage,
   PublicServicesResponse,
+  PublicSpaceTypePage,
 } from '@/types/building';
 
 export const getPublicBuilding = (buildingId: string) =>
   api<PublicBuildingPage>(`/buildings/${encodeURIComponent(buildingId)}/public`);
+
+export const getPublicSpaceType = (spaceTypeId: string) =>
+  api<PublicSpaceTypePage>(`/space-types/${encodeURIComponent(spaceTypeId)}/public`);
 
 export const recordContactEvent = (buildingId: string, spaceTypeId?: string | null) =>
   api<void>(`/buildings/${encodeURIComponent(buildingId)}/contact-events`, {

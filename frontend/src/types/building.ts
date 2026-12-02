@@ -29,6 +29,16 @@ export interface PublicSpaceType {
   photo: PhotoUrls | null;
 }
 
+/** `GET /space-types/:id/public`: one space type with its own photos, plus the building it sits in. */
+export interface PublicSpaceTypePage extends Omit<PublicSpaceType, 'photo'> {
+  building: { id: string; name: string; area: { id: string; name: string } };
+  photos: PublicPhoto[];
+  management: { type: ManagementType; name: string | null; profileUserId: string | null };
+  verification: { account: string; building: string };
+  /** Null when Fully let: no contact actions. */
+  contact: PublicContact | null;
+}
+
 export interface PublicBuildingPage {
   id: string;
   name: string;

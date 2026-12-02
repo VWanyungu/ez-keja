@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '@/components/i18n/LanguageProvider';
 import { SpaceTypeCard } from './SpaceTypeCard';
@@ -32,9 +33,11 @@ describe('SpaceTypeCard', () => {
     const spaceType = makeType();
 
     render(
-      <LanguageProvider>
-        <SpaceTypeCard spaceType={spaceType} canCall onCall={onCall} />
-      </LanguageProvider>,
+      <MemoryRouter>
+        <LanguageProvider>
+          <SpaceTypeCard spaceType={spaceType} canCall onCall={onCall} />
+        </LanguageProvider>
+      </MemoryRouter>,
     );
 
     expect(screen.getByText('Bedsitter · Type A')).toBeInTheDocument();
@@ -48,13 +51,15 @@ describe('SpaceTypeCard', () => {
 
   it('hides the call button and labels Fully let when vacantCount is 0', () => {
     render(
-      <LanguageProvider>
-        <SpaceTypeCard
-          spaceType={makeType({ vacantCount: 0, fullyLet: true })}
-          canCall
-          onCall={vi.fn()}
-        />
-      </LanguageProvider>,
+      <MemoryRouter>
+        <LanguageProvider>
+          <SpaceTypeCard
+            spaceType={makeType({ vacantCount: 0, fullyLet: true })}
+            canCall
+            onCall={vi.fn()}
+          />
+        </LanguageProvider>
+      </MemoryRouter>,
     );
 
     expect(screen.getByText('Fully let')).toBeInTheDocument();

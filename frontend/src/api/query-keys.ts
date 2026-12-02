@@ -12,6 +12,7 @@ export const queryKeys = {
   buildings: {
     detail: (id: string) => ['buildings', 'public', id] as const,
     commute: (id: string, query: string) => ['buildings', 'commute', id, query] as const,
+    spaceType: (id: string) => ['space-types', 'public', id] as const,
     services: (areaId?: string) => ['services', areaId ?? 'all'] as const,
   },
 } as const;

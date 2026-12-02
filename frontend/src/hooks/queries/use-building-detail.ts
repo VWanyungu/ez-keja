@@ -4,6 +4,7 @@ import {
   getCommute,
   getPublicBuilding,
   getPublicServices,
+  getPublicSpaceType,
   recordContactEvent,
   type CommuteRequestParams,
 } from '@/api/buildings';
@@ -14,6 +15,14 @@ export function usePublicBuilding(buildingId: string | undefined) {
     queryKey: queryKeys.buildings.detail(buildingId ?? ''),
     queryFn: () => getPublicBuilding(buildingId!),
     enabled: Boolean(buildingId),
+  });
+}
+
+export function usePublicSpaceType(spaceTypeId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.buildings.spaceType(spaceTypeId ?? ''),
+    queryFn: () => getPublicSpaceType(spaceTypeId!),
+    enabled: Boolean(spaceTypeId),
   });
 }
 

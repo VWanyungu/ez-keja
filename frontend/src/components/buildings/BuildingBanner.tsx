@@ -4,6 +4,7 @@ import clockUrl from '@/assets/icons/clock.svg';
 import sealUrl from '@/assets/icons/seal.svg';
 import { Glyph } from '@/components/buildings/BuildingCard';
 import { useLanguage } from '@/hooks/use-language';
+import { useShare } from '@/hooks/use-share';
 import { formatMoney, startingRentLabel, type GalleryPhoto } from '@/lib/building-summary';
 import { cn } from '@/lib/utils';
 import type { PublicBuildingPage } from '@/types/building';
@@ -27,7 +28,7 @@ const badgeCore = 'flex size-5 items-center justify-center rounded-full shadow-[
 export function BuildingBanner({ building, photos, onOpenGallery, onOpenMap }: BuildingBannerProps) {
   const { t } = useLanguage();
   const [index, setIndex] = useState(0);
-  const [copied, setCopied] = useState(false);
+  const { share, copied } = useShare();
 
   const safeIndex = photos.length > 0 ? index % photos.length : 0;
   const activePhoto = photos[safeIndex];
@@ -38,25 +39,6 @@ export function BuildingBanner({ building, photos, onOpenGallery, onOpenMap }: B
   const stepPhoto = (delta: number) => {
     if (photos.length <= 1) return;
     setIndex((prev) => (prev + delta + photos.length) % photos.length);
-  };
-
-  const handleShare = async () => {
-    const url = window.location.href;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: building.name, url });
-        return;
-      } catch {
-        // User cancelled or share unsupported; fall back to clipboard.
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard blocked in restricted contexts.
-    }
   };
 
   return (
@@ -91,7 +73,7 @@ export function BuildingBanner({ building, photos, onOpenGallery, onOpenMap }: B
           <span>{t('building.back')}</span>
         </Link>
 
-        <button type="button" onClick={handleShare} className={pillButton}>
+        <button type="button" onClick={() => share(building.name)} className={pillButton}>
           <svg viewBox="0 0 16 16" fill="none" className="size-4" aria-hidden>
             <path
               d="M11.5 5.5a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5ZM4.5 9.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5ZM11.5 14a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5ZM6.05 8.88l3.9 2.24M9.95 4.88l-3.9 2.24"

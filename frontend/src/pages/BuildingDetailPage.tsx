@@ -9,6 +9,7 @@ import {
   BuildingGalleryModal,
   BuildingLocationModal,
 } from '@/components/buildings/BuildingMediaModals';
+import { DetailPill } from '@/components/buildings/DetailPill';
 import { NearbyServicesSection } from '@/components/buildings/NearbyServicesSection';
 import { SpaceTypeCard } from '@/components/buildings/SpaceTypeCard';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -21,17 +22,6 @@ import { useLanguage } from '@/hooks/use-language';
 import { collectBuildingPhotos, formatMoney, startingRentLabel } from '@/lib/building-summary';
 import { formatUpdated } from '@/lib/format';
 import type { PublicBuildingPage, PublicSpaceType } from '@/types/building';
-
-function DetailPill({ icon, text }: { icon: React.ReactNode; text: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 rounded-[20px] bg-muted px-5 py-4">
-      <span className="shrink-0 text-muted-foreground" aria-hidden>
-        {icon}
-      </span>
-      <span className="min-w-0 text-sm font-medium text-foreground">{text}</span>
-    </div>
-  );
-}
 
 function MoreInArea({ building }: { building: PublicBuildingPage }) {
   const { t } = useLanguage();
