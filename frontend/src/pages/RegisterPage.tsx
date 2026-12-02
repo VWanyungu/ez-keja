@@ -10,11 +10,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useRegister } from '@/hooks/queries/use-auth';
 import { useLanguage } from '@/hooks/use-language';
-import { LANGUAGES } from '@/i18n/messages';
+import { LANGUAGE_NAMES, LANGUAGES } from '@/i18n/messages';
 import { createRegisterSchema, normalizePhone, type RegisterValues } from '@/schemas/auth';
-
-// Each language is named in itself, whatever the page is showing.
-const LANGUAGE_NAMES = { en: 'English', sw: 'Kiswahili' } as const;
 
 export default function RegisterPage() {
   const { language, t } = useLanguage();

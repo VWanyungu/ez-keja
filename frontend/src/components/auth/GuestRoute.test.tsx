@@ -10,7 +10,15 @@ import { GuestRoute } from './GuestRoute';
 
 vi.mock('@/api/auth', () => ({ getSession: vi.fn() }));
 
-const me: Me = { id: 'u-1', email: 'amina@example.com', displayName: 'Amina', roles: ['client'] };
+const me: Me = {
+  id: 'u-1',
+  email: 'amina@example.com',
+  displayName: 'Amina',
+  phone: null,
+  language: 'en',
+  roles: ['client'],
+  consent: { currentNoticeVersion: null, acceptedAt: null },
+};
 
 function renderAt(path: string) {
   render(

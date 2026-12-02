@@ -1,8 +1,8 @@
 import { Link, useLocation } from 'react-router-dom';
 import { LanguageSwitch } from '@/components/layout/LanguageSwitch';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
+import { UserAvatar } from '@/components/shared/UserAvatar';
 import { Button } from '@/components/ui/button';
-import { useLogout } from '@/hooks/queries/use-auth';
 import { useSession } from '@/hooks/queries/use-session';
 import { useLanguage } from '@/hooks/use-language';
 import { useScrolled } from '@/hooks/use-scrolled';
@@ -12,7 +12,6 @@ import { cn } from '@/lib/utils';
 const LINKS: { label: MessageKey; to: string }[] = [
   { label: 'nav.findRental', to: '/search' },
   { label: 'nav.services', to: '/services' },
-  { label: 'nav.howItWorks', to: '/how-it-works' },
 ];
 
 /**
@@ -25,7 +24,6 @@ export function SiteHeader() {
   const { t } = useLanguage();
   const scrolled = useScrolled();
   const { user, isPending } = useSession();
-  const { mutate: logout, isPending: isLoggingOut } = useLogout();
   // "Find a rental" is the section both the home page and the search results belong to.
   const isActive = (to: string) => (to === '/search' ? pathname === '/' || pathname.startsWith('/search') : pathname.startsWith(to));
 
@@ -68,12 +66,13 @@ export function SiteHeader() {
         </div>
         <div className="flex items-center gap-5">
           {user ? (
-            <>
-              <span className="hidden max-w-[140px] truncate text-sm font-medium sm:inline">{user.displayName}</span>
-              <Button variant="outline" disabled={isLoggingOut} onClick={() => logout()}>
-                {t('nav.logout')}
-              </Button>
-            </>
+            <Link
+              to="/account"
+              aria-label={t('nav.account')}
+              className="rounded-full transition-transform duration-500 ease-fluid hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
+            >
+              <UserAvatar name={user.displayName} className="size-10 text-base" />
+            </Link>
           ) : (
             // Nothing while the session is still loading, so a signed-in visitor never sees these flash.
             !isPending && (

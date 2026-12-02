@@ -2,6 +2,9 @@ export type Language = 'en' | 'sw';
 
 export const LANGUAGES: readonly Language[] = ['en', 'sw'];
 
+// Each language is named in itself, whatever the page is showing.
+export const LANGUAGE_NAMES = { en: 'English', sw: 'Kiswahili' } as const satisfies Record<Language, string>;
+
 /** English is the source of truth: its keys define every message the UI can show. */
 export const en = {
   // Header
@@ -11,7 +14,6 @@ export const en = {
   'nav.findRental': 'Find a rental',
   'nav.commercial': 'Commercial',
   'nav.services': 'Services',
-  'nav.howItWorks': 'How it works',
   'nav.login': 'Log in',
   'nav.register': 'Register',
   'language.label': 'Language',
@@ -182,6 +184,26 @@ export const en = {
   'services.listed': 'Want your business listed here?',
   'services.contactKhunt': 'Contact KHunt',
 
+  // My account
+  'nav.account': 'My account',
+  'account.emailLocked': 'Your email cannot be changed here.',
+  'account.save': 'Save changes',
+  'account.saving': 'Saving…',
+  'account.saved': 'Profile updated',
+  'account.privacy.title': 'Privacy and your data',
+  'account.privacy.notice': 'Privacy Notice',
+  'account.privacy.read': 'Read notice',
+  'account.privacy.export': 'Download my data',
+  'account.privacy.exportAction': 'Request export',
+  'account.privacy.correction': 'Correct my data',
+  'account.privacy.correctionAction': 'Request correction',
+  'account.privacy.deletion': 'Delete my account',
+  'account.privacy.deletionAction': 'Request deletion',
+  'account.privacy.confirmDeletion': 'Yes, delete',
+  'account.privacy.cancel': 'Cancel',
+  'account.privacy.pending': 'Request open',
+  'account.privacy.requested': 'Request received. We will update you by email.',
+
   // Login and register
   'nav.logout': 'Log out',
   'auth.tabs': 'Account',
@@ -267,7 +289,6 @@ export const sw: Partial<Record<MessageKey, string>> = {
   'nav.findRental': 'Tafuta nyumba ya kupanga',
   'nav.commercial': 'Biashara',
   'nav.services': 'Huduma',
-  'nav.howItWorks': 'Jinsi inavyofanya kazi',
   'nav.login': 'Ingia',
   'nav.register': 'Jisajili',
   'language.label': 'Lugha',
@@ -431,6 +452,25 @@ export const sw: Partial<Record<MessageKey, string>> = {
   'services.emptyBody': 'Hakuna watoa huduma wanaolingana na uchaguzi huu. Jaribu eneo au aina nyingine.',
   'services.listed': 'Unataka biashara yako ionekane hapa?',
   'services.contactKhunt': 'Wasiliana na KHunt',
+
+  'nav.account': 'Akaunti yangu',
+  'account.emailLocked': 'Barua pepe yako haiwezi kubadilishwa hapa.',
+  'account.save': 'Hifadhi mabadiliko',
+  'account.saving': 'Inahifadhi…',
+  'account.saved': 'Wasifu umesasishwa',
+  'account.privacy.title': 'Faragha na data yako',
+  'account.privacy.notice': 'Notisi ya Faragha',
+  'account.privacy.read': 'Soma notisi',
+  'account.privacy.export': 'Pakua data yangu',
+  'account.privacy.exportAction': 'Omba nakala',
+  'account.privacy.correction': 'Sahihisha data yangu',
+  'account.privacy.correctionAction': 'Omba marekebisho',
+  'account.privacy.deletion': 'Futa akaunti yangu',
+  'account.privacy.deletionAction': 'Omba kufuta',
+  'account.privacy.confirmDeletion': 'Ndiyo, futa',
+  'account.privacy.cancel': 'Ghairi',
+  'account.privacy.pending': 'Ombi liko wazi',
+  'account.privacy.requested': 'Ombi limepokelewa. Tutakujulisha kwa barua pepe.',
 
   'nav.logout': 'Toka',
   'auth.tabs': 'Akaunti',
