@@ -7,6 +7,7 @@ import { DetailPill } from '@/components/buildings/DetailPill';
 import { SpaceTypeCard } from '@/components/buildings/SpaceTypeCard';
 import { UnitGallery } from '@/components/buildings/UnitGallery';
 import { UnitPriceCard } from '@/components/buildings/UnitPriceCard';
+import { Breadcrumb } from '@/components/shared/Breadcrumb';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { LoadingState } from '@/components/shared/LoadingState';
@@ -18,8 +19,6 @@ import { useShare } from '@/hooks/use-share';
 import type { GalleryPhoto } from '@/lib/building-summary';
 import { categoryName, formatUpdated } from '@/lib/format';
 import type { PublicSpaceType } from '@/types/building';
-
-const crumb = 'underline decoration-1 underline-offset-2 transition-colors duration-300 ease-fluid hover:text-foreground';
 
 const icon = (children: React.ReactNode) => (
   <svg viewBox="0 0 20 20" fill="none" className="size-5">
@@ -84,31 +83,14 @@ export default function UnitDetailPage() {
       {/* Gallery & price card */}
       <section className="px-4 pb-6 pt-[136px] md:px-10 lg:px-20">
         <div className="mx-auto flex max-w-[1280px] flex-col gap-6">
-          <nav aria-label="Breadcrumb">
-            <ol className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium uppercase tracking-[0.01em] text-muted-foreground">
-              <li>
-                <Link to="/search" className={crumb}>
-                  {t('unit.findRental')}
-                </Link>
-              </li>
-              <li aria-hidden className="text-subtle">/</li>
-              <li>
-                <Link to={`/search?areaId=${unit.building.area.id}`} className={crumb}>
-                  {unit.building.area.name}
-                </Link>
-              </li>
-              <li aria-hidden className="text-subtle">/</li>
-              <li>
-                <Link to={`/buildings/${unit.building.id}`} className={crumb}>
-                  {unit.building.name}
-                </Link>
-              </li>
-              <li aria-hidden className="text-subtle">/</li>
-              <li aria-current="page" className="text-foreground">
-                {unit.name}
-              </li>
-            </ol>
-          </nav>
+          <Breadcrumb
+            items={[
+              { label: t('unit.findRental'), to: '/search' },
+              { label: unit.building.area.name, to: `/search?areaId=${unit.building.area.id}` },
+              { label: unit.building.name, to: `/buildings/${unit.building.id}` },
+              { label: unit.name },
+            ]}
+          />
 
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_400px]">
             <Reveal>

@@ -12,6 +12,7 @@ import {
 import { DetailPill } from '@/components/buildings/DetailPill';
 import { NearbyServicesSection } from '@/components/buildings/NearbyServicesSection';
 import { SpaceTypeCard } from '@/components/buildings/SpaceTypeCard';
+import { Breadcrumb } from '@/components/shared/Breadcrumb';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { LoadingState } from '@/components/shared/LoadingState';
@@ -124,8 +125,19 @@ export default function BuildingDetailPage() {
         onOpenMap={() => setMapOpen(true)}
       />
 
+      <div className="px-4 pt-6 md:px-10 lg:px-20">
+        <Breadcrumb
+          className="mx-auto max-w-[1280px]"
+          items={[
+            { label: t('unit.findRental'), to: '/search' },
+            { label: building.area.name, to: `/search?areaId=${building.area.id}` },
+            { label: building.name },
+          ]}
+        />
+      </div>
+
       {/* About, key facts & sticky commute widget */}
-      <section className="px-4 py-12 md:px-10 lg:px-20">
+      <section className="px-4 pb-12 pt-8 md:px-10 lg:px-20">
         <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16">
           <div className="flex flex-col gap-8">
             <p className="text-[17px] leading-[26px] text-foreground/85">
