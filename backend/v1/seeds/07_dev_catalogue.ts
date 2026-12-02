@@ -8,7 +8,7 @@ import { assetFolder, createCloudinaryClient, type CloudinaryClient } from '../l
 // Photos are real uploads to Cloudinary (under khunt/development/seed/), taken from
 // backend/seed-assets/photos. Run it with `bun run seed:dev-catalogue`; it skips itself otherwise and
 // in any other NODE_ENV (seeds run on every deployment). Idempotent: users, areas and buildings that
-// already exist are left alone.
+// already exist are left alone, except that a building's management designation is re-applied.
 const PASSWORD = 'password';
 const PHOTO_DIR = new URL('../../seed-assets/photos/', import.meta.url);
 const PHOTO_SOURCES = 6;
@@ -53,12 +53,24 @@ interface TypeSpec {
   confirmedDaysAgo: number;
 }
 
+/**
+ * Who runs the building (BR-012), which is a different question from who lists it: a landlord can
+ * list a building an agent manages for them, and an agent can list one the landlord runs directly.
+ * Emails point at seeded users; `landlordName` is a landlord with no account.
+ */
+type ManagementSpec =
+  | { type: 'agent'; agent: string }
+  | { type: 'landlord'; landlord: string }
+  | { type: 'landlord'; landlordName: string };
+
 interface BuildingSpec {
   name: string;
   area: string;
   lat: number;
   lng: number;
+  /** The maintainer who lists and updates the building. */
   lister: string;
+  management: ManagementSpec;
   verified: boolean;
   description: string;
   types: TypeSpec[];
@@ -67,7 +79,7 @@ interface BuildingSpec {
 const BUILDINGS: BuildingSpec[] = [
   {
     name: 'Mountain View Apartments', area: 'matasia', lat: -1.3672, lng: 36.6841,
-    lister: 'wanjiku.kamau@khunt.local', verified: true,
+    lister: 'wanjiku.kamau@khunt.local', management: { type: 'agent', agent: 'wanjiku.kamau@khunt.local' }, verified: true,
     description: 'Quiet gated compound with a borehole, covered parking and a ten-minute walk to the Matasia stage.',
     types: [
       { name: 'Bedsitter', category: 'bedsitter', sizeSqm: 22, rent: 7000, vacant: 3, confirmedDaysAgo: 0 },
@@ -76,7 +88,7 @@ const BUILDINGS: BuildingSpec[] = [
   },
   {
     name: 'Kiserian Heights', area: 'kiserian', lat: -1.4224, lng: 36.6769,
-    lister: 'brian.otieno@khunt.local', verified: true,
+    lister: 'brian.otieno@khunt.local', management: { type: 'landlord', landlordName: 'Samuel Kariuki' }, verified: true,
     description: 'Mid-rise block on the Kiserian road with 24-hour security and a backup generator.',
     types: [
       { name: 'One bedroom', category: 'one_bedroom', sizeSqm: 40, rent: 9500, vacant: 4, confirmedDaysAgo: 2 },
@@ -86,7 +98,7 @@ const BUILDINGS: BuildingSpec[] = [
   },
   {
     name: 'Ngong Road Court', area: 'ngong-road', lat: -1.3012, lng: 36.7871,
-    lister: 'peter.mwangi@khunt.local', verified: false,
+    lister: 'peter.mwangi@khunt.local', management: { type: 'agent', agent: 'brian.otieno@khunt.local' }, verified: false,
     description: 'Older block close to the Ngong Road matatu route. Counts were last confirmed a while ago.',
     types: [
       { name: 'Bedsitter', category: 'bedsitter', sizeSqm: 20, rent: 9000, vacant: 2, confirmedDaysAgo: 16 },
@@ -95,7 +107,7 @@ const BUILDINGS: BuildingSpec[] = [
   },
   {
     name: 'Embulbul Court', area: 'embulbul', lat: -1.3836, lng: 36.6492,
-    lister: 'grace.muthoni@khunt.local', verified: true,
+    lister: 'grace.muthoni@khunt.local', management: { type: 'landlord', landlord: 'grace.muthoni@khunt.local' }, verified: true,
     description: 'Family-sized two bedrooms in a calm cul-de-sac, with a play area and borehole water.',
     types: [
       { name: 'Two bedroom', category: 'two_bedroom', sizeSqm: 65, rent: 18000, vacant: 3, confirmedDaysAgo: 3 },
@@ -103,7 +115,7 @@ const BUILDINGS: BuildingSpec[] = [
   },
   {
     name: 'Matasia Gardens', area: 'matasia', lat: -1.3659, lng: 36.6822,
-    lister: 'wanjiku.kamau@khunt.local', verified: true,
+    lister: 'wanjiku.kamau@khunt.local', management: { type: 'landlord', landlord: 'grace.muthoni@khunt.local' }, verified: true,
     description: 'Maisonettes and bedsitters set around landscaped gardens.',
     types: [
       { name: 'Bedsitter', category: 'bedsitter', sizeSqm: 24, rent: 8500, vacant: 5, confirmedDaysAgo: 0 },
@@ -112,7 +124,7 @@ const BUILDINGS: BuildingSpec[] = [
   },
   {
     name: 'Ngong Hills View', area: 'ngong-hills', lat: -1.3994, lng: 36.6351,
-    lister: 'brian.otieno@khunt.local', verified: true,
+    lister: 'brian.otieno@khunt.local', management: { type: 'agent', agent: 'brian.otieno@khunt.local' }, verified: true,
     description: 'Large homes on the slopes with views over the Rift Valley.',
     types: [
       { name: 'Three bedroom', category: 'three_bedroom', sizeSqm: 95, rent: 35000, vacant: 2, confirmedDaysAgo: 1 },
@@ -121,7 +133,7 @@ const BUILDINGS: BuildingSpec[] = [
   },
   {
     name: 'Karen Plains Residences', area: 'karen', lat: -1.3184, lng: 36.7102,
-    lister: 'grace.muthoni@khunt.local', verified: true,
+    lister: 'grace.muthoni@khunt.local', management: { type: 'agent', agent: 'wanjiku.kamau@khunt.local' }, verified: true,
     description: 'Secure two-bedroom apartments a short drive from the Karen shopping centre.',
     types: [
       { name: 'Two bedroom', category: 'two_bedroom', sizeSqm: 72, rent: 24000, vacant: 2, confirmedDaysAgo: 4 },
@@ -129,7 +141,7 @@ const BUILDINGS: BuildingSpec[] = [
   },
   {
     name: 'Ngong Town Plaza', area: 'ngong-town', lat: -1.3521, lng: 36.6577,
-    lister: 'peter.mwangi@khunt.local', verified: false,
+    lister: 'peter.mwangi@khunt.local', management: { type: 'landlord', landlord: 'peter.mwangi@khunt.local' }, verified: false,
     description: 'Commercial block in the middle of Ngong town: offices upstairs, shops at street level.',
     types: [
       { name: 'Office', category: 'office', sizeSqm: 45, rent: 60000, vacant: 2, confirmedDaysAgo: 5 },
@@ -222,6 +234,19 @@ async function seedUsers(knex: Knex): Promise<Map<string, string>> {
   return ids;
 }
 
+/** All four management columns at once, so ck_buildings_management holds on every write. */
+function managementColumns(m: ManagementSpec, userIds: Map<string, string>) {
+  if (m.type === 'agent') {
+    return { management_type: 'agent', managing_agent_id: userIds.get(m.agent)!, landlord_user_id: null, landlord_name: null };
+  }
+  return {
+    management_type: 'landlord',
+    managing_agent_id: null,
+    landlord_user_id: 'landlord' in m ? userIds.get(m.landlord)! : null,
+    landlord_name: 'landlordName' in m ? m.landlordName : null,
+  };
+}
+
 async function seedAreas(knex: Knex): Promise<Map<string, string>> {
   await knex('areas')
     .insert(AREAS.map((a) => ({ slug: a.slug, name: a.name, centre_lat: a.lat, centre_lng: a.lng })))
@@ -286,11 +311,16 @@ export async function seed(knex: Knex): Promise<void> {
   let created = 0;
   for (const [index, spec] of BUILDINGS.entries()) {
     const listerId = userIds.get(spec.lister)!;
-    if (await knex('buildings').where({ name: spec.name, lister_id: listerId }).first('id')) continue;
+    const management = managementColumns(spec.management, userIds);
+    const existing = await knex('buildings').where({ name: spec.name, lister_id: listerId }).first('id');
+    if (existing) {
+      // Re-running brings buildings loaded before management was set separately into line.
+      await knex('buildings').where({ id: existing.id }).update(management);
+      continue;
+    }
 
     const plan = planPhotos(slugOf(spec.name), index, spec.types.length);
     const stored = await uploadAll(storage, plan);
-    const isAgent = USERS.find((u) => u.email === spec.lister)!.role === 'agent';
 
     await knex.transaction(async (trx) => {
       await trx.raw("SET LOCAL khunt.verification_writer = 'on'");
@@ -301,9 +331,7 @@ export async function seed(knex: Knex): Promise<void> {
           latitude: spec.lat,
           longitude: spec.lng,
           description: spec.description,
-          management_type: isAgent ? 'agent' : 'landlord',
-          managing_agent_id: isAgent ? listerId : null,
-          landlord_user_id: isAgent ? null : listerId,
+          ...management,
           lister_id: listerId,
           created_by: listerId,
         })
