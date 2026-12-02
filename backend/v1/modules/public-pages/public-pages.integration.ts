@@ -345,4 +345,85 @@ describe('Public pages, lister profiles, contact events and commute (PostgreSQL 
       expect((await call('GET', `/commute?buildingId=${ok.id}&${dest}&mode=flying`, null)).status).toBe(400);
     });
   });
+
+  describe('nearby services over HTTP', () => {
+    it('returns active area providers with contactName, email, phone, optional websiteUrl and logo', async () => {
+      const cat = await db('service_categories').where({ code: 'water_refill' }).first('id');
+      expect(cat).toBeDefined();
+      const [logoFile] = await db('files')
+        .insert({
+          public_id: `test/${generateUuidV7()}`,
+          resource_type: 'image',
+          delivery_type: 'upload',
+          format: 'png',
+          original_name: 'logo.png',
+          mime_type: 'image/png',
+          size_bytes: 10,
+          visibility: 'public',
+          uploaded_by: landlord.id,
+        })
+        .returning('id');
+      const [withSite] = await db('service_providers')
+        .insert({
+          name: 'Test Water Co',
+          contact_name: 'Jane Doe',
+          category_id: cat.id,
+          description: '20L delivery',
+          email: 'jane@testwater.co.ke',
+          phone: '+254700300001',
+          website_url: 'https://testwater.co.ke',
+          logo_file_id: logoFile.id,
+          languages: ['en'],
+          starts_on: '2026-01-01',
+          ends_on: '2027-12-31',
+          status: 'active',
+          created_by: landlord.id,
+        })
+        .returning('id');
+      const [withoutSite] = await db('service_providers')
+        .insert({
+          name: 'Test Water Basic',
+          contact_name: 'John Doe',
+          category_id: cat.id,
+          description: null,
+          email: 'john@testwater.co.ke',
+          phone: '+254700300002',
+          website_url: null,
+          logo_file_id: null,
+          languages: ['sw'],
+          starts_on: '2026-01-01',
+          ends_on: '2027-12-31',
+          status: 'active',
+          created_by: landlord.id,
+        })
+        .returning('id');
+      await db('provider_areas').insert([
+        { provider_id: withSite.id, area_id: areaId },
+        { provider_id: withoutSite.id, area_id: areaId },
+      ]);
+
+      const res = await call('GET', `/services?areaId=${areaId}`, null);
+      expect(res.status).toBe(200);
+      expect(res.body.data.items).toEqual([
+        expect.objectContaining({
+          id: withoutSite.id,
+          name: 'Test Water Basic',
+          contactName: 'John Doe',
+          email: 'john@testwater.co.ke',
+          phone: '+254700300002',
+          websiteUrl: null,
+          logo: null,
+        }),
+        expect.objectContaining({
+          id: withSite.id,
+          name: 'Test Water Co',
+          contactName: 'Jane Doe',
+          email: 'jane@testwater.co.ke',
+          phone: '+254700300001',
+          websiteUrl: 'https://testwater.co.ke',
+          logo: expect.objectContaining({ thumb: expect.stringContaining('/320/') }),
+        }),
+      ]);
+    });
+  });
 });

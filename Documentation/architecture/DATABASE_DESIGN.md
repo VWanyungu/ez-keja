@@ -1120,9 +1120,13 @@ These tables can ship in Release 2 without touching Release 1 tables. [REC] Crea
 |---|---|---|---|---|
 | id | uuid | N | `app_uuidv7()` | **PK** |
 | name | text | N | | 1 to 150 characters |
+| contact_name | text | Y | | 1 to 120 characters |
 | category_id | uuid | N | | FK → `service_categories(id)` |
 | description | text | Y | | |
+| email | text | Y | | 3 to 254 characters, contains `@` |
 | phone | text | N | | E.164 |
+| website_url | text | Y | | `http://` or `https://` URL |
+| logo_file_id | uuid | Y | | FK → `files(id)` |
 | languages | text[] | N | `'{en}'` | Subset of `{en, sw}`, at least one. [REC] A deliberate 1NF exception: a fixed two-value set never queried by value. |
 | starts_on, ends_on | date | Y | | Promotion window, `Africa/Nairobi` days |
 | status | text | N | `'draft'` | `'draft'`, `'active'`, `'paused'`, `'ended'` |

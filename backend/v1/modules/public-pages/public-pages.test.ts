@@ -10,7 +10,7 @@ import {
 } from '../../lib/public-catalogue.js';
 import { createListersRouter } from '../listers/routes.js';
 import { createPublicPagesRouter, type PublicPagesRouterDeps } from './routes.js';
-import { parseContactEventBody } from './schemas.js';
+import { parseContactEventBody, parsePublicServicesQuery } from './schemas.js';
 
 const B = '019363c8-1234-7000-8000-0000000000b1';
 const S = '019363c8-1234-7000-8000-0000000000c1';
@@ -109,6 +109,13 @@ describe('parseContactEventBody', () => {
     expect(() => parseContactEventBody({ phone: '+254700000001' })).toThrow();
     expect(() => parseContactEventBody([])).toThrow();
   });
+
+  it('validates /services query params', () => {
+    expect(parsePublicServicesQuery(undefined)).toEqual({ areaId: null, categoryId: null });
+    expect(parsePublicServicesQuery({ areaId: B, categoryId: S })).toEqual({ areaId: B, categoryId: S });
+    expect(() => parsePublicServicesQuery({ areaId: 'bad' })).toThrow();
+    expect(() => parsePublicServicesQuery({ extra: '1' })).toThrow();
+  });
 });
 
 describe('public routers', () => {
@@ -183,6 +190,26 @@ describe('public routers', () => {
       { viewer: undefined, id: B, input: { spaceTypeId: null } },
       { viewer: undefined, id: B, input: { spaceTypeId: S } },
     ]);
+  });
+
+  it('serves nearby services with validated query params', async () => {
+    const seen: unknown[] = [];
+    const { server, url } = await start((app) =>
+      app.use(
+        createPublicPagesRouter({
+          optionalAuth: asGuest,
+          listPublicServices: (async (query: unknown) => {
+            seen.push(query);
+            return { items: [], categories: [] };
+          }) as never,
+        }),
+      ),
+    );
+    const res = await fetch(`${url}/services?areaId=${B}&categoryId=${S}`);
+    expect(res.status).toBe(200);
+    expect((await fetch(`${url}/services?areaId=bad`)).status).toBe(400);
+    server.close();
+    expect(seen).toEqual([{ areaId: B, categoryId: S }]);
   });
 
   it('serves the lister profile through the lister service', async () => {

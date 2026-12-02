@@ -19,7 +19,7 @@ import {
   type VerificationIndicators,
 } from '../../lib/public-catalogue.js';
 import type { AuthContext } from '../../middlewares/auth.js';
-import type { ContactEventInput } from './schemas.js';
+import type { ContactEventInput, PublicServicesQuery } from './schemas.js';
 
 type Viewer = Pick<AuthContext, 'user'> | undefined;
 
@@ -339,4 +339,117 @@ export async function recordContactEvent(
   if (result.rows.length === 0) {
     throw notFound('Building not found.', { code: 'BUILDING_NOT_FOUND' });
   }
+}
+
+// ---- nearby services -------------------------------------------------------------------------
+
+export interface PublicServiceProvider {
+  id: string;
+  name: string;
+  contactName: string | null;
+  description: string | null;
+  email: string | null;
+  phone: string;
+  websiteUrl: string | null;
+  logo: PhotoUrls | null;
+  languages: Array<'en' | 'sw'>;
+  category: { id: string; code: string; nameEn: string; nameSw: string };
+}
+
+export interface PublicServiceCategorySummary {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameSw: string;
+  count: number;
+}
+
+export interface PublicServicesResult {
+  items: PublicServiceProvider[];
+  categories: PublicServiceCategorySummary[];
+}
+
+interface PublicServiceRow {
+  id: string;
+  name: string;
+  contact_name: string | null;
+  description: string | null;
+  email: string | null;
+  phone: string;
+  website_url: string | null;
+  logo_public_id: string | null;
+  languages: Array<'en' | 'sw'>;
+  category_id: string;
+  category_code: string;
+  category_name_en: string;
+  category_name_sw: string;
+  category_sort_order: number;
+}
+
+/**
+ * Active nearby service providers within an area (when `areaId` is supplied) or across all areas.
+ * Only returns active providers within their [starts_on, ends_on] schedule for active categories.
+ */
+export async function listPublicServices(input: PublicServicesQuery): Promise<PublicServicesResult> {
+  const result = await db.raw(
+    `SELECT sp.id, sp.name, sp.contact_name, sp.description, sp.email, sp.phone, sp.website_url, sp.languages,
+            lf.public_id AS logo_public_id,
+            sc.id AS category_id, sc.code AS category_code,
+            sc.name_en AS category_name_en, sc.name_sw AS category_name_sw,
+            sc.sort_order AS category_sort_order
+     FROM service_providers sp
+     JOIN service_categories sc ON sc.id = sp.category_id AND sc.is_active = TRUE
+     LEFT JOIN files lf ON lf.id = sp.logo_file_id AND lf.visibility = 'public' AND lf.purged_at IS NULL
+     WHERE sp.status = 'active'
+       AND sp.starts_on <= CURRENT_DATE
+       AND sp.ends_on >= CURRENT_DATE
+       AND (?::uuid IS NULL OR EXISTS (
+         SELECT 1 FROM provider_areas pa
+         WHERE pa.provider_id = sp.id AND pa.area_id = ?::uuid
+       ))
+     ORDER BY sc.sort_order ASC, sp.starts_on DESC, sp.name ASC, sp.id ASC`,
+    [input.areaId, input.areaId],
+  );
+
+  const rows = result.rows as PublicServiceRow[];
+  const categoryMap = new Map<string, PublicServiceCategorySummary>();
+  for (const row of rows) {
+    const existing = categoryMap.get(row.category_id);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      categoryMap.set(row.category_id, {
+        id: row.category_id,
+        code: row.category_code,
+        nameEn: row.category_name_en,
+        nameSw: row.category_name_sw,
+        count: 1,
+      });
+    }
+  }
+
+  const filtered = input.categoryId
+    ? rows.filter((row) => row.category_id === input.categoryId)
+    : rows;
+
+  return {
+    items: filtered.map((row) => ({
+      id: row.id,
+      name: row.name,
+      contactName: row.contact_name,
+      description: row.description,
+      email: row.email,
+      phone: row.phone,
+      websiteUrl: row.website_url,
+      logo: row.logo_public_id ? photoUrls(row.logo_public_id) : null,
+      languages: row.languages,
+      category: {
+        id: row.category_id,
+        code: row.category_code,
+        nameEn: row.category_name_en,
+        nameSw: row.category_name_sw,
+      },
+    })),
+    categories: Array.from(categoryMap.values()),
+  };
 }

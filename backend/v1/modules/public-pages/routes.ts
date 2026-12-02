@@ -2,13 +2,14 @@ import express, { type RequestHandler, type Router } from 'express';
 import { created, ok } from '../../lib/respond.js';
 import { optionalSession } from '../../middlewares/auth.js';
 import { parseUuidParam } from '../files/schemas.js';
-import { parseContactEventBody } from './schemas.js';
-import { getPublicBuilding, getPublicSpaceType, recordContactEvent } from './service.js';
+import { parseContactEventBody, parsePublicServicesQuery } from './schemas.js';
+import { getPublicBuilding, getPublicSpaceType, listPublicServices, recordContactEvent } from './service.js';
 
 export interface PublicPagesRouterDeps {
   optionalAuth?: RequestHandler;
   getPublicBuilding?: typeof getPublicBuilding;
   getPublicSpaceType?: typeof getPublicSpaceType;
+  listPublicServices?: typeof listPublicServices;
   recordContactEvent?: typeof recordContactEvent;
 }
 
@@ -22,7 +23,12 @@ export function createPublicPagesRouter(deps: PublicPagesRouterDeps = {}): Route
   const auth = deps.optionalAuth ?? optionalSession();
   const buildingFn = deps.getPublicBuilding ?? getPublicBuilding;
   const spaceTypeFn = deps.getPublicSpaceType ?? getPublicSpaceType;
+  const servicesFn = deps.listPublicServices ?? listPublicServices;
   const contactEventFn = deps.recordContactEvent ?? recordContactEvent;
+
+  router.get('/services', auth, async (req, res) => {
+    ok(res, await servicesFn(parsePublicServicesQuery(req.query)), 'Services');
+  });
 
   router.get('/buildings/:buildingId/public', auth, async (req, res) => {
     const buildingId = parseUuidParam(req.params.buildingId, 'buildingId');
