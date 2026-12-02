@@ -1,5 +1,6 @@
 import db from '../../db/knex.js';
 import { notFound } from '../../lib/http-error.js';
+import { escapeLike } from '../../lib/like.js';
 import { gatePhone, photoUrls, type PhotoUrls } from '../../lib/public-catalogue.js';
 import type { AuthContext } from '../../middlewares/auth.js';
 
@@ -62,4 +63,27 @@ export async function getLister(
     publishedBuildings: Number(counted?.n ?? 0),
     ...gatePhone(viewer, profile.phone),
   };
+}
+
+export interface AgentItem {
+  userId: string;
+  displayName: string;
+  /** 'agent' or 'caretaker' (both are filed under the agent role). */
+  agentType: string | null;
+}
+
+/** The accounts a building can be managed by (BR-012), for the editor's "Managed by agent" picker. Active, not erased. */
+export async function listAgents(search?: string): Promise<AgentItem[]> {
+  const query = db('profiles as p')
+    .where('p.account_status', 'active')
+    .whereNull('p.erased_at')
+    .whereExists(db('user_roles as r').whereRaw('r.user_id = p.user_id').where('r.role', 'agent'))
+    .orderBy('p.display_name')
+    .orderBy('p.user_id')
+    .limit(50)
+    .select('p.user_id', 'p.display_name', 'p.agent_type');
+  // shortcut: first 50 by name, matches on name only; add paging when there are more agents than that.
+  if (search) query.whereRaw("p.display_name ILIKE ? ESCAPE '\\'", [`%${escapeLike(search)}%`]);
+  const rows = (await query) as Array<{ user_id: string; display_name: string; agent_type: string | null }>;
+  return rows.map((r) => ({ userId: r.user_id, displayName: r.display_name, agentType: r.agent_type }));
 }

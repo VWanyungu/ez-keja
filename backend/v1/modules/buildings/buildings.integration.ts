@@ -832,9 +832,17 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
       const res = await call('GET', '/buildings/mine', agent.token);
       expect(res.status).toBe(200);
       const mine = res.body.data.find((b: Body) => b.id === fresh);
-      expect(mine).toMatchObject({ name: 'Acacia Court', status: 'draft', version: 1 });
+      expect(mine).toMatchObject({ name: 'Acacia Court', status: 'draft', version: 1, managementType: 'landlord', coverPhoto: null });
       expect(mine.spaceTypes).toEqual([
-        expect.objectContaining({ id: typeA, name: 'Type A', vacantCount: 3, daysSinceConfirmed: 5 }),
+        expect.objectContaining({
+          id: typeA,
+          name: 'Type A',
+          vacantCount: 3,
+          daysSinceConfirmed: 5,
+          rentMode: expect.any(String),
+          currencyId: expect.any(String),
+          depositAmount: expect.any(Number),
+        }),
         expect.objectContaining({ id: typeB, name: 'Type B', vacantCount: 0, daysSinceConfirmed: 0 }),
       ]);
       // only buildings this user maintains
@@ -843,6 +851,21 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
       expect(others.body.data.some((b: Body) => b.id === fresh)).toBe(false);
 
       expect((await call('GET', '/buildings/mine', client.token)).status).toBe(403);
+    });
+  });
+
+  describe('agents to pick from (BR-012)', () => {
+    it('lists the agent accounts for a lister, narrowed by name, and refuses a renter', async () => {
+      const res = await call('GET', '/agents', landlord.token);
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ userId: agent.id })]));
+      // landlords and renters are not agents
+      expect(res.body.data.every((a: Body) => a.userId !== landlord.id && a.userId !== client.id)).toBe(true);
+
+      const none = await call('GET', '/agents?q=zzz-no-such-agent', landlord.token);
+      expect(none.body.data).toEqual([]);
+
+      expect((await call('GET', '/agents', client.token)).status).toBe(403);
     });
   });
 
