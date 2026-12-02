@@ -7,6 +7,7 @@ const HomePage = lazy(() => import('@/pages/HomePage'));
 const SearchPage = lazy(() => import('@/pages/SearchPage'));
 const BuildingDetailPage = lazy(() => import('@/pages/BuildingDetailPage'));
 const UnitDetailPage = lazy(() => import('@/pages/UnitDetailPage'));
+const ServicesPage = lazy(() => import('@/pages/ServicesPage'));
 const LoginPage = lazy(() => import('@/pages/LoginPage'));
 const RegisterPage = lazy(() => import('@/pages/RegisterPage'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
@@ -22,6 +23,7 @@ export function AppRoutes() {
         </Route>
         <Route path="/" element={<HomePage />} />
         <Route path="/search" element={<SearchPage />} />
+        <Route path="/services" element={<ServicesPage />} />
         <Route path="/buildings/:buildingId" element={<BuildingDetailPage />} />
         <Route path="/space-types/:spaceTypeId" element={<UnitDetailPage />} />
         <Route path="*"element={<NotFoundPage />} />

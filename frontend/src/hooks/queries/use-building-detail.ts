@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import {
   buildCommuteQuery,
   getCommute,
@@ -40,6 +40,17 @@ export function useBuildingCommute(params: CommuteRequestParams | null) {
 export function useRecordContactEvent(buildingId: string) {
   return useMutation({
     mutationFn: (spaceTypeId?: string | null) => recordContactEvent(buildingId, spaceTypeId),
+  });
+}
+
+/** The services directory: one area, or every area when `areaId` is left out. */
+export function usePublicServices(areaId?: string) {
+  return useQuery({
+    queryKey: queryKeys.buildings.services(areaId),
+    queryFn: () => getPublicServices(areaId),
+    staleTime: 5 * 60_000,
+    // Filters refetch on every change; keep the last list up instead of flashing a spinner.
+    placeholderData: keepPreviousData,
   });
 }
 

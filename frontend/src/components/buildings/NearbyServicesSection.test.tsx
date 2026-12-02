@@ -108,8 +108,10 @@ describe('NearbyServicesSection', () => {
     expect(filter).toHaveTextContent('All 4');
 
     expect(screen.getAllByText('Ngong Fibre Co.')).toHaveLength(1);
-    expect(screen.getAllByText('Mary Achieng')).toHaveLength(2);
-    expect(screen.getAllByRole('link', { name: 'Email hello@aquarefill.co.ke' })).toHaveLength(2);
+    // The minimal card drops the contact person, category and email; it shows the name, phone and a plain website link.
+    expect(screen.queryByText('Mary Achieng')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Email hello@aquarefill.co.ke' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('FastNet Wifi')).toHaveLength(2);
     expect(screen.getAllByRole('link', { name: 'Call +254733218507' })).toHaveLength(2);
     expect(screen.queryByText('20L water delivery')).not.toBeInTheDocument();
     expect(screen.queryByText('EN · SW')).not.toBeInTheDocument();
