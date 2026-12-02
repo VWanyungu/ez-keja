@@ -163,7 +163,7 @@ function ServiceCard({
             <h4 className="truncate text-base font-semibold tracking-tight text-foreground">
               {provider.name}
             </h4>
-            <p className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+            <p className="truncate text-xs font-medium text-muted-foreground">
               {catLabel}
             </p>
           </div>
@@ -184,7 +184,6 @@ function ServiceCard({
       </div>
 
       <div className="relative mt-6 flex flex-col gap-2">
-        <span className="h-[2px] w-6 bg-primary" aria-hidden="true" />
         {provider.contactName && (
           <p className="truncate text-sm font-medium text-foreground/90">{provider.contactName}</p>
         )}
