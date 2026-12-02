@@ -6,7 +6,7 @@ import { conflict, forbidden, notFound, serviceUnavailable } from '../../lib/htt
 import { revokeAllUserTokens } from '../../lib/tokens.js';
 import { sendEmail } from '../../lib/mailer.js';
 import type { AuthContext } from '../../middlewares/auth.js';
-import { activeMaintainers, CLEARED_SUSPENSION, lockBuildings } from '../moderation/service.js';
+import { activeMaintainers, lockBuildings, suspendBuildingRow } from '../moderation/service.js';
 import { hasDeliverableEmail, safeErrorReason, type EmailSender } from '../notifications/deliver.js';
 import { renderEmail, renderNotification } from '../notifications/templates.js';
 
@@ -41,7 +41,8 @@ export interface ErasureResult {
   userId: string;
   completionEmail: CompletionEmailOutcome;
   buildings: {
-    withdrawn: Array<{ id: string; name: string; from: string }>;
+    /** Published buildings with nobody left to run them: suspended, for an Admin to reassign. Never withdrawn. */
+    suspended: Array<{ id: string; name: string; from: string }>;
     contactReassigned: Array<{ id: string; name: string; newContactUserId: string }>;
   };
   filesQueuedForPurge: number;
@@ -198,7 +199,8 @@ export async function completeDeletionRequest(
     }
 
     // Step 5 first: T8 blocks clearing the phone of a published building's contact.
-    const summary: ErasureResult['buildings'] = { withdrawn: [], contactReassigned: [] };
+    // No building is withdrawn: its lister can be replaced, so it is kept for an Admin to reassign.
+    const summary: ErasureResult['buildings'] = { suspended: [], contactReassigned: [] };
     const maintainedSet = new Set(maintained);
     const soleMaintained: string[] = [];
     for (const b of buildings) {
@@ -209,8 +211,9 @@ export async function completeDeletionRequest(
 
       const publishedLike =
         b.status === 'published' || (b.status === 'suspended' && b.status_before_suspension === 'published');
-      let withdraw = others.length === 0; // Draft and Pending too (assumption: nobody is left to finish them)
-      if (!withdraw && publishedLike && b.contact_user_id === userId) {
+      const isContact = publishedLike && b.contact_user_id === userId;
+      let reassigned = false;
+      if (isContact) {
         const replacement = others.find((m) => m.phone);
         if (replacement) {
           await trx('buildings').where({ id: b.id }).update({ contact_user_id: replacement.user_id });
@@ -224,22 +227,29 @@ export async function completeDeletionRequest(
             changes: { before: { contactUserId: userId }, after: { contactUserId: replacement.user_id }, cause: 'account_erased' },
           });
           summary.contactReassigned.push({ id: b.id, name: b.name, newContactUserId: replacement.user_id });
-        } else {
-          withdraw = true; // co-maintained, but nobody else can be the contact
+          reassigned = true;
         }
       }
-      if (withdraw) {
-        await trx('buildings').where({ id: b.id }).update({ status: 'withdrawn', ...CLEARED_SUSPENSION });
+
+      // Draft and Pending are not public and can wait as they are. A Published building nobody can run is
+      // suspended (reversible, like an owner suspension) until an Admin adds a maintainer and reinstates it.
+      if (b.status === 'published' && (others.length === 0 || (isContact && !reassigned))) {
+        await suspendBuildingRow(trx, b, 'owner_suspended', 'Owner account erased', auth.user.id, { erasedUserId: userId });
+        summary.suspended.push({ id: b.id, name: b.name, from: b.status });
+      }
+      // The erased phone must not leave a published-from-suspension building pointing at it (T8). A NULL
+      // contact is allowed once the building is not `published`; reinstating picks a new one (ensureActiveContact).
+      if (isContact && !reassigned) {
+        await trx('buildings').where({ id: b.id }).update({ contact_user_id: null });
         await writeAudit(trx, {
           actorUserId: auth.user.id,
           actorType: 'staff',
-          action: 'building.withdraw',
+          action: 'building.contact.set',
           objectType: 'building',
           objectId: b.id,
           buildingId: b.id,
-          changes: { from: b.status, to: 'withdrawn', cause: 'account_erased' },
+          changes: { before: { contactUserId: userId }, after: { contactUserId: null }, cause: 'account_erased' },
         });
-        summary.withdrawn.push({ id: b.id, name: b.name, from: b.status });
       }
     }
 
@@ -318,7 +328,7 @@ export async function completeDeletionRequest(
       changes: {
         requestId,
         completionEmail,
-        buildingsWithdrawn: summary.withdrawn.length,
+        buildingsSuspended: summary.suspended.length,
         contactsReassigned: summary.contactReassigned.length,
         filesQueuedForPurge: queued,
       },

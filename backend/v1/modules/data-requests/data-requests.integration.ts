@@ -782,27 +782,32 @@ describe('Erasure: TX-10 through the Admin completing a deletion request (design
     expect(await db('auth_sessions').where({ user_id: target.id })).toHaveLength(0);
   });
 
-  it('withdraws or reassigns the buildings first, so T8 (a published contact keeps a phone) is never tripped', async () => {
-    // Sole maintainer: published, Draft, Pending and admin-suspended-from-published are all withdrawn.
-    for (const key of ['sole', 'draft', 'pending', 'adminSuspended'] as const) {
-      expect(await building(ids[key]), key).toMatchObject({
-        status: 'withdrawn', status_before_suspension: null, suspension_cause: null, suspended_reason: null, suspended_at: null, suspended_by: null,
-      });
-    }
+  it('keeps the buildings for reassignment (never withdrawn), so T8 (a published contact keeps a phone) is never tripped', async () => {
+    // Sole maintainer of a published building: suspended as owner_suspended, contact slot emptied, ready for an Admin to reassign.
+    expect(await building(ids.sole)).toMatchObject({
+      status: 'suspended', status_before_suspension: 'published', suspension_cause: 'owner_suspended', contact_user_id: null,
+    });
+    // Draft and Pending are not public: left exactly as they were.
+    expect(await building(ids.draft)).toMatchObject({ status: 'draft', contact_user_id: target.id });
+    expect(await building(ids.pending)).toMatchObject({ status: 'pending', contact_user_id: target.id });
+    // Already suspended by an Admin: stays that way (same cause), only the erased contact is released.
+    expect(await building(ids.adminSuspended)).toMatchObject({ status: 'suspended', suspension_cause: 'admin', contact_user_id: null });
     // Co-maintained, the user was the contact: an ACTIVE maintainer with a phone takes over and the building stays published...
     expect(await building(ids.coContact)).toMatchObject({ status: 'published', contact_user_id: other.id });
-    // ...with none it is withdrawn.
-    expect((await building(ids.coNoPhone)).status).toBe('withdrawn');
+    // ...with none it is suspended for reassignment, not withdrawn.
+    expect(await building(ids.coNoPhone)).toMatchObject({ status: 'suspended', suspension_cause: 'owner_suspended', contact_user_id: null });
     // Co-maintained and not the contact: untouched. Already withdrawn: still withdrawn.
     expect(await building(ids.coOther)).toMatchObject({ status: 'published', contact_user_id: other.id });
     expect((await building(ids.withdrawn)).status).toBe('withdrawn');
 
     expect(await db('buildings').where({ contact_user_id: target.id }).whereIn('status', ['published'])).toHaveLength(0);
     const b = result.erasure.buildings;
-    expect(b.withdrawn.map((x: Body) => x.id).sort()).toEqual([ids.sole, ids.draft, ids.pending, ids.adminSuspended, ids.coNoPhone].sort());
+    expect(b.suspended.map((x: Body) => x.id).sort()).toEqual([ids.sole, ids.coNoPhone].sort());
     expect(b.contactReassigned).toEqual([{ id: ids.coContact, name: 'Erase Co Contact Reassigned', newContactUserId: other.id }]);
-    const withdrawAudits = (await audits({ action: 'building.withdraw', actor_user_id: admin1.id })).filter((r) => r.changes.cause === 'account_erased');
-    expect(withdrawAudits.map((r) => r.building_id).sort()).toEqual(b.withdrawn.map((x: Body) => x.id).sort());
+    // Erasure itself withdraws nothing.
+    expect(await audits({ action: 'building.withdraw', actor_user_id: admin1.id })).toHaveLength(0);
+    const suspendAudits = (await audits({ action: 'building.suspend', actor_user_id: admin1.id })).filter((r) => r.changes.erasedUserId === target.id);
+    expect(suspendAudits.map((r) => r.building_id).sort()).toEqual(b.suspended.map((x: Body) => x.id).sort());
     expect((await audits({ action: 'building.contact.set', building_id: ids.coContact }))[0].changes).toMatchObject({
       before: { contactUserId: target.id }, after: { contactUserId: other.id }, cause: 'account_erased',
     });
@@ -851,7 +856,7 @@ describe('Erasure: TX-10 through the Admin completing a deletion request (design
 
     const [erase] = await audits({ action: 'user.erase', object_id: target.id });
     expect(erase).toMatchObject({ actor_user_id: admin1.id, actor_type: 'staff' });
-    expect(erase.changes).toMatchObject({ requestId: deletionId, completionEmail: 'sent', buildingsWithdrawn: 5, contactsReassigned: 1 });
+    expect(erase.changes).toMatchObject({ requestId: deletionId, completionEmail: 'sent', buildingsSuspended: 2, contactsReassigned: 1 });
     const written = JSON.stringify((await audits({ object_id: target.id })).map((r) => r.changes));
     for (const secretText of [target.email, 'Terry Target', 'TARGET-NOTE', 'TARGET-MSG']) expect(written).not.toContain(secretText);
   });
@@ -978,8 +983,10 @@ describe('Erasure: TX-10 through the Admin completing a deletion request (design
       ]);
       expect(erased.status, `erase round ${round}: ${erased.text}`).toBe(200);
       expect([200, 409], `publish round ${round}: ${published.text}`).toContain(published.status);
-      // Published first then withdrawn, or withdrawn first then the publish refused: the end state is the same.
-      expect(await building(draft)).toMatchObject({ status: 'withdrawn', suspension_cause: null });
+      // Published first, then suspended for reassignment; or erased first, then the publish refused and the draft kept.
+      const end = await building(draft);
+      expect(['draft', 'suspended'], `end state round ${round}`).toContain(end.status);
+      if (end.status === 'suspended') expect(end.suspension_cause).toBe('owner_suspended');
       expect((await profile(racer.id)).erased_at).not.toBeNull();
       expect(await db('buildings').where({ contact_user_id: racer.id, status: 'published' })).toHaveLength(0);
     }

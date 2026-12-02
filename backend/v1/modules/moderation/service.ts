@@ -92,7 +92,7 @@ export const CLEARED_SUSPENSION = {
   suspended_by: null,
 } as const;
 
-async function suspendBuildingRow(
+export async function suspendBuildingRow(
   trx: Knex.Transaction,
   b: LockedBuilding,
   cause: 'admin' | 'owner_suspended',
