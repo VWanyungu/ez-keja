@@ -9,7 +9,6 @@ import { cn } from '@/lib/utils';
 
 const LINKS: { label: MessageKey; to: string }[] = [
   { label: 'nav.findRental', to: '/search' },
-  { label: 'nav.commercial', to: '/commercial' },
   { label: 'nav.services', to: '/services' },
   { label: 'nav.howItWorks', to: '/how-it-works' },
 ];
@@ -28,7 +27,7 @@ export function SiteHeader() {
 
   return (
     <>
-      <div className="absolute inset-x-4 top-3 z-20 flex items-center justify-between px-4 py-1 text-xs font-medium tracking-[0.01em] md:inset-x-10 md:px-7">
+      <div className="absolute inset-x-4 top-3 z-20 mx-auto flex max-w-[1280px] items-center justify-between px-4 py-1 text-xs font-medium tracking-[0.01em] md:inset-x-10 md:px-7">
         <div className="flex gap-6">
           <span>{t('nav.forRenters')}</span>
           <span className="text-muted-foreground">{t('nav.forListers')}</span>
@@ -41,7 +40,7 @@ export function SiteHeader() {
 
       <header
         className={cn(
-          'sticky top-3 z-30 mx-4 mt-[50px] flex h-[58px] items-center justify-between rounded-full border px-5 backdrop-blur-xl transition-[background-color,box-shadow] duration-700 ease-fluid md:mx-10 md:px-7',
+          'sticky top-3 z-30 mx-auto mt-[50px] flex h-[58px] w-[calc(100%-2rem)] max-w-[1280px] items-center justify-between rounded-full border px-5 backdrop-blur-xl transition-[background-color,box-shadow] duration-700 ease-fluid md:w-[calc(100%-5rem)] md:px-7',
           scrolled
             ? 'border-white/70 bg-background/80 shadow-float dark:border-white/10'
             : 'border-white/70 bg-white/20 shadow-panel dark:border-white/10 dark:bg-black/20',
