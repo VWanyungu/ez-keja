@@ -1,3 +1,9 @@
+import { enLister, swLister } from './lister';
+import { enListerBuildings, swListerBuildings } from './lister-buildings';
+import { enListerEditor, swListerEditor } from './lister-editor';
+import { enListerReminders, swListerReminders } from './lister-reminders';
+import { enListerVerification, swListerVerification } from './lister-verification';
+
 export type Language = 'en' | 'sw';
 
 export const LANGUAGES: readonly Language[] = ['en', 'sw'];
@@ -274,6 +280,13 @@ export const en = {
   'footer.terms': 'Terms of Use',
   'footer.privacy': 'Privacy Policy',
   'footer.cookies': 'Cookies',
+
+  // Lister pages: shared strings first, then one block per page.
+  ...enLister,
+  ...enListerBuildings,
+  ...enListerEditor,
+  ...enListerVerification,
+  ...enListerReminders,
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -538,6 +551,12 @@ export const sw: Partial<Record<MessageKey, string>> = {
   'footer.terms': 'Masharti ya Matumizi',
   'footer.privacy': 'Sera ya Faragha',
   'footer.cookies': 'Vidakuzi',
+
+  ...swLister,
+  ...swListerBuildings,
+  ...swListerEditor,
+  ...swListerVerification,
+  ...swListerReminders,
 };
 
 export const messages: Record<Language, Partial<Record<MessageKey, string>>> = { en, sw };

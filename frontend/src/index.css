@@ -25,6 +25,9 @@
     --tint: 173 38% 87%; /* teal/100 */
     /* Brand accent: orange, for things that need attention (stale availability). Same in both themes. */
     --orange: 24 95% 55%;
+    /* amber/700 and amber/50: "May be outdated", "Pending verification" and the lister's attention numbers. */
+    --warning: 40 100% 29%;
+    --warning-soft: 46 80% 92%;
     /* A lighter teal for glyphs drawn straight onto photos, so they stay legible. */
     --primary-bright: 172 55% 56%;
     --radius: 0.75rem;
@@ -50,6 +53,8 @@
     --accent: 172 28% 15%;
     --accent-foreground: 172 40% 82%;
     --tint: 172 22% 17%;
+    --warning: 40 90% 62%;
+    --warning-soft: 40 40% 16%;
     color-scheme: dark;
   }
 

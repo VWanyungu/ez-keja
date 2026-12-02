@@ -11,6 +11,14 @@ export const queryKeys = {
     /** `query` is the serialised search string, so equal searches share a cache entry. */
     buildings: (query: string) => ['search', 'buildings', query] as const,
   },
+  lister: {
+    buildings: ['lister', 'buildings'] as const,
+    building: (id: string) => ['lister', 'building', id] as const,
+    blockers: (id: string) => ['lister', 'blockers', id] as const,
+    photos: (target: string) => ['lister', 'photos', target] as const,
+    verification: ['lister', 'verification'] as const,
+    agents: ['lister', 'agents'] as const,
+  },
   buildings: {
     detail: (id: string) => ['buildings', 'public', id] as const,
     commute: (id: string, query: string) => ['buildings', 'commute', id, query] as const,

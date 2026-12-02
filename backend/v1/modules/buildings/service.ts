@@ -22,7 +22,9 @@ import {
 } from '../../lib/freshness.js';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/http-error.js';
 import { loadBuildingAccess } from '../../lib/maintainer.js';
+import { photoUrls, type PhotoUrls } from '../../lib/public-catalogue.js';
 import type { AuthContext, UserRole } from '../../middlewares/auth.js';
+import type { RentMode } from '../space-types/schemas.js';
 import { listSpaceTypeRows, type SpaceTypeItem } from '../space-types/service.js';
 import { recordBuildingReopened } from '../verification/service.js';
 import {
@@ -286,9 +288,18 @@ export interface MyBuildingItem {
   freshness: FreshnessState;
   /** FR-RPT-003: enquiries on this building's space types that no maintainer has answered yet (`status = 'new'`, Q-D7). */
   awaitingReplyCount: number;
+  managementType: ManagementType;
+  /** The cover photo, null until one is uploaded. */
+  coverPhoto: PhotoUrls | null;
   spaceTypes: Array<{
     id: string;
     name: string;
+    categoryId: string;
+    sizeSqm: number | null;
+    rentMode: RentMode;
+    rentAmount: number | null;
+    currencyId: string;
+    depositAmount: number;
     vacantCount: number;
     /** ISO-8601 with microseconds: send it back unchanged in a bulk confirm (TX-02). */
     lastConfirmedAt: string;
@@ -308,10 +319,13 @@ export async function listMyBuildings(auth: AuthContext): Promise<MyBuildingItem
     .where('m.user_id', auth.user.id)
     .orderBy('b.updated_at', 'desc')
     .orderBy('b.id')
-    .select('b.id', 'b.name', 'b.area_id', 'b.status', 'b.verification_status', 'b.version', 'b.updated_at')) as Array<{
+    .select(
+      'b.id', 'b.name', 'b.area_id', 'b.management_type', 'b.status', 'b.verification_status', 'b.version', 'b.updated_at',
+    )) as Array<{
     id: string;
     name: string;
     area_id: string;
+    management_type: ManagementType;
     status: BuildingStatus;
     verification_status: string;
     version: number;
@@ -328,6 +342,12 @@ export async function listMyBuildings(auth: AuthContext): Promise<MyBuildingItem
       'id',
       'building_id',
       'name',
+      'category_id',
+      'size_sqm',
+      'rent_mode',
+      'rent_amount',
+      'currency_id',
+      'deposit_amount',
       'vacant_count',
       db.raw(`${isoMicros('space_types.last_confirmed_at')} AS last_confirmed_at`),
       db.raw('floor(extract(epoch FROM (clock_timestamp() - last_confirmed_at)) / 86400)::int AS days_since_confirmed'),
@@ -336,11 +356,25 @@ export async function listMyBuildings(auth: AuthContext): Promise<MyBuildingItem
     id: string;
     building_id: string;
     name: string;
+    category_id: string;
+    size_sqm: string | null;
+    rent_mode: RentMode;
+    rent_amount: string | null;
+    currency_id: string;
+    deposit_amount: string;
     vacant_count: number;
     last_confirmed_at: string;
     days_since_confirmed: number;
     outdated: boolean;
   }>;
+
+  const covers = (await db('photos as p')
+    .join('files as f', 'f.id', 'p.file_id')
+    .whereIn('p.building_id', buildings.map((b) => b.id))
+    .where('p.category', 'cover')
+    .whereNull('p.removed_at')
+    .select('p.building_id', 'f.public_id')) as Array<{ building_id: string; public_id: string }>;
+  const coverOf = new Map(covers.map((c) => [c.building_id, c.public_id]));
 
   const awaiting = (await db('enquiries as e')
     .join('space_types as st', 'st.id', 'e.space_type_id')
@@ -356,6 +390,12 @@ export async function listMyBuildings(auth: AuthContext): Promise<MyBuildingItem
       .map((t) => ({
         id: t.id,
         name: t.name,
+        categoryId: t.category_id,
+        sizeSqm: t.size_sqm === null ? null : Number(t.size_sqm),
+        rentMode: t.rent_mode,
+        rentAmount: t.rent_amount === null ? null : Number(t.rent_amount),
+        currencyId: t.currency_id,
+        depositAmount: Number(t.deposit_amount),
         vacantCount: t.vacant_count,
         lastConfirmedAt: t.last_confirmed_at,
         daysSinceConfirmed: t.days_since_confirmed,
@@ -373,6 +413,8 @@ export async function listMyBuildings(auth: AuthContext): Promise<MyBuildingItem
       latestUpdate,
       freshness: state,
       awaitingReplyCount: awaitingOf.get(b.id) ?? 0,
+      managementType: b.management_type,
+      coverPhoto: coverOf.has(b.id) ? photoUrls(coverOf.get(b.id)!) : null,
       spaceTypes: own.map(({ outdated, ...rest }) => ({ ...rest, freshness: freshnessOf(rest.vacantCount, outdated) })),
     };
   });

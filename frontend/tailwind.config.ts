@@ -28,6 +28,7 @@ const config: Config = {
         accent: { DEFAULT: 'hsl(var(--accent))', foreground: 'hsl(var(--accent-foreground))' },
         tint: 'hsl(var(--tint))',
         orange: 'hsl(var(--orange))',
+        warning: { DEFAULT: 'hsl(var(--warning))', soft: 'hsl(var(--warning-soft))' },
       },
       // A heavy, spring-like settle: fast off the mark, long soft landing. Used for every transition.
       transitionTimingFunction: { fluid: 'cubic-bezier(0.32, 0.72, 0, 1)' },

@@ -7,11 +7,19 @@ import { useSession } from '@/hooks/queries/use-session';
 import { useLanguage } from '@/hooks/use-language';
 import { useScrolled } from '@/hooks/use-scrolled';
 import type { MessageKey } from '@/i18n/messages';
+import { LISTER_ROLES } from '@/lib/lister';
 import { cn } from '@/lib/utils';
 
 const LINKS: { label: MessageKey; to: string }[] = [
   { label: 'nav.findRental', to: '/search' },
   { label: 'nav.services', to: '/services' },
+];
+
+// Messages is in the design but has no page yet, so it is left out until it does.
+const LISTER_LINKS: { label: MessageKey; to: string }[] = [
+  { label: 'lister.nav.buildings', to: '/lister/buildings' },
+  { label: 'lister.nav.verification', to: '/lister/verification' },
+  { label: 'lister.nav.account', to: '/account' },
 ];
 
 /**
@@ -26,13 +34,25 @@ export function SiteHeader() {
   const { user, isPending } = useSession();
   // "Find a rental" is the section both the home page and the search results belong to.
   const isActive = (to: string) => (to === '/search' ? pathname === '/' || pathname.startsWith('/search') : pathname.startsWith(to));
+  const isLister = Boolean(user?.roles.some((role) => (LISTER_ROLES as readonly string[]).includes(role)));
+  // A lister's "My account" is part of the lister area, so it keeps the lister navigation.
+  const inLister = pathname.startsWith('/lister') || (pathname === '/account' && isLister);
+  const links = inLister ? LISTER_LINKS : LINKS;
 
   return (
     <>
       <div className="absolute inset-x-4 top-3 z-20 mx-auto flex max-w-[1280px] items-center justify-between px-4 py-1 text-xs font-medium tracking-[0.01em] md:inset-x-10 md:px-7">
         <div className="flex gap-6">
-          <span>{t('nav.forRenters')}</span>
-          <span className="text-muted-foreground">{t('nav.forListers')}</span>
+          <Link to="/" className={cn('transition-colors duration-500 ease-fluid hover:text-primary', inLister && 'text-muted-foreground')}>
+            {t('nav.forRenters')}
+          </Link>
+          {isLister ? (
+            <Link to="/lister/buildings" className={cn('transition-colors duration-500 ease-fluid hover:text-primary', !inLister && 'text-muted-foreground')}>
+              {t('nav.forListers')}
+            </Link>
+          ) : (
+            <span className="text-muted-foreground">{t('nav.forListers')}</span>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <LanguageSwitch />
@@ -53,7 +73,7 @@ export function SiteHeader() {
             KHunt
           </Link>
           <nav aria-label={t('nav.main')} className="hidden items-center gap-7 text-sm font-medium md:flex">
-            {LINKS.map(({ label, to }) => (
+            {links.map(({ label, to }) => (
               <Link
                 key={to}
                 to={to}
@@ -65,7 +85,11 @@ export function SiteHeader() {
           </nav>
         </div>
         <div className="flex items-center gap-5">
-          {user ? (
+          {user && inLister ? (
+            <Button asChild variant="solid">
+              <Link to="/lister/buildings/new">{t('lister.nav.add')}</Link>
+            </Button>
+          ) : user ? (
             <Link
               to="/account"
               aria-label={t('nav.account')}
