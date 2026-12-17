@@ -1,4 +1,5 @@
 import type { Language } from '@/i18n/messages';
+import type { ViewingSession } from '@/types/viewing-queue';
 
 const LOCALES: Record<Language, string> = { en: 'en-KE', sw: 'sw-KE' };
 
@@ -23,3 +24,11 @@ export function toLocalInput(iso: string): string {
 export const fromLocalInput = (value: string) => new Date(value).toISOString();
 
 export const isSameLocalDay = (iso: string, now: Date = new Date()) => new Date(iso).toDateString() === now.toDateString();
+
+export type SessionPhase = 'upcoming' | 'running' | 'ended';
+
+/** Where a session is in time: not started, running, or past its end (its queue can still be finished). */
+export function sessionPhase(session: ViewingSession, now: number = Date.now()): SessionPhase {
+  if (new Date(session.endsAt).getTime() <= now) return 'ended';
+  return new Date(session.startsAt).getTime() > now ? 'upcoming' : 'running';
+}

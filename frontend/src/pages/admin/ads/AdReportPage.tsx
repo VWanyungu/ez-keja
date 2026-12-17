@@ -11,6 +11,7 @@ import { FieldInput } from '@/components/viewing/NativeSelect';
 import { useAdReport } from '@/hooks/queries/use-ads';
 import { useLanguage } from '@/hooks/use-language';
 import { reportToCsv } from '@/lib/ads';
+import { labelFor } from '@/lib/api-errors';
 import type { AdReportType } from '@/types/ads';
 
 const TYPES: AdReportType[] = ['campaign', 'placement', 'provider'];
@@ -81,7 +82,7 @@ export default function AdReportPage() {
                       <tr key={row.id}>
                         <th scope="row" className="py-3 pr-4 font-medium">
                           {row.name}
-                          <span className="block text-xs font-normal text-muted-foreground">{t(`ads.status.${row.status}` as const)}</span>
+                          <span className="block text-xs font-normal text-muted-foreground">{labelFor(t, 'ads.status', row.status)}</span>
                         </th>
                         <td className="px-4 py-3 text-right tabular-nums">{number.format(row.impressions)}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{number.format(row.clicks)}</td>

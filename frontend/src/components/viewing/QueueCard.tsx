@@ -1,4 +1,5 @@
 import { useLanguage } from '@/hooks/use-language';
+import { labelFor } from '@/lib/api-errors';
 import { cn } from '@/lib/utils';
 import type { QueuePosition } from '@/types/viewing-queue';
 
@@ -22,7 +23,7 @@ export function QueueCard({ position, className }: QueueCardProps) {
     headline = t('viewingQueue.queue.notArrived');
     detail = t('viewingQueue.queue.notArrivedBody');
   } else {
-    headline = t(`viewingQueue.queue.status.${status}` as const);
+    headline = labelFor(t, 'viewingQueue.queue.status', status);
   }
 
   return (

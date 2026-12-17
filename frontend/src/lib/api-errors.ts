@@ -23,3 +23,9 @@ export function errorText(t: Translate, prefix: string, err: unknown): string {
 
 /** A mutation's `onError`: one toast with `errorText`. */
 export const toastError = (t: Translate, prefix: string) => (err: unknown) => toast.error(errorText(t, prefix, err));
+
+/** A label for a status the API sends as a plain string: the message `<prefix>.<value>` if there is one, else the raw value. */
+export function labelFor(t: Translate, prefix: string, value: string): string {
+  const key = `${prefix}.${value}`;
+  return key in en ? t(key as MessageKey) : value;
+}

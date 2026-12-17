@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { Chip, Field, TextArea } from '@/components/lister/editor/fields';
 import { Button } from '@/components/ui/button';
 import { FieldInput, NativeSelect } from '@/components/viewing/NativeSelect';
@@ -42,8 +42,8 @@ export function PlacementForm({ placement, onDone }: PlacementFormProps) {
     },
   });
   const { errors, dirtyFields } = form.formState;
-  const subject = form.watch('subject');
-  const areaId = form.watch('areaId');
+  const subject = useWatch({ control: form.control, name: 'subject' });
+  const areaId = useWatch({ control: form.control, name: 'areaId' });
   // Candidates for a new placement only: buildings of the chosen area (first 50 published ones) or the active providers.
   const buildings = useBuildingSearch({ areaId: areaId || undefined }, 50);
   const providers = useAdList('providers', { status: 'active' });

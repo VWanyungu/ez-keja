@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { AdImageField } from '@/components/ads/AdImageField';
 import { Field, TextArea } from '@/components/lister/editor/fields';
 import { Button } from '@/components/ui/button';
@@ -37,7 +37,8 @@ export function CampaignForm({ campaign, slots, onDone }: CampaignFormProps) {
     },
   });
   const { errors, dirtyFields } = form.formState;
-  const slot = slots.find((s) => s.id === form.watch('slotId'));
+  const slotId = useWatch({ control: form.control, name: 'slotId' });
+  const slot = slots.find((s) => s.id === slotId);
 
   return (
     <form

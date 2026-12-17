@@ -4,17 +4,9 @@ import { Button } from '@/components/ui/button';
 import { FieldInput } from '@/components/viewing/NativeSelect';
 import { useCancelSession, useUpdateSession } from '@/hooks/queries/use-viewing-queue';
 import { useLanguage } from '@/hooks/use-language';
-import { formatDay, formatTime, fromLocalInput, toLocalInput } from '@/lib/datetime';
+import { formatDay, formatTime, fromLocalInput, sessionPhase, toLocalInput } from '@/lib/datetime';
 import { cn } from '@/lib/utils';
 import type { ViewingSession } from '@/types/viewing-queue';
-
-type Phase = 'upcoming' | 'running' | 'ended';
-
-/** Where a session is in time: not started, running, or past its end (its queue can still be finished). */
-export function sessionPhase(session: ViewingSession, now: number = Date.now()): Phase {
-  if (new Date(session.endsAt).getTime() <= now) return 'ended';
-  return new Date(session.startsAt).getTime() > now ? 'upcoming' : 'running';
-}
 
 interface SessionRowProps {
   session: ViewingSession;

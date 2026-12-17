@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { Chip, Field } from '@/components/lister/editor/fields';
 import { Button } from '@/components/ui/button';
 import { FieldInput, NativeSelect } from '@/components/viewing/NativeSelect';
@@ -23,7 +23,7 @@ export function AlertForm({ disabled }: { disabled?: boolean }) {
     defaultValues: { where: 'area', areaId: '', radiusKm: '3', categoryId: '', rentMin: '', rentMax: '', currencyId: '' },
   });
   const { errors } = form.formState;
-  const where = form.watch('where');
+  const where = useWatch({ control: form.control, name: 'where' });
   const kes = currencies.data?.find((c) => c.code === 'KES');
 
   return (
