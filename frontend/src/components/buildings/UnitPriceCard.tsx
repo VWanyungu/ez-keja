@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import pinUrl from '@/assets/icons/pin.svg';
 import { Glyph } from '@/components/buildings/BuildingCard';
+import { Locked } from '@/components/shared/Locked';
 import { useLanguage } from '@/hooks/use-language';
 import { formatMoney } from '@/lib/building-summary';
 import { cn } from '@/lib/utils';
@@ -58,6 +59,9 @@ export function UnitPriceCard({ unit, copied, onCall, onShare, className }: Unit
             </span>
           </button>
         )}
+
+        {/* No contact because of the pass (not because the space is fully let): say so and lead to login or the pass. */}
+        {!unit.contact && !unit.access.contact && <Locked feature="contact" access={unit.access} variant="panel" />}
 
         <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5">
           <Link

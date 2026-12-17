@@ -35,3 +35,12 @@ describe('BannerView', () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+describe('banner click path', () => {
+  it('points the link at the API click path, which is served outside the api-v check (a plain link cannot send the header)', () => {
+    wrap(<BannerView banner={BANNER} />);
+    const href = screen.getByRole('link').getAttribute('href') ?? '';
+    expect(new URL(href).pathname).toBe('/ads/banners/a1/click');
+    expect(href).not.toMatch(/\/v1\//);
+  });
+});

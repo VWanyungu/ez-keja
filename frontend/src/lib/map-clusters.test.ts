@@ -12,6 +12,7 @@ function makeBuilding(id: string, lat: number, lng: number, minRent = 7000): Bui
     rent: { ranges: [{ currencyId: 'kes', currencyCode: 'KES', min: minRent, max: minRent + 2000 }] },
     management: { type: 'landlord', name: 'Grace', profileUserId: null },
     verification: { account: 'verified', building: 'verified' },
+    rating: { average: null, count: 0 },
     latestUpdate: null,
     outdated: false,
   };

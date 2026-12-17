@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '@/api/client';
+import { BannerSlot } from '@/components/ads/BannerSlot';
 import { BuildingBanner } from '@/components/buildings/BuildingBanner';
 import { BuildingCard } from '@/components/buildings/BuildingCard';
 import { BuildingCommuteCard } from '@/components/buildings/BuildingCommuteCard';
@@ -12,17 +13,22 @@ import {
 import { DetailPill } from '@/components/buildings/DetailPill';
 import { NearbyServicesSection } from '@/components/buildings/NearbyServicesSection';
 import { SpaceTypeCard } from '@/components/buildings/SpaceTypeCard';
+import { BuildingReviews } from '@/components/reviews/BuildingReviews';
 import { Breadcrumb } from '@/components/shared/Breadcrumb';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { LoadingState } from '@/components/shared/LoadingState';
+import { Locked } from '@/components/shared/Locked';
 import { Button } from '@/components/ui/button';
-import { usePublicBuilding, useRecordContactEvent } from '@/hooks/queries/use-building-detail';
+import { VideoTours } from '@/components/videos/VideoTours';
+import { BookViewingPanel } from '@/components/viewing/BookViewingPanel';
+import { usePublicBuilding } from '@/hooks/queries/use-building-detail';
 import { useBuildingSearch } from '@/hooks/queries/use-building-search';
+import { useContactCall } from '@/hooks/use-contact-call';
 import { useLanguage } from '@/hooks/use-language';
 import { collectBuildingPhotos, formatMoney, startingRentLabel } from '@/lib/building-summary';
 import { formatUpdated } from '@/lib/format';
-import type { PublicBuildingPage, PublicSpaceType } from '@/types/building';
+import type { PublicBuildingPage } from '@/types/building';
 
 function MoreInArea({ building }: { building: PublicBuildingPage }) {
   const { t } = useLanguage();
@@ -53,7 +59,7 @@ function MoreInArea({ building }: { building: PublicBuildingPage }) {
         <h2 className="text-2xl font-semibold tracking-tight text-foreground">{heading}</h2>
         <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
           {peers.map((peer) => (
-            <BuildingCard key={peer.id} building={peer} />
+            <BuildingCard key={peer.id} building={peer} access={building.access} />
           ))}
         </div>
       </div>
@@ -65,12 +71,11 @@ export default function BuildingDetailPage() {
   const { buildingId } = useParams<{ buildingId: string }>();
   const { t } = useLanguage();
   const buildingQuery = usePublicBuilding(buildingId);
-  const contactMutation = useRecordContactEvent(buildingId ?? '');
+  const contact = useContactCall(buildingId ?? '');
 
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryStart, setGalleryStart] = useState(0);
   const [mapOpen, setMapOpen] = useState(false);
-  const [contactTarget, setContactTarget] = useState<PublicSpaceType | null>(null);
 
   if (buildingQuery.isPending) {
     return <LoadingState fullPage />;
@@ -102,16 +107,13 @@ export default function BuildingDetailPage() {
 
   const building = buildingQuery.data;
   const photos = collectBuildingPhotos(building);
-  const totalVacant = building.spaceTypes.reduce((sum, st) => sum + st.vacantCount, 0);
+  const { access } = building;
+  // The vacancy keys are omitted without `access.vacancies`: nothing below may read them as zero.
+  const totalVacant = access.vacancies ? building.spaceTypes.reduce((sum, st) => sum + (st.vacantCount ?? 0), 0) : null;
   const starting = startingRentLabel(building.spaceTypes);
-  const lastConfirmed = formatUpdated(building.latestUpdate);
+  const lastConfirmed = formatUpdated(building.latestUpdate ?? null);
   const managementLabel =
     building.management.type === 'agent' ? t('building.agentManaged') : t('building.landlordManaged');
-
-  const handleCall = (st: PublicSpaceType) => {
-    setContactTarget(st);
-    contactMutation.mutate(st.id);
-  };
 
   return (
     <>
@@ -172,7 +174,11 @@ export default function BuildingDetailPage() {
                         : t('building.summaryTypes', { total: building.spaceTypes.length })}
                     </span>
                     <span className="block font-light text-foreground/70">
-                      {t('building.summaryVacant', { vacant: totalVacant })}
+                      {totalVacant === null ? (
+                        <Locked feature="vacancies" access={access} variant="chip" />
+                      ) : (
+                        t('building.summaryVacant', { vacant: totalVacant })
+                      )}
                     </span>
                   </>
                 }
@@ -208,6 +214,25 @@ export default function BuildingDetailPage() {
                     : t('building.unverifiedStatus')
                 }
               />
+
+              {!access.vacancies && (
+                <DetailPill
+                  icon={
+                    <svg viewBox="0 0 20 20" fill="none" className="size-5">
+                      <circle cx="10" cy="10" r="6.8" stroke="currentColor" strokeWidth="1.4" />
+                      <path d="M10 6.2V10l2.5 1.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                    </svg>
+                  }
+                  text={
+                    <>
+                      <span className="font-semibold">{t('building.lastVerified')}</span>
+                      <span className="mt-1 block">
+                        <Locked feature="vacancies" access={access} variant="chip" />
+                      </span>
+                    </>
+                  }
+                />
+              )}
 
               {lastConfirmed && (
                 <DetailPill
@@ -259,11 +284,41 @@ export default function BuildingDetailPage() {
                   key={st.id}
                   spaceType={st}
                   canCall={Boolean(building.contact)}
-                  onCall={handleCall}
+                  access={access}
+                  onCall={(st) => contact.call(st, building.contact)}
                 />
               ))}
             </div>
           )}
+        </div>
+      </section>
+
+      {/* Viewing booking and contact: each is a lock panel for a viewer without the pass, the real thing otherwise. */}
+      <section className="px-4 py-10 md:px-10 lg:px-20">
+        <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-6 lg:grid-cols-2">
+          <Locked feature="viewing" access={access} variant="panel">
+            <BookViewingPanel
+              buildingId={building.id}
+              spaceTypes={building.spaceTypes.map((st) => ({ id: st.id, name: st.name, vacantCount: st.vacantCount ?? 0 }))}
+            />
+          </Locked>
+          {!building.contact && !access.contact && <Locked feature="contact" access={access} variant="panel" />}
+        </div>
+      </section>
+
+      <BannerSlot slot="building_detail" className="mx-auto w-full max-w-[1280px] px-4 py-6 md:px-10 lg:px-20" />
+
+      {building.videos.length > 0 && (
+        <section className="px-4 py-10 md:px-10 lg:px-20">
+          <div className="mx-auto max-w-[1280px]">
+            <VideoTours buildingId={building.id} videos={building.videos} />
+          </div>
+        </section>
+      )}
+
+      <section className="px-4 py-10 md:px-10 lg:px-20">
+        <div className="mx-auto max-w-[1280px]">
+          <BuildingReviews buildingId={building.id} />
         </div>
       </section>
 
@@ -290,13 +345,8 @@ export default function BuildingDetailPage() {
         />
       )}
 
-      {contactTarget && (
-        <BuildingContactDialog
-          open
-          contact={building.contact}
-          spaceTypeName={contactTarget.name}
-          onClose={() => setContactTarget(null)}
-        />
+      {contact.target && (
+        <BuildingContactDialog open contact={building.contact} spaceTypeName={contact.target.name} onClose={contact.close} />
       )}
     </>
   );

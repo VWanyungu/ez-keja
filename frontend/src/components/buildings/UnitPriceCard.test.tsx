@@ -25,6 +25,8 @@ function makeUnit(overrides: Partial<PublicSpaceTypePage> = {}): PublicSpaceType
     management: { type: 'landlord', name: null, profileUserId: null },
     verification: { account: 'verified', building: 'verified' },
     contact: { displayName: 'Jane', phone: null, phoneRequiresLogin: true },
+    videos: [],
+    access: { vacancies: true, contact: true, viewing: true, lockedReason: null },
     ...overrides,
   };
 }
@@ -59,5 +61,24 @@ describe('UnitPriceCard', () => {
 
     expect(screen.getByText('KES 9,500')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Call lister/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('UnitPriceCard lock states', () => {
+  it('shows a lock panel instead of the call button when the pass is needed', () => {
+    renderCard(makeUnit({ contact: null, access: { vacancies: false, contact: false, viewing: false, lockedReason: 'pass' } }));
+    expect(screen.getByRole('heading', { name: 'Get a House Hunter Pass' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Get a pass' })).toHaveAttribute('href', expect.stringContaining('/pass?'));
+    expect(screen.queryByRole('button', { name: /Call lister/ })).not.toBeInTheDocument();
+  });
+
+  it('asks a guest to log in first', () => {
+    renderCard(makeUnit({ contact: null, access: { vacancies: false, contact: false, viewing: false, lockedReason: 'login' } }));
+    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', expect.stringContaining('/login?returnTo='));
+  });
+
+  it('shows no panel for a Fully let unit when contact is open (nothing to unlock)', () => {
+    renderCard(makeUnit({ fullyLet: true, vacantCount: 0, contact: null }));
+    expect(screen.queryByRole('heading', { name: /House Hunter Pass|Log in to continue/ })).not.toBeInTheDocument();
   });
 });

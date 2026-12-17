@@ -2,6 +2,7 @@ import { enAds, swAds } from './ads';
 import { enAlerts, swAlerts } from './alerts';
 import { enAssistedSearch, swAssistedSearch } from './assisted-search';
 import { enEarnings, swEarnings } from './earnings';
+import { enIntegration, swIntegration } from './integration';
 import { enLister, swLister } from './lister';
 import { enListerBuildings, swListerBuildings } from './lister-buildings';
 import { enListerEditor, swListerEditor } from './lister-editor';
@@ -314,6 +315,7 @@ export const en = {
   ...enReviews,
   ...enAds,
   ...enVideos,
+  ...enIntegration,
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -601,6 +603,7 @@ export const sw: Partial<Record<MessageKey, string>> = {
   ...swReviews,
   ...swAds,
   ...swVideos,
+  ...swIntegration,
 };
 
 export const messages: Record<Language, Partial<Record<MessageKey, string>>> = { en, sw };

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { loginPath } from '@/components/pass/links';
 import { Bezel } from '@/components/lister/Bezel';
 import { Field } from '@/components/lister/editor/fields';
 import { Chip } from '@/components/lister/editor/fields';
@@ -33,6 +34,7 @@ export interface BookViewingPanelProps {
  */
 export function BookViewingPanel({ buildingId, spaceTypes, spaceTypeId, className }: BookViewingPanelProps) {
   const { t, language } = useLanguage();
+  const { pathname, search } = useLocation();
   const { user, isPending: sessionPending } = useSession();
   const sessionsQuery = useBuildingSessions(user ? buildingId : undefined);
   const book = useBookSlot();
@@ -61,7 +63,7 @@ export function BookViewingPanel({ buildingId, spaceTypes, spaceTypeId, classNam
       <>
         <p className="text-[15px] leading-6 text-muted-foreground">{t('viewingQueue.book.loginBody')}</p>
         <Button asChild variant="solid" className="w-fit px-5 py-2">
-          <Link to="/login">{t('viewingQueue.book.login')}</Link>
+          <Link to={loginPath(`${pathname}${search}`)}>{t('viewingQueue.book.login')}</Link>
         </Button>
       </>,
     );
