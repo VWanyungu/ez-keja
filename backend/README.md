@@ -4,8 +4,10 @@ Express 5 + TypeScript API on Bun, PostgreSQL through Knex, Better Auth plus fir
 refresh tokens. Source of truth for the schema is `Documentation/architecture/DATABASE_DESIGN.md`; the
 engineering standards are in `.claude/skills/synergetic-standards/`.
 
-Owner decisions that differ from the standards' defaults (Cloudinary instead of SharePoint, e-mail-only
-notifications, ads on hold, ...) are listed in the root `CLAUDE.md`.
+Owner decisions that differ from the standards' defaults (Cloudinary in development and Cloudflare R2 in
+production instead of SharePoint, e-mail-only notifications, release 2 built now, ...) are listed in the root
+`CLAUDE.md`. What release 2 built, what is switched off and what is not verified:
+`Documentation/release2-status.md`.
 
 ## Setup
 
@@ -57,22 +59,87 @@ Every variable the code reads is in `.envExample` with a comment (a test fails i
   | Auth secret | `BETTER_AUTH_SECRET` (or `AUTH_SECRET`) | same |
   | URLs | `CORS_ORIGIN`, `FRONTEND_URL`, `BETTER_AUTH_URL` | same |
   | Mail | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | `USESENDY_API_KEY`, `MAIL_FROM` |
-  | Cloudinary | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | same |
+  | Files | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` (while `STORAGE_DRIVER` is not `r2`) | `STORAGE_DRIVER=r2` and the `R2_*` and `CLOUDFLARE_*` names below; `CLOUDINARY_*` only if old Cloudinary rows exist |
+  | Proxy and edge | `TRUST_PROXY=1` | `TRUST_PROXY=1`, `RATE_LIMIT_ENABLED` not `0`, https non-local URLs, no `SEED_DEV_*`, `INTEGRATION_SEND_MAIL` or `MAIL_TEST_ADDRESS` |
+  | Payments | with `PAYMENTS_PROVIDER=daraja`: every `MPESA_*` name | `PAYMENTS_PROVIDER=daraja` is required while `PASS_REQUIRED` or `ASSISTED_SEARCH_ENABLED` is on; `fake` is refused |
 
   `GOOGLE_MAPS_API_KEY` stays optional: without it the commute endpoint answers "unavailable" and the
   rest of the site is unaffected. Get it from Google Cloud (Geocoding API and Directions API enabled,
-  billing on, key restricted to the server's IP). `MAPS_DAILY_LIMIT` (default 1000) caps calls per day.
-  Cloudinary values come from the Cloudinary console (Dashboard, "API Keys").
+  billing on, key restricted to the server's IP). `MAPS_DAILY_LIMIT` (default 1000) caps calls per day; the
+  counter resets on restart, so in production also set it explicitly and add a Google Cloud budget alert
+  (`bun run preflight` warns when it is unset). Cloudinary values come from the Cloudinary console
+  (Dashboard, "API Keys").
 - **CORS.** In staging and production `CORS_ORIGIN` must be an explicit comma-separated list with no `*`
   (credentials are on, so a reflected origin would let any site use a user's cookie). The app refuses to
   start otherwise. Development keeps "unset or `*` allows any origin".
-- **Behind a reverse proxy.** Behind DirectAdmin/nginx set `TRUST_PROXY=1` (hops to trust) so `req.ip`
-  is the client's address and the rate limiter works per client. Leave it unset when the app is reached
+- **Behind a reverse proxy.** Behind nginx (production: nginx with Cloudflare in front, see
+  `deploy/SERVER_SETUP.md`) set `TRUST_PROXY=1` (hops to trust) so `req.ip` is the client's address and the
+  rate limiter works per client. Production refuses to start without it. Leave it unset when the app is reached
   directly: a trusted `X-Forwarded-For` lets any client choose its own IP. `TRUST_PROXY=true` is refused.
   The proxy must set `X-Forwarded-For` and `X-Forwarded-Proto`.
 - **Cookies.** The refresh cookie (`khunt_refresh`, httpOnly, `SameSite=Lax`, `Path=/auth`) gets `Secure`
   when `NODE_ENV=production`. Staging over HTTPS therefore sends it without `Secure` (an existing rule,
   tested in `refresh-cookie.test.ts`); change `lib/refresh-cookie.ts` if staging must be strict too.
+
+### Release 2 environment variables
+
+All are in `.envExample`, all optional in development, and every name is checked by `scripts/env-example.test.ts`.
+Boot validation lists missing NAMES only (`v1/lib/validate-env.ts`, `validate-env-payments.ts`,
+`validate-env-storage.ts`).
+
+| Group | Names | Notes |
+|---|---|---|
+| Switches | `PASS_REQUIRED`, `ASSISTED_SEARCH_ENABLED` | `1` or `true` turns one on; unset is off. See "Feature flags" |
+| Payments (M-Pesa Daraja) | `PAYMENTS_PROVIDER` (`fake` or `daraja`), `MPESA_ENV` (`sandbox` or `production`), `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_SHORTCODE`, `MPESA_PASSKEY`, `MPESA_TRANSACTION_TYPE` (`CustomerPayBillOnline` or `CustomerBuyGoodsOnline`), `MPESA_PARTY_B` (optional till, defaults to the shortcode), `MPESA_CALLBACK_BASE_URL`, `MPESA_CALLBACK_SECRET` (32 or more characters, part of the callback path), `MPESA_CALLBACK_IP_ALLOWLIST` (optional, needs `TRUST_PROXY`), `MPESA_VERIFY_WITH_QUERY` (default on), `PAYMENT_PENDING_TTL_SECONDS` (default 600) | In staging and production `daraja` needs every name except `MPESA_PARTY_B`. Staging should use the Daraja sandbox |
+| Storage | `STORAGE_DRIVER` (`cloudinary` or `r2`; unset means `cloudinary`), `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_PUBLIC`, `R2_BUCKET_PRIVATE`, `R2_PUBLIC_BASE_URL`, `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_API_TOKEN` | Production needs `r2` and all of the `R2_*` and `CLOUDFLARE_*` names; the two buckets must differ and the public base URL must be an https custom domain, never `*.r2.dev`. `CLOUDFLARE_*` is for cache purge only |
+| Video | `VIDEO_MAX_BYTES` (100 MB), `VIDEO_MAX_SECONDS` (120), `VIDEO_MAX_PER_BUILDING` (5), `FFMPEG_BIN`, `FFPROBE_BIN`, `STORAGE_SOFT_CAP_GB` (35) | `ffmpeg` and `ffprobe` must be on `PATH` where `process-videos` runs. New videos are refused 5 GB above the soft cap |
+| Uploads | `MAX_UPLOAD_BYTES` (default 8 MB) | Also the limit of a visit photo |
+
+The deploy scripts have their own variables (`KUMA_PUSH_BACKUP`, `BACKUP_RCLONE_REMOTE`,
+`BACKUP_REMOTE_RETENTION_DAYS`, `WEB_RELEASES_DIR`, `WEB_CURRENT_LINK`, ...). They are documented in the headers of
+`deploy/backup.sh` and `deploy/deploy.sh`, not in `.envExample`.
+
+### Feature flags
+
+| Flag | Default | What it does | Off means |
+|---|---|---|---|
+| `PASS_REQUIRED` | off | `lib/entitlement.ts` and `lib/viewer.ts` demand a House Hunter Pass for vacancy data, the contact block and phone, creating a viewing request and creating or resuming an alert, and search switches to its free mode for viewers without a pass | Everything is free and every response is as in release 1 (every user counts as having a pass) |
+| `ASSISTED_SEARCH_ENABLED` | off | Lets the assisted-search routes work (`/assisted-searches*`, `/agent/assisted-*`, `/admin/assisted-*`) | Each of those routes answers 404 `FEATURE_DISABLED`. Earnings, visits and caretaker reports are **not** behind it |
+
+Both are read on every call. Changing one needs a restart of the API process (`pm2 reload khunt-api --update-env`),
+and the cron jobs read their own environment. Turning `PASS_REQUIRED` or `ASSISTED_SEARCH_ENABLED` on in
+production needs `PAYMENTS_PROVIDER=daraja`, or the process refuses to start. Entitled without a pass:
+Admin, agents of type `agent`, and the maintainers of a building on that building's pages.
+
+### Payments provider
+
+M-Pesa Daraja STK push, behind `modules/payments/provider.ts`. `PAYMENTS_PROVIDER=daraja` is the real provider.
+`modules/payments/port.ts` is the contract other modules use (`registerPurpose`, `getPaymentsPort()`; tests
+install a fake with `setPaymentsPort`). Money is whole KES. The callback is
+`POST <MPESA_CALLBACK_BASE_URL>/payments/mpesa/callback/<MPESA_CALLBACK_SECRET>`, mounted in `app.ts` outside the
+`api-v` check; a wrong secret is 404, a success is confirmed by an STK query unless `MPESA_VERIFY_WITH_QUERY=0`.
+`jobs/settle-payments` settles charges whose callback was lost. Refunds and earnings payouts are **recorded**, not
+sent: Admin pays by hand and enters the reference. The Daraja endpoints and result codes have not been checked
+against Safaricom's own documentation (`Documentation/release2-status.md`); run the sandbox end to end before go-live.
+
+### Storage drivers
+
+`STORAGE_DRIVER` chooses where new files go: `cloudinary` (default, development and staging) or `r2`
+(production). Each `files` row records its driver (`storage_driver`) and is read through that driver, so old
+Cloudinary rows keep working after a switch. `v1/lib/storage/` holds the interface, the two drivers, the image
+variants (on R2 every photo becomes three WebP sizes with all metadata removed, using `sharp`) and the fake used by
+tests. Photos and evidence are uploaded through the API as the raw request body; video tours are uploaded with a presigned request (`presignUpload`) and then processed by `jobs/process-videos` on R2
+(`ffmpeg`), while with Cloudinary the video is published at `complete` and Cloudinary transcodes on delivery. In production `getStorage()` refuses any driver other than `r2` for new uploads.
+
+### What is fake in development and in tests
+
+| Thing | Development | Tests |
+|---|---|---|
+| Payments | With `PAYMENTS_PROVIDER` unset or `fake`: a fake provider completes by itself after 5 s by the last four digits of the number (`...0000` cancelled, `...1111` insufficient funds, `...9999` never answers, else success). Nothing reaches Safaricom | The provider fake in `modules/payments/fake-provider.ts` (driven by the test), or `setPaymentsPort` with a stub; no test touches Safaricom |
+| Files | Real Cloudinary when its keys are set (the default driver). R2 is never used unless you set `STORAGE_DRIVER=r2` and its names | `modules/files/fake-cloudinary.ts` and `lib/storage/fake.ts`; never real Cloudinary or R2 |
+| Video processing | Cloudinary transcodes on delivery; `process-videos` finds nothing | `process-videos` takes the storage provider and an `exec` function by injection; no `ffmpeg` is run in CI |
+| Mail | Real Gmail or Usesendy only if you set their keys | Keys blanked by `scripts/test-env.ts`; the injected fake sender |
+| Maps | Real key if set, otherwise "unavailable" | Fake client |
 
 ## Scripts
 
@@ -82,17 +149,21 @@ Every variable the code reads is in `.envExample` with a comment (a test fails i
 | `bun run typecheck` | `tsc --noEmit` |
 | `bun run test` | Unit tests (`*.test.ts`), mail keys blanked |
 | `bun run test:integration [words]` | Integration tests (`*.integration.ts`) on a throwaway database; optional comma-separated filter such as `search,files` |
+| `bun run preflight` | Production readiness checks, run by `deploy/deploy.sh` before the API is reloaded (below) |
 | `bun run migrate` | `migrate:latest` |
 | `bun run migrate:rollback` | **Do not use on a shared database**, see Migrations |
 | `bun run migrate:make name` | New migration |
-| `bun run seed` | Seed files |
+| `bun run seed` | Seed files (reference data, settings rows, banner slots, the first assisted-search terms) |
+| `bun run seed:dev-services` | Development only: sample nearby-service providers |
 
 ## Tests
 
 - **Unit tests** need no database. **Integration tests** create `khunt_test_<timestamp>` on the server in
   `.env`, migrate and seed it, run the files listed in `scripts/run-integration-tests.ts` against it, and
-  drop it. The user therefore needs `CREATEDB`. Only the files in that list run; add new `*.integration.ts`
-  files there.
+  drop it. The user therefore needs `CREATEDB`. The release 1 files are listed in that script; **every other
+  `*.integration.ts` under `v1/` is discovered and runs automatically** (alphabetically, after the release 1
+  files), so a new area adds a file and edits no list. A file must clean up or namespace its own data and must not
+  assume an empty table. Both runners use throwaway databases and never touch the shared development database.
 - **The mail keys are blanked.** `bun run test` and `bun run test:integration` start the tests with
   `GMAIL_USER`, `GMAIL_APP_PASSWORD` and `USESENDY_API_KEY` set to empty (`scripts/test-env.ts`), because a
   real key in `.env` would otherwise make a test send real e-mail or hang on the network. Do not run a bare
@@ -100,25 +171,20 @@ Every variable the code reads is in `.envExample` with a comment (a test fails i
   The rate limiter is off in tests too (`RATE_LIMIT_ENABLED=0`).
 - **Testing real mail on purpose.** Set `INTEGRATION_SEND_MAIL=1` and send only to a valid, deliverable
   address from `v1/lib/mail-test-address.ts` (`MAIL_TEST_ADDRESS` or `mailTestAddress('tag')`). A made-up
-  address bounces and gets the sending Gmail account flagged. Cloudinary is never real in tests: the suites
-  use `modules/files/fake-cloudinary.ts`.
+  address bounces and gets the sending Gmail account flagged. Cloudinary, R2, Daraja, `ffmpeg` and the mail
+  provider are never real in tests (see "What is fake in development and in tests").
 - **Guards worth knowing.** `v1/db/schema-guards.integration.ts` (append-only and verification triggers are
   enabled, unindexed foreign keys are exactly the nine known partial-index-only ones),
   `v1/db/delete-policy.test.ts` (no new `DELETE`/`.del()` outside an allow-list, never on catalogue tables),
   `v1/db/migrations-roundtrip.integration.ts` (every `down` works, on its own throwaway database),
   `scripts/env-example.test.ts` (`.envExample` is complete).
 - **CI** (`.github/workflows/ci.yml`) runs typecheck, unit and integration tests against a Postgres 16
-  service container with no mail or Cloudinary secrets, plus commitlint and a branch-name check on pull requests.
-
-### Release 2 switches and names
-
-`PASS_REQUIRED` (House Hunter Pass gating) and `ASSISTED_SEARCH_ENABLED` both default OFF, are read on every
-call and need a restart to flip (one PM2 instance). With `PASS_REQUIRED` off the product behaves exactly as
-in release 1. `lib/entitlement.ts` is the one place that answers "is this user entitled?". Payments use
-`PAYMENTS_PROVIDER` (`fake` or `daraja`; production refuses `fake`, and needs `daraja` once either switch is
-on) and the `MPESA_*` names. Storage and video names (`STORAGE_DRIVER`, `R2_*`, `CLOUDFLARE_*`, `VIDEO_*`) are
-registered in `.envExample` and enforced by their owner. The M-Pesa callback is mounted in `app.ts`, outside
-the `api-v` check.
+  service container with no mail, storage or payment secrets, plus commitlint and a branch-name check on pull requests.
+  `sharp` installs from prebuilt binaries under `bun install --frozen-lockfile`, so CI needs no extra step.
+- **Release 2 tests worth knowing.** The `PASS_REQUIRED` modes (`off`, `free`, `pass`) are run in one process because
+  the flag is read per call (`public-pages`, `search`, `engagement`, `search-phase-b`); `assertNoVacancyLeak` and a
+  behavioural leak test check that a free viewer's responses do not change when vacancy counts do. The migration
+  round trip covers the release 2 migrations; `schema-guards` holds the append-only list, including the money tables.
 
 ## Migrations
 
@@ -142,22 +208,25 @@ Schedules are in `deploy/crontab.example` (Africa/Nairobi time). Each is idempot
 | `purge-expired-auth` | nightly 02:30 | deletes only rows already expired |
 | `snapshot-metrics` | Monday 03:30 | unique weekly key plus an advisory lock |
 
-Release 2 jobs (files exist as stubs that only log until their owner fills them in; allocation in
-`Documentation/architecture/release2/00-reconciliation.md`):
+Release 2 jobs. Times are Nairobi local time, as in `deploy/crontab.example`; every one is idempotent in the
+database and run by `deploy/run-job.sh`.
 
-| Job | When | Owner |
-|---|---|---|
-| `settle-payments` | every minute | P1: settles charges whose callback was lost, expires stale ones |
-| `remind-pass-expiry` | hourly | P1 (N-21) |
-| `reconcile-payments` | daily 04:00 | P1 (N-24) |
-| `assisted-housekeeping` | hourly | P2 |
-| `accrue-building-earnings` | every 15 minutes | P2 |
-| `visit-reminders` | daily 08:15 | P2 (N-41) |
-| `viewing-maintenance` | every 15 minutes | P3 |
-| `dispatch-vacancy-alerts` | every 5 minutes | P3 (N-50) |
-| `expire-ads` | daily 00:10 | P3 (N-52) |
-| `process-videos` | every minute, `nice -n 19` | P4 |
-| `storage-usage` | daily 03:40 | P4 (N-70) |
+| Job | When | What it does | Safe to repeat because |
+|---|---|---|---|
+| `settle-payments` | every minute | Asks Daraja about pending M-Pesa charges whose callback was lost, settles final answers and expires charges past `PAYMENT_PENDING_TTL_SECONDS` | compare-and-swap settlement, `SKIP LOCKED` batches |
+| `remind-pass-expiry` | hourly at :05 | N-21 to pass holders whose pass ends within 24 hours | once per pass |
+| `reconcile-payments` | daily 04:00 | Ledger invariants; Admins told once a day (N-24) | `notifyAdminsOnce` per day |
+| `assisted-housekeeping` | hourly at :20 | Cancels unpaid searches after 2 hours, alerts Admins about unassigned and overdue ones. Installs the real payments port itself | one update per row; once-per-key notices |
+| `accrue-building-earnings` | every 15 minutes | KES 100 to the agent who submitted an approved building | unique `(kind, source_id)` |
+| `visit-reminders` | daily 08:15 | One combined N-41 per agent with visits due | `payload->>'dedupeKey'` |
+| `viewing-maintenance` | every 15 minutes | 3-hour viewing reminders and the no-show sweep | `reminder_sent_at IS NULL RETURNING`; status compare-and-swap |
+| `dispatch-vacancy-alerts` | every 5 minutes | Matches new vacancy signals to alerts and writes N-50 digests | `SKIP LOCKED`; signals marked processed in the same transaction |
+| `expire-ads` | daily 00:10 | Ends expired campaigns, placements and providers; N-52 seven days ahead | status update; once per row and end date |
+| `process-videos` | every minute, `nice -n 19` | Transcodes up to 5 uploaded videos per run (R2 only; needs `ffmpeg`) | one video at a time; final update is a compare-and-swap |
+| `storage-usage` | daily 03:40 | Sums stored bytes per driver; N-70 to Admins at `STORAGE_SOFT_CAP_GB` | once per crossing |
+
+`deploy/crontab.example` also runs `backup.sh` nightly at 01:00 and `pm2-healthcheck.sh` every 5 minutes.
+The first lines of that file still call the release 2 jobs stubs; they are real now.
 
 `deploy/run-job.sh` adds a per-host `flock` so runs of one job never overlap, and logs one line per run.
 
@@ -201,10 +270,13 @@ Better Auth's limiter, not this one.
 `PGDATABASE` and `PGPASSFILE` (a `chmod 600` `.pgpass`) in the cron environment or in a file named by
 `BACKUP_ENV_FILE`.
 
-**Not done by the script, needs the owner (design 10.3, NFR-BKP-01):**
+**Off-host copy.** Set `BACKUP_RCLONE_REMOTE` (an `rclone` remote on a third R2 bucket, `azkeja-backups`, a different
+provider from the VPS); the file is copied there after it is written and copies older than
+`BACKUP_REMOTE_RETENTION_DAYS` (default 30) are deleted. `KUMA_PUSH_BACKUP` is an Uptime Kuma push URL the script pings on
+success and failure.
 
-1. the **off-host copy** (for example `rclone` or `rsync` to storage the VPS cannot also lose), and
-2. a **restore test before launch** (below), repeated now and then.
+**Not done, needs the owner (NFR-BKP-01, `deploy/LAUNCH_CHECKLIST.md`):** a **restore test before launch** (below),
+repeated now and then. The script's rclone path was syntax-checked only.
 
 **Restore procedure** (onto a new, empty database; never over a live one):
 
@@ -220,24 +292,32 @@ smoke checks. Keep the private key somewhere other than the server that holds th
 
 ## Deploying
 
-CI only checks; there is no deploy job yet because the server details are not known. A deploy job needs:
+Production runs on a Contabo VPS (Ubuntu LTS) behind nginx and Cloudflare. Development keeps what it has. The runbook
+is `deploy/SERVER_SETUP.md` (machine hardening, PostgreSQL on localhost, the app, nginx and the Cloudflare ranges, R2
+buckets, cron, backups, monitoring, GitHub deploys); the go-live list is `deploy/LAUNCH_CHECKLIST.md`.
 
-- the SSH host and port, the deploy user, and an SSH private key stored as a GitHub secret,
-- the path of the checkout on the server (the repo root that holds `deploy/` and `backend/`),
-- the commands to run there: `git pull`, `cd backend && bun install --frozen-lockfile`,
-  `NODE_ENV=<env> bun run migrate`, then `pm2 reload khunt-api && pm2 save`,
-- a GitHub Environment per target (`staging`, `production`) holding those secrets, with required reviewers
-  for production,
-- the server-side `backend/.env` (never in CI) and a crontab installed from `deploy/crontab.example`.
+- **`.github/workflows/deploy.yml`** runs after CI is green for a commit on `main`, in the GitHub Environment
+  `production` (required reviewers), one at a time, never cancelled. It builds the frontend, copies it to a release
+  directory, and runs `deploy/deploy.sh <sha>` over SSH. Secrets (`SSH_HOST`, `SSH_PORT`, `SSH_USER`, `SSH_KEY`,
+  `SSH_KNOWN_HOSTS`) and variables (`VITE_API_URL`, `VITE_FRONTEND_URL`) live in that environment.
+- **`deploy/deploy.sh <sha>`** records the running sha, checks out the new one, installs locked dependencies, takes a
+  pre-migration backup, runs `NODE_ENV=production bun run migrate`, runs `bun run preflight`, reloads PM2, waits for
+  `/health`, then flips the web root. If anything after the checkout fails it checks out the previous sha and reloads.
+  Migrations are never rolled back: write them expand-then-contract.
+- **Production preflight** (`bun run preflight`, `scripts/preflight.ts`): checks the environment (names), `ffmpeg` and
+  `ffprobe` on `PATH`, the database connection, a put, head and delete of a throwaway object in **both** R2 buckets
+  (which also proves the Cloudflare purge token), and that nginx overwrites `X-Forwarded-For` with the client address
+  taken from `CF-Connecting-IP`. It also prints the warnings of `findEnvWarnings` (Maps key or daily limit unset). Exit
+  code 1 on any failure, so a deploy stops before the API is touched.
+- `deploy/nginx/azkeja.conf.example`, `deploy/nginx/update-cloudflare-ips.sh`, `deploy/logrotate.khunt.example` and
+  `deploy/ecosystem.config.cjs` (one fork instance, `max_memory_restart` 768M because `sharp` resizes in-process).
 
-First-time server setup: install Bun, PM2 (`pm2 install pm2-logrotate`), PostgreSQL access, copy the repo,
-create `.env`, run `pm2 start deploy/ecosystem.config.cjs --env <staging|production>`, `pm2 save`, install the
-crontab, and point an Uptime Kuma monitor at `https://<api-host>/health`.
+The workflow, `deploy.sh`, nginx config and runbook were syntax-checked only; none has run against a real server.
 
 ## Monitoring
 
 `GET /health` (no `api-v` header) returns 200 with the database check, or 503; `?check=live` skips the
-database. Uptime Kuma watches it; `deploy/pm2-healthcheck.sh` uses the `live` form so a database outage
+database. Uptime Kuma (off the VPS) watches it, the site, `media.<domain>`, certificate expiry, and the backup push; `deploy/pm2-healthcheck.sh` uses the `live` form so a database outage
 never restarts the API. There is **no `/metrics` endpoint**: Prometheus would need one exposing request
 counts and latencies, the two connection pools' sizes, the rate limiter's rejections and the Maps counter,
 in the Prometheus text format, plus a scrape job and Grafana dashboards. Not built.
