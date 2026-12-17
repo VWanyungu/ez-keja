@@ -54,8 +54,11 @@ export const queryKeys = {
   viewingQueue: {
     all: ['viewing-queue'] as const,
     sessions: (buildingId: string) => ['viewing-queue', 'sessions', buildingId] as const,
+    managedSessions: (buildingId: string) => ['viewing-queue', 'managed-sessions', buildingId] as const,
     queue: (sessionId: string) => ['viewing-queue', 'queue', sessionId] as const,
     position: (viewingId: string) => ['viewing-queue', 'position', viewingId] as const,
+    slots: (sessionId: string) => ['viewing-queue', 'slots', sessionId] as const,
+    mine: ['viewing-queue', 'mine'] as const,
   },
   alerts: {
     all: ['alerts'] as const,
@@ -65,11 +68,16 @@ export const queryKeys = {
     all: ['reviews'] as const,
     building: (buildingId: string) => ['reviews', 'building', buildingId] as const,
     admin: ['reviews', 'admin'] as const,
+    adminList: (query: string) => ['reviews', 'admin', query] as const,
+    eligibility: (buildingId: string) => ['reviews', 'eligibility', buildingId] as const,
   },
   ads: {
     all: ['ads'] as const,
     banner: (slot: string) => ['ads', 'banner', slot] as const,
     admin: ['ads', 'admin'] as const,
+    list: (entity: string, query: string) => ['ads', 'admin', entity, query] as const,
+    slots: ['ads', 'admin', 'slots'] as const,
+    report: (query: string) => ['ads', 'admin', 'report', query] as const,
   },
   videos: {
     all: ['videos'] as const,
