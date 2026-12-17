@@ -4,8 +4,6 @@ import type { Server } from 'node:http';
 import { HttpError } from '../../lib/http-error.js';
 import { decodeCursor, keysetPage, keysetWhere } from '../../lib/keyset.js';
 import { DailyQuota } from '../commute/maps.js';
-import { createEnquiriesRouter } from '../enquiries/routes.js';
-import { parseListEnquiriesQuery, parseMessageBody } from '../enquiries/schemas.js';
 import { createReportsRouter } from '../reports/routes.js';
 import { parseCreateReportBody, parseListReportsQuery, parseResolveReportBody } from '../reports/schemas.js';
 import { createViewingsRouter } from '../viewings/routes.js';
@@ -44,14 +42,13 @@ describe('notification text (FR-LOC-001)', () => {
 
   it('writes the engagement events in English and in Kiswahili', () => {
     const p = { buildingName: 'Acacia Court', spaceTypeName: 'Shop A' };
-    expect(renderNotification('N-05', p, 'en').title).toBe('New message about Shop A at Acacia Court');
-    expect(renderNotification('N-05', p, 'sw').title).toBe('Ujumbe mpya kuhusu Shop A katika Acacia Court');
-    expect(renderNotification('N-06', p, 'en').title).toBe('New reply about Shop A at Acacia Court');
+    // N-05 and N-06 (in-app messages) are retired: an old row renders the generic line, never a raw key.
+    expect(renderNotification('N-05', p, 'en')).toEqual(renderNotification('N-99', p, 'en'));
     expect(renderNotification('N-08', { ...p, reason: 'space_type_removed' }, 'en').title).toBe('Shop A at Acacia Court is no longer listed');
     expect(renderNotification('N-08', { ...p, reason: 'fully_let' }, 'sw').title).toBe('Shop A katika Acacia Court imejaa');
     expect(renderNotification('N-09', { ...p, reason: 'suspicious' }, 'en').body).toBe('Shop A at Acacia Court was reported as suspicious.');
     expect(renderNotification('N-11', { threshold: 100, used: 10, limit: 10 }, 'en').title).toBe('Daily Maps limit reached');
-    for (const code of ['N-05', 'N-06', 'N-07', 'N-08', 'N-09', 'N-11', 'N-13']) {
+    for (const code of ['N-07', 'N-08', 'N-09', 'N-11', 'N-13']) {
       const payload = { ...p, kind: 'accepted', reason: 'unavailable' };
       expect(renderNotification(code, payload, 'sw').title).not.toBe(renderNotification(code, payload, 'en').title);
     }
@@ -95,14 +92,6 @@ describe('delivery helpers (FR-NTF-001)', () => {
 });
 
 describe('request parsing', () => {
-  it('enquiry messages are 1 to 4000 characters and nothing else is allowed', () => {
-    expect(parseMessageBody({ body: '  hello ' })).toEqual({ body: 'hello' });
-    for (const bad of [null, [], {}, { body: '' }, { body: '   ' }, { body: 'x'.repeat(4001) }, { body: 1 }, { body: 'hi', extra: true }]) {
-      expect(() => parseMessageBody(bad)).toThrow(HttpError);
-    }
-    expect(parseMessageBody({ body: 'x'.repeat(4000) }).body).toHaveLength(4000);
-  });
-
   it('viewing times must be zoned, in the future and within a year', () => {
     const now = () => NOW;
     expect(parseFutureTime('2026-12-01T10:00:00+03:00', 't', now)).toBe('2026-12-01T07:00:00.000Z');
@@ -128,10 +117,6 @@ describe('request parsing', () => {
   });
 
   it('list queries', () => {
-    expect(parseListEnquiriesQuery({})).toMatchObject({ status: null, as: null, limit: 25, cursor: null });
-    expect(parseListEnquiriesQuery({ status: 'new', as: 'maintainer' })).toMatchObject({ status: 'new', as: 'maintainer' });
-    expect(() => parseListEnquiriesQuery({ status: 'open' })).toThrow(HttpError);
-    expect(() => parseListEnquiriesQuery({ as: 'admin' })).toThrow(HttpError);
     expect(parseListViewingsQuery({ status: 'counter_proposed' }).status).toBe('counter_proposed');
     expect(() => parseListViewingsQuery({ status: 'new' })).toThrow(HttpError);
     expect(parseListNotificationsQuery({ unread: 'true' }).unreadOnly).toBe(true);
@@ -231,31 +216,6 @@ describe('routers (fake services)', () => {
       });
     return { send, close: () => server.close() };
   };
-
-  it('enquiries: a Guest is refused before anything runs; a user starts a thread and gets 201', async () => {
-    let called = 0;
-    const deps = {
-      startOrContinueEnquiry: (async (_auth: unknown, id: string, input: { body: string }) => {
-        called += 1;
-        return { enquiryId: 'e1', newThread: true, status: 'new', message: { id: 'm1', body: input.body, createdAt: new Date(0) }, id };
-      }) as never,
-    };
-    const asGuest = await serve(createEnquiriesRouter({ ...deps, requireAuth: guest }));
-    expect((await asGuest.send('POST', `/space-types/${UUID}/enquiries`, { body: 'hi' })).status).toBe(401);
-    expect((await asGuest.send('GET', '/enquiries')).status).toBe(401);
-    expect(called).toBe(0);
-    asGuest.close();
-
-    const asUser = await serve(createEnquiriesRouter({ ...deps, requireAuth: signedIn }));
-    const ok = await asUser.send('POST', `/space-types/${UUID}/enquiries`, { body: ' hi ' });
-    expect(ok.status).toBe(201);
-    expect(((await ok.json()) as { data: { message: { body: string } } }).data.message.body).toBe('hi');
-    expect((await asUser.send('POST', `/space-types/${UUID}/enquiries`, { body: '' })).status).toBe(400);
-    expect((await asUser.send('POST', '/space-types/not-a-uuid/enquiries', { body: 'hi' })).status).toBe(400);
-    expect((await asUser.send('GET', '/enquiries?status=bogus')).status).toBe(400);
-    expect(called).toBe(1);
-    asUser.close();
-  });
 
   it('viewings: every action path is wired to its transition, and the counter carries the new time', async () => {
     const seen: Array<{ action: string; input: unknown }> = [];

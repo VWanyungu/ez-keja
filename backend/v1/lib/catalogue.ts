@@ -69,27 +69,21 @@ export function diffChanges(
 export type DemandClosureReason = 'fully_let' | 'space_type_removed';
 
 /**
- * TX-01 / TX-13: a space type stopped being available (count reached 0, or it was removed). Closes
- * its open enquiries and cancels its future viewings (`requested`, `counter_proposed`, `accepted`
- * whose time is still ahead; past-dated `requested` ones belong to the expiry job). Call inside the
- * caller's transaction with the space type row already locked. Tells the affected clients (N-08).
+ * TX-01 / TX-13: a space type stopped being available (count reached 0, or it was removed). Cancels
+ * its future viewings (`requested`, `counter_proposed`, `accepted` whose time is still ahead;
+ * past-dated `requested` ones belong to the expiry job). Call inside the caller's transaction with
+ * the space type row already locked. Tells the affected clients (N-08).
  */
 export async function closeSpaceTypeDemand(
   trx: Knex.Transaction,
   spaceTypeId: string,
   opts: {
-    enquiryReason: DemandClosureReason;
     viewingReason: DemandClosureReason;
     cancelledBy: string | null;
-    /** What the clients are told in N-08. Defaults to `enquiryReason`; removal stores `fully_let` (Phase 5) but says "removed". */
+    /** What the clients are told in N-08. Defaults to `viewingReason`; removal stores `fully_let` (Phase 5) but says "removed". */
     cause?: DemandClosureReason;
   },
-): Promise<{ closedEnquiries: number; cancelledViewings: number }> {
-  const closed = (await trx('enquiries')
-    .where({ space_type_id: spaceTypeId })
-    .whereNot({ status: 'closed' })
-    .update({ status: 'closed', closed_reason: opts.enquiryReason, closed_at: trx.fn.now() })
-    .returning('client_id')) as Array<{ client_id: string }>;
+): Promise<{ cancelledViewings: number }> {
   const cancelled = (await trx('viewing_requests')
     .where({ space_type_id: spaceTypeId })
     .whereIn('status', ['requested', 'accepted', 'counter_proposed'])
@@ -102,8 +96,8 @@ export async function closeSpaceTypeDemand(
     })
     .returning('client_id')) as Array<{ client_id: string }>;
 
-  // N-08 (FR-AVL-009): each affected client is told once, whether they had a thread, a viewing or both.
-  const clients = [...new Set([...closed, ...cancelled].map((r) => r.client_id))];
+  // N-08 (FR-AVL-009): each client with a cancelled viewing is told once.
+  const clients = [...new Set(cancelled.map((r) => r.client_id))];
   if (clients.length > 0) {
     const info = (await trx('space_types as st')
       .join('buildings as b', 'b.id', 'st.building_id')
@@ -116,10 +110,10 @@ export async function closeSpaceTypeDemand(
       spaceTypeName: info?.space_type_name ?? null,
       buildingId: info?.building_id ?? null,
       buildingName: info?.building_name ?? null,
-      reason: opts.cause ?? opts.enquiryReason,
+      reason: opts.cause ?? opts.viewingReason,
     });
   }
-  return { closedEnquiries: closed.length, cancelledViewings: cancelled.length };
+  return { cancelledViewings: cancelled.length };
 }
 
 /** Roles held by each of the given users (empty set for an unknown user). */

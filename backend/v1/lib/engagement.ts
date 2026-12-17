@@ -44,9 +44,9 @@ const CONTEXT_SQL = `
    WHERE st.id = ?`;
 
 /**
- * TX-06 / TX-07: the space type and its building, read with `FOR SHARE OF st` so a count change to
+ * TX-07: the space type and its building, read with `FOR SHARE OF st` so a count change to
  * 0 or a removal (which take `FOR UPDATE`, TX-01 / TX-13) cannot slip in between this check and the
- * insert that follows. Lock order (design §9.3): the space type first, then the enquiry or viewing
+ * insert that follows. Lock order (design §9.3): the space type first, then the viewing
  * rows. Throws 404 for an unknown id.
  */
 export async function lockSpaceTypeContext(trx: Knex.Transaction, spaceTypeId: string): Promise<SpaceTypeContext> {
@@ -63,10 +63,10 @@ export async function loadSpaceTypeContext(conn: Conn, spaceTypeId: string): Pro
 }
 
 /**
- * FR-ENQ-001 / FR-ENQ-002: a client can only start contact about a Vacant space type of a building
- * that is on public display. Anything else is a 409 with a notice the screen can show.
+ * FR-ENQ-002: a client can only request a viewing of a Vacant space type of a building that is on
+ * public display. Anything else is a 409 with a notice the screen can show.
  */
-export function assertOpenForContact(ctx: SpaceTypeContext, what: 'enquiry' | 'viewing request'): void {
+export function assertOpenForContact(ctx: SpaceTypeContext, what: 'viewing request'): void {
   if (ctx.removed) {
     throw conflict(`This space type is no longer listed, so a new ${what} cannot be made.`, { code: 'SPACE_TYPE_REMOVED' });
   }
@@ -81,6 +81,3 @@ export function assertOpenForContact(ctx: SpaceTypeContext, what: 'enquiry' | 'v
 export async function isMaintainerOf(conn: Conn, buildingId: string, userId: string): Promise<boolean> {
   return Boolean(await conn('building_maintainers').where({ building_id: buildingId, user_id: userId }).first('id'));
 }
-
-/** Truncates a message for list previews. */
-export const preview = (text: string, max = 160): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);

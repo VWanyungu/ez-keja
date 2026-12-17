@@ -671,12 +671,8 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
       expect(await db('space_types').where({ building_id: id, name: 'Type C' }).first()).toBeUndefined();
     });
 
-    it('removes a space type: soft-removes it, closes open enquiries, cancels future viewings, writes a removed event', async () => {
+    it('removes a space type: soft-removes it, cancels future viewings, writes a removed event', async () => {
       const day = 86_400_000;
-      const [open] = await db('enquiries').insert({ space_type_id: typeB, client_id: client.id }).returning('id');
-      const [done] = await db('enquiries')
-        .insert({ space_type_id: typeB, client_id: client.id, status: 'closed', closed_reason: 'manual', closed_at: new Date('2026-01-01') })
-        .returning('id');
       const responded = { responded_by: landlord.id, responded_at: new Date() };
       const viewings = await db('viewing_requests')
         .insert([
@@ -690,14 +686,11 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
 
       const res = await call('DELETE', `/space-types/${typeB}`, landlord.token);
       expect(res.status).toBe(200);
-      expect(res.body.data).toMatchObject({ id: typeB, closedEnquiries: 1, cancelledViewings: 2 });
+      expect(res.body.data).toMatchObject({ id: typeB, cancelledViewings: 2 });
 
       const removed = await db('space_types').where({ id: typeB }).first();
       expect(removed).toMatchObject({ removed_by: landlord.id, vacant_count: 2 });
       expect(removed.removed_at).not.toBeNull();
-
-      expect(await db('enquiries').where({ id: open.id }).first()).toMatchObject({ status: 'closed', closed_reason: 'fully_let' });
-      expect(await db('enquiries').where({ id: done.id }).first()).toMatchObject({ closed_reason: 'manual' });
 
       const cancelled = await db('viewing_requests').whereIn('id', [futureRequested!, futureAccepted!]);
       for (const v of cancelled) expect(v).toMatchObject({ status: 'cancelled', cancel_reason: 'fully_let', cancelled_by: landlord.id });
