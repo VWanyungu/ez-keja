@@ -180,6 +180,9 @@ export async function completeDeletionRequest(
   const completionEmail = await sendCompletionEmail(requestId, userId, send);
 
   const result = await withTx(async (trx) => {
+    // First statement, before any row lock: `handled_by` below locks this Admin's auth_users row, which the other
+    // erasure (an Admin erasing this one) must update. Taking the lock later made two Admins deadlock.
+    await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', ['admin-set']);
     const closed = await trx('data_subject_requests')
       .where({ id: requestId, status: 'in_progress', request_type: 'deletion' })
       .update({ status: 'completed', completed_at: trx.fn.now(), outcome, handled_by: auth.user.id })
@@ -195,11 +198,8 @@ export async function completeDeletionRequest(
       | undefined;
     if (!locked) throw notFound('User not found.', { code: 'USER_NOT_FOUND' });
     if (locked.erased_at) throw conflict('This account has already been erased.', { code: 'ALREADY_ERASED' });
-    if (Number.isFinite(await otherActiveAdmins(trx, userId))) {
-      // Two Admins erasing each other at once must not both pass the check below.
-      await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?))', ['admin-set']);
-      if ((await otherActiveAdmins(trx, userId)) === 0) throw lastAdmin();
-    }
+    // Two Admins erasing each other at once must not both pass this check (the admin-set lock is held since the start).
+    if ((await otherActiveAdmins(trx, userId)) === 0) throw lastAdmin();
 
     // Step 5 first: T8 blocks clearing the phone of a published building's contact.
     // No building is withdrawn: its lister can be replaced, so it is kept for an Admin to reassign.

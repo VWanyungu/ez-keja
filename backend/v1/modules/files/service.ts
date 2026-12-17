@@ -2,12 +2,14 @@ import type { Knex } from 'knex';
 import db from '../../db/knex.js';
 import { writeAudit } from '../../lib/audit.js';
 import {
-  assetFolder,
-  getCloudinary,
-  type DeliveryType,
-  type ResourceType,
-  type StoredAsset,
-} from '../../lib/cloudinary.js';
+  getStorage,
+  refOfFile,
+  resourceTypeOf,
+  type ObjectKind,
+  type StorageDriver,
+  type StoredObject,
+  type Visibility,
+} from '../../lib/storage/index.js';
 import { conflict, forbidden, HttpError, notFound } from '../../lib/http-error.js';
 import { isPublishedLike, loadBuildingAccess, type BuildingAccess } from '../../lib/maintainer.js';
 import { EVENT_MODERATION, notifyEach } from '../../lib/notify.js';
@@ -19,12 +21,6 @@ import type {
   UploadMime,
   ValidatedUpload,
 } from './schemas.js';
-
-const FORMAT_BY_MIME: Record<UploadMime, 'jpg' | 'png' | 'pdf'> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'application/pdf': 'pdf',
-};
 
 const MAX_SMALLINT = 32_767;
 const DOWNLOAD_URL_TTL_SECONDS = 300;
@@ -80,6 +76,7 @@ interface PhotoRow {
   width_px: number | null;
   height_px: number | null;
   public_id: string;
+  storage_driver: StorageDriver;
 }
 
 interface LockedBuilding {
@@ -103,10 +100,14 @@ const PHOTO_COLUMNS = [
   'f.width_px',
   'f.height_px',
   'f.public_id',
+  'f.storage_driver',
 ] as const;
 
 function toPhotoItem(row: PhotoRow): PhotoItem {
-  const storage = getCloudinary();
+  // Reads resolve the provider by row, so Cloudinary photos keep working after new uploads go to R2.
+  const urls = getStorage(row.storage_driver).imageUrls(
+    refOfFile({ storage_driver: row.storage_driver, public_id: row.public_id, resource_type: 'image', delivery_type: 'upload', format: '' }),
+  );
   return {
     id: row.id,
     buildingId: row.building_id,
@@ -121,11 +122,7 @@ function toPhotoItem(row: PhotoRow): PhotoItem {
       widthPx: row.width_px,
       heightPx: row.height_px,
     },
-    urls: {
-      thumb: storage.publicUrl(row.public_id, 320),
-      medium: storage.publicUrl(row.public_id, 800),
-      full: storage.publicUrl(row.public_id),
-    },
+    urls,
   };
 }
 
@@ -168,45 +165,42 @@ function assertAcceptsPhotos(status: string): void {
   }
 }
 
-async function insertFile(
+export async function insertFile(
   trx: Knex.Transaction,
-  params: {
-    fileId: string;
-    uploadedBy: string;
-    upload: ValidatedUpload;
-    stored: StoredAsset;
-    visibility: 'public' | 'restricted';
-  },
+  params: { fileId: string; uploadedBy: string; filename: string; stored: StoredObject },
 ): Promise<void> {
+  // The one place a files row is written from a StoredObject (also used by the video module).
+  const { stored } = params;
   await trx('files').insert({
     id: params.fileId,
-    public_id: params.stored.publicId,
-    resource_type: params.stored.resourceType,
-    delivery_type: params.stored.deliveryType,
-    format: FORMAT_BY_MIME[params.upload.mimeType],
-    original_name: params.upload.filename,
-    mime_type: params.upload.mimeType,
-    size_bytes: params.upload.buffer.length,
-    width_px: params.stored.width,
-    height_px: params.stored.height,
-    visibility: params.visibility,
+    storage_driver: stored.driver,
+    public_id: stored.key,
+    resource_type: resourceTypeOf(stored.kind, stored.mimeType),
+    delivery_type: stored.visibility === 'public' ? 'upload' : 'authenticated',
+    format: stored.format,
+    original_name: params.filename,
+    mime_type: stored.mimeType,
+    size_bytes: stored.bytes,
+    width_px: stored.width,
+    height_px: stored.height,
+    visibility: stored.visibility,
     uploaded_by: params.uploadedBy,
   });
 }
 
-/** TX-12: the upload happens first; if the database write fails the asset is removed again. */
+/** TX-12: the upload happens first; if the database write fails the object is removed again. */
 async function uploadThenRecord<T>(
-  asset: { publicId: string; resourceType: ResourceType; deliveryType: DeliveryType },
+  asset: { key: string; kind: ObjectKind; visibility: Visibility },
   upload: ValidatedUpload,
-  record: (stored: StoredAsset) => Promise<T>,
+  record: (stored: StoredObject) => Promise<T>,
 ): Promise<T> {
-  const storage = getCloudinary();
-  const stored = await storage.upload({ ...asset, buffer: upload.buffer, mimeType: upload.mimeType, filename: upload.filename });
+  const storage = getStorage();
+  const stored = await storage.put({ ...asset, body: upload.buffer, mimeType: upload.mimeType, filename: upload.filename });
   try {
     return await record(stored);
   } catch (err) {
     await storage
-      .destroy(stored)
+      .delete(stored)
       .catch((cleanupErr) => console.error('Could not remove orphaned upload', cleanupErr));
     throw err;
   }
@@ -242,18 +236,14 @@ export async function uploadPhoto(
   const fileId = generateUuidV7();
   try {
     const photoId = await uploadThenRecord(
-      {
-        publicId: `${assetFolder()}/photos/${fileId}`,
-        resourceType: 'image',
-        deliveryType: 'upload',
-      },
+      { key: `${getStorage().keyPrefix()}/photos/${fileId}`, kind: 'photo', visibility: 'public' },
       upload,
       (stored) =>
         db.transaction(async (trx) => {
           const building = await lockBuilding(trx, buildingId);
           assertAcceptsPhotos(building.status);
 
-          await insertFile(trx, { fileId, uploadedBy: auth.user.id, upload, stored, visibility: 'public' });
+          await insertFile(trx, { fileId, uploadedBy: auth.user.id, filename: upload.filename, stored });
           const [photo] = (await trx('photos')
             .insert({
               id: generateUuidV7(),
@@ -482,15 +472,15 @@ export async function uploadEvidence(
 
   const createdAt = await uploadThenRecord(
     {
-      // Raw assets keep their extension in the public id; images do not.
-      publicId: `${assetFolder()}/evidence/${fileId}${isPdf ? '.pdf' : ''}`,
-      resourceType: isPdf ? 'raw' : 'image',
-      deliveryType: 'authenticated',
+      // Raw assets keep their extension in the key; images do not.
+      key: `${getStorage().keyPrefix()}/evidence/${fileId}${isPdf ? '.pdf' : ''}`,
+      kind: 'evidence',
+      visibility: 'restricted',
     },
     upload,
     (stored) =>
       db.transaction(async (trx) => {
-        await insertFile(trx, { fileId, uploadedBy: auth.user.id, upload, stored, visibility: 'restricted' });
+        await insertFile(trx, { fileId, uploadedBy: auth.user.id, filename: upload.filename, stored });
         const row = (await trx('files').where({ id: fileId }).first('created_at')) as { created_at: Date };
         return row.created_at;
       }),
@@ -509,12 +499,13 @@ export async function uploadEvidence(
 export async function getFileDownload(auth: AuthContext, fileId: string): Promise<FileDownload> {
   const file = (await db('files')
     .where({ id: fileId })
-    .first('id', 'public_id', 'resource_type', 'delivery_type', 'format', 'visibility', 'purged_at', 'purge_requested_at')) as
+    .first('id', 'storage_driver', 'public_id', 'resource_type', 'delivery_type', 'format', 'visibility', 'purged_at', 'purge_requested_at')) as
     | {
         id: string;
+        storage_driver: StorageDriver;
         public_id: string;
-        resource_type: ResourceType;
-        delivery_type: DeliveryType;
+        resource_type: string;
+        delivery_type: string;
         format: string;
         visibility: 'public' | 'restricted';
         purged_at: Date | null;
@@ -526,9 +517,10 @@ export async function getFileDownload(auth: AuthContext, fileId: string): Promis
     throw new HttpError(410, 'This file has been deleted.', { code: 'FILE_PURGED' });
   }
 
-  const storage = getCloudinary();
+  const ref = refOfFile(file);
+  const storage = getStorage(file.storage_driver);
   if (file.visibility === 'public') {
-    return { url: storage.publicUrl(file.public_id), expiresAt: null };
+    return { url: ref.kind === 'video' ? storage.mediaUrl(ref) : storage.imageUrls(ref).full, expiresAt: null };
   }
 
   await writeAudit(db, {
@@ -540,15 +532,7 @@ export async function getFileDownload(auth: AuthContext, fileId: string): Promis
     changes: { visibility: file.visibility },
   });
   return {
-    url: storage.privateDownloadUrl(
-      {
-        publicId: file.public_id,
-        resourceType: file.resource_type,
-        deliveryType: file.delivery_type,
-        format: file.format,
-      },
-      DOWNLOAD_URL_TTL_SECONDS,
-    ),
+    url: await storage.signedDownloadUrl(ref, DOWNLOAD_URL_TTL_SECONDS),
     expiresAt: new Date(Date.now() + DOWNLOAD_URL_TTL_SECONDS * 1000),
   };
 }

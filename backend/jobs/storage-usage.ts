@@ -1,3 +1,13 @@
-// Release 2 foundation stub (owner: Agent P4). It only logs, so the cron line in deploy/crontab.example
-// never fails before the job exists. Replace the body; keep the file name and the JSON log line.
-console.log(JSON.stringify({ job: 'storage-usage', status: 'not implemented' }));
+import { closeDb } from '../v1/db/knex.js';
+import { checkStorageUsage } from '../v1/modules/videos/storage-usage.js';
+
+// Daily from cron (deploy/crontab.example): sums stored bytes and e-mails the Admins at STORAGE_SOFT_CAP_GB (N-70).
+try {
+  const usage = await checkStorageUsage();
+  console.log(JSON.stringify({ job: 'storage-usage', ...usage }));
+} catch (err) {
+  console.error('storage-usage failed', err);
+  process.exitCode = 1;
+} finally {
+  await closeDb();
+}

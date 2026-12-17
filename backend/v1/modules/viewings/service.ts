@@ -1,6 +1,7 @@
 import db from '../../db/knex.js';
 import { withTx } from '../../db/tx.js';
 import { writeAudit } from '../../lib/audit.js';
+import { requireEntitlement } from '../../lib/entitlement.js';
 import { assertOpenForContact, isMaintainerOf, lockSpaceTypeContext } from '../../lib/engagement.js';
 import { conflict, forbidden, notFound } from '../../lib/http-error.js';
 import { keysetPage, keysetWhere } from '../../lib/keyset.js';
@@ -40,6 +41,7 @@ interface ViewingRow {
   building_name: string;
   requested_for: Date;
   counter_for: Date | null;
+  session_id: string | null;
 }
 
 export interface ViewingResult {
@@ -68,6 +70,8 @@ const toResult = (r: {
 export async function requestViewing(auth: AuthContext, spaceTypeId: string, input: { requestedFor: string }): Promise<ViewingResult> {
   return withTx(async (trx) => {
     const ctx = await lockSpaceTypeContext(trx, spaceTypeId);
+    // House Hunter Pass gate (release 2, design 01/03): nothing while PASS_REQUIRED is off; a maintainer of the building is exempt.
+    await requireEntitlement(auth.user.id, 'viewing', { buildingId: ctx.buildingId, conn: trx });
     assertOpenForContact(ctx, 'viewing request');
     if (await isMaintainerOf(trx, ctx.buildingId, auth.user.id)) {
       throw forbidden('You maintain this building, so you cannot request a viewing of it.', { code: 'OWN_BUILDING' });
@@ -90,7 +94,7 @@ export async function requestViewing(auth: AuthContext, spaceTypeId: string, inp
 
 const VIEWING_SQL = `
   SELECT v.id, v.status, v.client_id, v.space_type_id, st.name AS space_type_name,
-         b.id AS building_id, b.name AS building_name, v.requested_for, v.counter_for
+         b.id AS building_id, b.name AS building_name, v.requested_for, v.counter_for, v.session_id
     FROM viewing_requests v
     JOIN space_types st ON st.id = v.space_type_id
     JOIN buildings b ON b.id = st.building_id
@@ -124,6 +128,14 @@ export async function transitionViewing(
         t.actor === 'client' ? 'Only the client who made this request can do that.' : "Only the building's maintainers can do that.",
         { code: 'WRONG_PARTY' },
       );
+    }
+
+    // A booking made through a viewing session is already accepted and fixed: only cancelling it makes sense.
+    if (row.session_id && action !== 'cancel') {
+      throw conflict('This viewing is a booked session slot; cancel it instead.', { code: 'SESSION_BOOKING' });
+    }
+    if (action === 'accept-counter') {
+      await requireEntitlement(auth.user.id, 'viewing', { buildingId: row.building_id, conn: trx });
     }
 
     const now = trx.fn.now();
@@ -161,6 +173,9 @@ export async function transitionViewing(
       throw conflict('The proposed viewing time has already passed.', { code: 'VIEWING_TIME_PASSED' });
     }
 
+    if (row.session_id) {
+      await trx('viewing_queue_entries').where({ viewing_request_id: viewingId, status: 'waiting' }).update({ status: 'cancelled', finished_at: now });
+    }
     const result = toResult(updated[0]);
     const proposedFor = action === 'counter' ? input.proposedFor : (result.counterFor ?? result.requestedFor);
     await notifyEach(trx, t.tell === 'client' ? [row.client_id] : await maintainerRecipients(trx, row.building_id), EVENT_VIEWING, {
@@ -194,6 +209,8 @@ export interface ViewingSummary extends ViewingResult {
   respondedAt: Date | null;
   cancelReason: string | null;
   createdAt: Date;
+  /** Set for a booked session slot (see viewing-queue). */
+  sessionId: string | null;
 }
 
 interface ListRow {
@@ -211,6 +228,7 @@ interface ListRow {
   responded_at: Date | null;
   cancel_reason: string | null;
   created_at: Date;
+  session_id: string | null;
   cursor_t: string;
 }
 
@@ -246,7 +264,7 @@ export async function listViewings(
   const { rows } = (await db.raw(
     `SELECT v.id, v.status, (v.client_id = ?) AS as_client, v.space_type_id, st.name AS space_type_name,
             b.id AS building_id, b.name AS building_name, v.client_id, cp.display_name AS client_display_name,
-            v.requested_for, v.counter_for, v.responded_at, v.cancel_reason, v.created_at,
+            v.requested_for, v.counter_for, v.responded_at, v.cancel_reason, v.created_at, v.session_id,
             v.created_at::text AS cursor_t
        FROM viewing_requests v
        JOIN space_types st ON st.id = v.space_type_id
@@ -270,6 +288,7 @@ export async function listViewings(
       respondedAt: r.responded_at,
       cancelReason: r.cancel_reason,
       createdAt: r.created_at,
+      sessionId: r.session_id,
     })),
   };
 }

@@ -1,11 +1,8 @@
 import type { Knex } from 'knex';
 import db from '../../db/knex.js';
-import {
-  getCloudinary,
-  type CloudinaryClient,
-  type DeliveryType,
-  type ResourceType,
-} from '../../lib/cloudinary.js';
+import type { CloudinaryClient } from '../../lib/cloudinary.js';
+import { createCloudinaryProvider } from '../../lib/storage/cloudinary-adapter.js';
+import { getStorage, refOfFile, type FileRowRef, type StorageProvider } from '../../lib/storage/index.js';
 
 /** TX-12: an upload whose database row never got a photo or evidence reference is an orphan. */
 export const ORPHAN_AFTER_HOURS = 24;
@@ -22,34 +19,39 @@ export interface PurgeResult {
   failures: number;
 }
 
-interface FileRow {
+interface FileRow extends FileRowRef {
   id: string;
-  public_id: string;
-  resource_type: ResourceType;
-  delivery_type: DeliveryType;
 }
 
 export interface PurgeOptions {
+  /** A test provider for every row. */
+  storage?: StorageProvider;
+  /** Back-compat: a Cloudinary client used for rows whose driver is cloudinary. */
   client?: CloudinaryClient;
   conn?: Knex;
   now?: Date;
 }
 
-const FILE_COLUMNS = ['f.id', 'f.public_id', 'f.resource_type', 'f.delivery_type'] as const;
+const FILE_COLUMNS = ['f.id', 'f.storage_driver', 'f.public_id', 'f.resource_type', 'f.delivery_type', 'f.format'] as const;
 
 /**
- * Removes Cloudinary assets that nothing needs any more. Safe to run twice or on two PM2
- * instances: Cloudinary "not found" counts as success, and each database step re-checks its row.
+ * Removes stored objects that nothing needs any more. Safe to run twice or on two PM2
+ * instances: a missing object counts as success, and each database step re-checks its row.
  * Run it from a cron/PM2 job (jobs/purge-files.ts), never from a request handler.
  */
 export async function purgeFiles(options: PurgeOptions = {}): Promise<PurgeResult> {
   const conn = options.conn ?? db;
-  const storage = options.client ?? getCloudinary();
+  const legacy = options.client ? createCloudinaryProvider(() => options.client!, () => 'khunt') : null;
+  // Per row: an R2 row is deleted from R2 (and its CDN copies purged), a Cloudinary row from Cloudinary.
+  const destroy = (file: FileRow) => {
+    const storage = options.storage ?? (legacy && file.storage_driver === 'cloudinary' ? legacy : getStorage(file.storage_driver));
+    return storage.delete(refOfFile(file));
+  };
   const now = options.now ?? new Date();
   const result: PurgeResult = { erasedFilesPurged: 0, orphansDeleted: 0, removedPhotosPurged: 0, failures: 0 };
 
   // Erasure (TX-10) only sets `purge_requested_at` and blanks the name; the object is destroyed here
-  // and `purged_at` is set once Cloudinary has answered. Runs first so an erased profile photo
+  // and `purged_at` is set once storage has answered. Runs first so an erased profile photo
   // (now unreferenced) is marked purged instead of being picked up as an orphan and deleted.
   const requested = (await conn('files as f')
     .whereNotNull('f.purge_requested_at')
@@ -59,11 +61,7 @@ export async function purgeFiles(options: PurgeOptions = {}): Promise<PurgeResul
 
   for (const file of requested) {
     try {
-      await storage.destroy({
-        publicId: file.public_id,
-        resourceType: file.resource_type,
-        deliveryType: file.delivery_type,
-      });
+      await destroy(file);
       await conn('files').where({ id: file.id }).update({ purged_at: now, original_name: '' });
       result.erasedFilesPurged += 1;
     } catch (err) {
@@ -81,16 +79,19 @@ export async function purgeFiles(options: PurgeOptions = {}): Promise<PurgeResul
     .whereRaw('NOT EXISTS (SELECT 1 FROM verification_evidence x WHERE x.file_id = f.id)')
     .whereRaw('NOT EXISTS (SELECT 1 FROM profiles x WHERE x.photo_file_id = f.id)')
     .whereRaw('NOT EXISTS (SELECT 1 FROM ad_campaigns x WHERE x.image_file_id = f.id)')
+    .whereRaw('NOT EXISTS (SELECT 1 FROM service_providers x WHERE x.logo_file_id = f.id)')
+    .whereRaw(
+      'NOT EXISTS (SELECT 1 FROM videos x WHERE f.id IN (x.source_file_id, x.file_id, x.poster_file_id))',
+    )
+    .whereRaw('NOT EXISTS (SELECT 1 FROM building_visits x WHERE x.photo_file_id = f.id)')
+    .whereRaw('NOT EXISTS (SELECT 1 FROM building_reward_consents x WHERE x.evidence_file_id = f.id)')
+    .whereRaw('NOT EXISTS (SELECT 1 FROM assisted_search_candidates x WHERE x.permission_file_id = f.id)')
     .select(...FILE_COLUMNS)
     .limit(BATCH_SIZE)) as FileRow[];
 
   for (const file of orphans) {
     try {
-      await storage.destroy({
-        publicId: file.public_id,
-        resourceType: file.resource_type,
-        deliveryType: file.delivery_type,
-      });
+      await destroy(file);
       await conn('files').where({ id: file.id }).del();
       result.orphansDeleted += 1;
     } catch (err) {
@@ -109,11 +110,7 @@ export async function purgeFiles(options: PurgeOptions = {}): Promise<PurgeResul
 
   for (const file of removed) {
     try {
-      await storage.destroy({
-        publicId: file.public_id,
-        resourceType: file.resource_type,
-        deliveryType: file.delivery_type,
-      });
+      await destroy(file);
       // The row stays (the photo still references it); the name is blanked as personal data.
       await conn('files').where({ id: file.id }).update({ purged_at: now, original_name: '' });
       result.removedPhotosPurged += 1;

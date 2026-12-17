@@ -1,3 +1,12 @@
-// Release 2 foundation stub (owner: Agent P1). It only logs, so the cron line in deploy/crontab.example
-// never fails before the job exists. Replace the body; keep the file name and the JSON log line.
-console.log(JSON.stringify({ job: 'remind-pass-expiry', status: 'not implemented' }));
+import { closeDb } from '../v1/db/knex.js';
+import { remindPassExpiry } from '../v1/modules/passes/reminders.js';
+
+// Hourly. N-21 to holders whose pass ends within 24 hours, once per pass; nothing while PASS_REQUIRED is off.
+try {
+  console.log(JSON.stringify({ job: 'remind-pass-expiry', ...(await remindPassExpiry()) }));
+} catch (err) {
+  console.error('remind-pass-expiry failed', err);
+  process.exitCode = 1;
+} finally {
+  await closeDb();
+}

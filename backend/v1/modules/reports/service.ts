@@ -93,9 +93,11 @@ export interface ReportItem {
   comment: string | null;
   createdAt: Date;
   target: {
-    type: 'building' | 'space_type';
+    type: 'building' | 'space_type' | 'review';
     building: { id: string; name: string; status: string };
     spaceType: { id: string; name: string } | null;
+    /** Set for a report on a review (release 2): the text under report, for the Admin. */
+    review: { id: string; rating: number; body: string | null; status: string } | null;
   };
   reporter: { id: string; displayName: string };
   resolvedBy: string | null;
@@ -112,6 +114,10 @@ interface ListRow {
   cursor_t: string;
   space_type_id: string | null;
   space_type_name: string | null;
+  review_id: string | null;
+  review_rating: number | null;
+  review_body: string | null;
+  review_status: string | null;
   building_id: string;
   building_name: string;
   building_status: string;
@@ -141,12 +147,14 @@ export async function listReports(
   return withTx(async (trx) => {
     const { rows } = (await trx.raw(
       `SELECT r.id, r.status, r.reason, r.comment, r.created_at, r.created_at::text AS cursor_t,
-              r.space_type_id, st.name AS space_type_name, b.id AS building_id, b.name AS building_name,
+              r.space_type_id, st.name AS space_type_name, r.review_id, br.rating AS review_rating, br.body AS review_body,
+              br.status AS review_status, b.id AS building_id, b.name AS building_name,
               b.status AS building_status, r.client_id, cp.display_name AS client_display_name,
               r.resolved_by, r.resolved_at, r.resolution_note
          FROM reports r
          LEFT JOIN space_types st ON st.id = r.space_type_id
-         JOIN buildings b ON b.id = COALESCE(r.building_id, st.building_id)
+         LEFT JOIN building_reviews br ON br.id = r.review_id
+         JOIN buildings b ON b.id = COALESCE(r.building_id, st.building_id, br.building_id)
          LEFT JOIN profiles cp ON cp.user_id = r.client_id
         WHERE ${conditions.join(' AND ')}
         ORDER BY r.created_at, r.id
@@ -160,7 +168,7 @@ export async function listReports(
         actorType: 'staff',
         action: 'pii.view',
         objectType: 'report',
-        changes: { fields: ['reports.comment', 'reporter'], count: page.items.length },
+        changes: { fields: ['reports.comment', 'reporter', 'review.body'], count: page.items.length },
       });
     }
     return {
@@ -172,9 +180,10 @@ export async function listReports(
         comment: r.comment,
         createdAt: r.created_at,
         target: {
-          type: r.space_type_id ? 'space_type' : 'building',
+          type: r.review_id ? 'review' : r.space_type_id ? 'space_type' : 'building',
           building: { id: r.building_id, name: r.building_name, status: r.building_status },
           spaceType: r.space_type_id ? { id: r.space_type_id, name: r.space_type_name ?? '' } : null,
+          review: r.review_id ? { id: r.review_id, rating: r.review_rating ?? 0, body: r.review_body, status: r.review_status ?? '' } : null,
         },
         reporter: { id: r.client_id, displayName: r.client_display_name ?? 'Deleted user' },
         resolvedBy: r.resolved_by,
@@ -200,13 +209,14 @@ export async function resolveReport(
         resolved_at: trx.fn.now(),
         resolution_note: input.note,
       })
-      .returning(['id', 'status', 'resolved_at', 'resolution_note', 'building_id', 'space_type_id'])) as Array<{
+      .returning(['id', 'status', 'resolved_at', 'resolution_note', 'building_id', 'space_type_id', 'review_id'])) as Array<{
       id: string;
       status: ReportStatus;
       resolved_at: Date;
       resolution_note: string | null;
       building_id: string | null;
       space_type_id: string | null;
+      review_id: string | null;
     }>;
     const row = rows[0];
     if (!row) {
@@ -216,7 +226,9 @@ export async function resolveReport(
     }
     const buildingId =
       row.building_id ??
-      ((await trx('space_types').where({ id: row.space_type_id! }).first('building_id')) as { building_id: string }).building_id;
+      (row.review_id
+        ? ((await trx('building_reviews').where({ id: row.review_id }).first('building_id')) as { building_id: string }).building_id
+        : ((await trx('space_types').where({ id: row.space_type_id! }).first('building_id')) as { building_id: string }).building_id);
     await writeAudit(trx, {
       actorUserId: auth.user.id,
       actorType: 'staff',
