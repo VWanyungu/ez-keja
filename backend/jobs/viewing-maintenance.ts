@@ -1,3 +1,12 @@
-// Release 2 foundation stub (owner: Agent P3). It only logs, so the cron line in deploy/crontab.example
-// never fails before the job exists. Replace the body; keep the file name and the JSON log line.
-console.log(JSON.stringify({ job: 'viewing-maintenance', status: 'not implemented' }));
+import { closeDb } from '../v1/db/knex.js';
+import { runViewingMaintenance } from '../v1/modules/viewing-queue/maintenance.js';
+
+// Every 15 minutes from cron (deploy/crontab.example): booking reminders and the no-show sweep. Idempotent.
+try {
+  console.log(JSON.stringify({ job: 'viewing-maintenance', ...(await runViewingMaintenance()) }));
+} catch (err) {
+  console.error('viewing-maintenance failed', err);
+  process.exitCode = 1;
+} finally {
+  await closeDb();
+}
