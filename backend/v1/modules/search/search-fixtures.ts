@@ -174,7 +174,7 @@ export async function seedBuilding(b: SeedBuilding): Promise<{ id: string; typeI
       longitude: b.lng ?? 36.8,
       description: b.description ?? 'A seeded building',
       management_type: managementType,
-      managing_agent_id: managementType === 'agent' ? b.listerId : null,
+      managing_agency_name: managementType === 'agent' ? 'Test Agency' : null,
       landlord_user_id: managementType === 'landlord' ? b.listerId : null,
       lister_id: b.listerId,
       created_by: b.listerId,

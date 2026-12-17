@@ -8,7 +8,6 @@ import {
   createSpaceType,
   getBuildingDetail,
   getPublishBlockers,
-  listAgents,
   listBuildingPhotos,
   listMyBuildings,
   listMyVerificationCases,
@@ -37,9 +36,6 @@ function useReportError() {
   const { t } = useLanguage();
   return (err: unknown) => toast.error(err instanceof ApiError ? err.message : t('error.default'));
 }
-
-/** The agents a building can be managed by. A few hundred at most, so one list and a client-side pick is enough. */
-export const useAgents = () => useQuery({ queryKey: queryKeys.lister.agents, queryFn: listAgents, staleTime: 5 * 60_000 });
 
 // ---- my buildings and availability ------------------------------------------------------------
 

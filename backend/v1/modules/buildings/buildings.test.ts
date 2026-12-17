@@ -135,17 +135,17 @@ describe('publish gate violation (T5)', () => {
 });
 
 describe('management designation (BR-012)', () => {
-  const base = { managingAgentId: null, landlordUserId: null, landlordName: null } as const;
+  const base = { managingAgencyName: null, landlordUserId: null, landlordName: null } as const;
 
-  it('needs an agent for agent management and a landlord for landlord management', () => {
+  it('needs an agency name for agent management and a landlord for landlord management', () => {
     expect(codeOf(() => assertManagement({ ...base, managementType: 'agent' }))).toBe('MANAGEMENT_INVALID');
-    expect(() => assertManagement({ ...base, managementType: 'agent', managingAgentId: USER_ID })).not.toThrow();
+    expect(() => assertManagement({ ...base, managementType: 'agent', managingAgencyName: 'Acme Agents' })).not.toThrow();
 
     expect(codeOf(() => assertManagement({ ...base, managementType: 'landlord' }))).toBe('MANAGEMENT_INVALID');
     expect(() => assertManagement({ ...base, managementType: 'landlord', landlordName: 'X' })).not.toThrow();
     expect(() => assertManagement({ ...base, managementType: 'landlord', landlordUserId: USER_ID })).not.toThrow();
     expect(
-      codeOf(() => assertManagement({ ...base, managementType: 'landlord', landlordName: 'X', managingAgentId: USER_ID })),
+      codeOf(() => assertManagement({ ...base, managementType: 'landlord', landlordName: 'X', managingAgencyName: 'Acme Agents' })),
     ).toBe('MANAGEMENT_INVALID');
   });
 });

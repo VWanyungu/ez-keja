@@ -17,7 +17,6 @@ export const queryKeys = {
     blockers: (id: string) => ['lister', 'blockers', id] as const,
     photos: (target: string) => ['lister', 'photos', target] as const,
     verification: ['lister', 'verification'] as const,
-    agents: ['lister', 'agents'] as const,
   },
   buildings: {
     detail: (id: string) => ['buildings', 'public', id] as const,

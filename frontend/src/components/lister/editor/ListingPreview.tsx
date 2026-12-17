@@ -37,9 +37,6 @@ export function ListingPreview({ name, areaName, cover, spaceTypes, currencyCode
 
   return (
     <Bezel innerClassName="flex flex-col gap-5 p-6">
-      <div className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold tracking-tight">{t('lister.editor.preview.title')}</h2>
-      </div>
       <div className="relative flex h-[300px] flex-col justify-end gap-3 overflow-hidden rounded-3xl bg-foreground p-5 text-white shadow-float">
         {cover ? (
           <img src={cover.medium} alt="" className="absolute inset-0 size-full object-cover" />

@@ -259,7 +259,7 @@ erDiagram
   AUTH_USERS ||--o{ CONSENT_RECORDS : "accepts"
   PRIVACY_NOTICE_VERSIONS ||--o{ CONSENT_RECORDS : "accepted as"
   AUTH_USERS ||--o{ AUDIT_LOG : "acts in"
-  AUTH_USERS ||--o{ BUILDINGS : "created, managing agent, landlord"
+  AUTH_USERS ||--o{ BUILDINGS : "created, landlord"
   AUTH_USERS ||--o{ AVAILABILITY_EVENTS : "acts in"
   AUTH_USERS ||--o{ FOLLOWUPS : "records"
   AUTH_USERS |o--o{ CONTACT_EVENTS : "taps by"
@@ -381,7 +381,7 @@ erDiagram
     numeric latitude
     numeric longitude
     text management_type
-    uuid managing_agent_id FK
+    text managing_agency_name
     uuid landlord_user_id FK
     text landlord_name
     uuid contact_user_id FK
@@ -806,7 +806,7 @@ Indexes: `ix_files_uploaded_by`; `ix_files_purge_candidates` `(created_at) WHERE
 | longitude | numeric(9,6) | N | | −180 to 180 |
 | description | text | Y | | Free text, stored as entered (OQ-19) |
 | management_type | text | N | | `'agent'` or `'landlord'` (BR-012) |
-| managing_agent_id | uuid | Y | | FK → `auth_users(id)`. Required when `management_type='agent'`. |
+| managing_agency_name | text | Y | | The managing agency's name, typed by the lister (1 to 150 characters). Required when `management_type='agent'`; NULL otherwise. Not an account: a landlord who hands management to an agency names the agency, it is not linked to another lister. |
 | landlord_user_id | uuid | Y | | FK → `auth_users(id)`. Registered landlord, if any. |
 | landlord_name | text | Y | | Unregistered landlord's name (OQ-04) |
 | contact_user_id | uuid | Y | | The designated contact (A-14, Q-D3): one **maintainer of this building**. The number shown is that user's `profiles.phone`, under the BR-009 gate. Required to publish. Composite foreign key `fk_buildings_contact_is_maintainer` `(id, contact_user_id) → building_maintainers (building_id, user_id)` (`MATCH SIMPLE`: not checked while NULL), so the contact must be a maintainer of this building and cannot be removed as a maintainer while assigned. The foreign key must stay **non-deferrable** (a deferrable one would open a way to insert a published building without the gate). |
@@ -826,7 +826,7 @@ Indexes: `ix_files_uploaded_by`; `ix_files_purge_candidates` `(created_at) WHERE
 Constraints:
 - `ck_buildings_status` (status IN list).
 - `ck_buildings_management` (BR-012, FR-UNT-005):
-  `(management_type = 'agent' AND managing_agent_id IS NOT NULL) OR (management_type = 'landlord' AND managing_agent_id IS NULL AND (landlord_user_id IS NOT NULL OR landlord_name IS NOT NULL))`.
+  `(management_type = 'agent' AND length(managing_agency_name) BETWEEN 1 AND 150) OR (management_type = 'landlord' AND managing_agency_name IS NULL AND (landlord_user_id IS NOT NULL OR landlord_name IS NOT NULL))`.
 - `ck_buildings_published_contact` (BR-018): `status <> 'published' OR (published_at IS NOT NULL AND contact_user_id IS NOT NULL)`. That the contact's `profiles.phone` is present is a T5 blocker.
 - `ck_buildings_suspension` (FR-ADM-003, review R-08/R-09): two-arm check. While `status = 'suspended'`: `status_before_suspension IN ('draft','pending','published')` and `suspended_reason`, `suspended_at`, `suspension_cause` all NOT NULL. Otherwise all four columns are NULL, so a half-filled state is rejected.
 - Coordinate range checks and `ck_buildings_name_len`.
@@ -835,7 +835,7 @@ Constraints:
 Indexes:
 - `ix_buildings_area_published` `(area_id) WHERE status = 'published'`: search by area (FR-SRC-001). The default sort (most recently updated building first) is computed from `space_types` per query (§11.1 QP-01); there is no cached sort column (review R-20).
 - `ix_buildings_published_latlng` `(latitude, longitude) WHERE status = 'published'`: radius search bounding box.
-- `ix_buildings_lister_id`, `ix_buildings_managing_agent_id`, `ix_buildings_landlord_user_id`, `ix_buildings_contact_user_id` `(contact_user_id, id)` (also covers the composite foreign key), `ix_buildings_created_by`, `ix_buildings_suspended_by` (FK indexes).
+- `ix_buildings_lister_id`, `ix_buildings_landlord_user_id`, `ix_buildings_contact_user_id` `(contact_user_id, id)` (also covers the composite foreign key), `ix_buildings_created_by`, `ix_buildings_suspended_by` (FK indexes).
 - `ix_buildings_status_updated` `(status, updated_at DESC) WHERE status IN ('pending','suspended')` (moderation lists).
 
 #### `building_maintainers` [REQ BR-031, FR-UNT-006]
@@ -847,7 +847,7 @@ Indexes:
 | added_by | uuid | N | | FK → `auth_users(id)` |
 | added_at | timestamptz | N | `now()` | |
 
-Removal is a physical delete: "access ends at once" (FR-UNT-006). **A maintainer who is the building's designated contact cannot be removed** (the composite foreign key from `buildings` blocks it): assign another contact first. Creation order for a new building: insert the building with `contact_user_id` NULL, insert the lister as maintainer, then set the contact. The assignment and removal are recorded in `audit_log` (OQ-04 assigning rules pending). The user must hold the `landlord`, `agent` or `admin` role (service rule, L3).
+Removal is a physical delete: "access ends at once" (FR-UNT-006). **A maintainer who is the building's designated contact cannot be removed** (the composite foreign key from `buildings` blocks it): assign another contact first. Creation order for a new building: insert the building with `contact_user_id` NULL, insert the lister as maintainer, then set the contact to the lister (the lister is the designated contact by default). The assignment and removal are recorded in `audit_log` (OQ-04 assigning rules pending). The user must hold the `landlord`, `agent` or `admin` role (service rule, L3).
 Indexes: `ux_maintainers_building_user` `UNIQUE (building_id, user_id)` (also the target of the composite foreign key `fk_buildings_contact_is_maintainer`); `ix_maintainers_user_building` `(user_id, building_id)` ("My buildings", authorisation lookup on every edit); `ix_maintainers_added_by`.
 
 #### `space_types` [REQ BR-027, BR-028, FR-UNT-002 to FR-UNT-011, FR-AVL-001]
@@ -1220,7 +1220,7 @@ Notation: parent (one) → child (many). **Opt** = the child's foreign key is nu
 | R03 | `auth_users` → `consent_records` | 1:N | `user_id` | N | |
 | R04 | `privacy_notice_versions` → `consent_records` | 1:N | `notice_version_id` | N | One consent per user per version |
 | R05 | `auth_users` → `data_subject_requests` | 1:N | `user_id` | N | |
-| R06 | `auth_users` → `buildings` (as lister) | 1:N | `lister_id` | N | Also `created_by`, `managing_agent_id`, `landlord_user_id`, `suspended_by` |
+| R06 | `auth_users` → `buildings` (as lister) | 1:N | `lister_id` | N | Also `created_by`, `landlord_user_id`, `suspended_by` |
 | R07 | `areas` → `buildings` | 1:N | `area_id` | N | |
 | R08 | `buildings` ↔ `auth_users` (maintainers) | **M:N** via `building_maintainers` | `building_id`, `user_id` | N | Own `id` and `UNIQUE (building_id, user_id)`; per building, never per space type (BR-031) |
 | R09 | `buildings` → `space_types` | 1:N | `building_id` | N | A published building needs ≥ 1 live space type (T5) |

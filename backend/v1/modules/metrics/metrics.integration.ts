@@ -118,7 +118,7 @@ async function newBuilding(o: {
     .insert({
       name: o.name, area_id: o.area, latitude: -1.28, longitude: 36.82,
       management_type: o.agentManaged ? 'agent' : 'landlord',
-      managing_agent_id: o.agentManaged ? o.lister.id : null,
+      managing_agency_name: o.agentManaged ? 'Test Agency' : null,
       landlord_name: o.agentManaged ? null : 'Test Landlord',
       lister_id: o.lister.id, created_by: o.lister.id, status: 'draft', contact_user_id: null,
     })

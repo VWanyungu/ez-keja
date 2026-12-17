@@ -34,7 +34,7 @@ export function canTransition(from: string, to: BuildingStatus): boolean {
 
 export interface Management {
   managementType: ManagementType;
-  managingAgentId: string | null;
+  managingAgencyName: string | null;
   landlordUserId: string | null;
   landlordName: string | null;
 }
@@ -42,13 +42,13 @@ export interface Management {
 /** BR-012 / FR-UNT-005, mirroring `ck_buildings_management` so the caller gets a message, not a 500. */
 export function assertManagement(m: Management): void {
   if (m.managementType === 'agent') {
-    if (!m.managingAgentId) {
-      throw badRequest('A building managed by an agent needs "managingAgentId".', { code: 'MANAGEMENT_INVALID' });
+    if (!m.managingAgencyName) {
+      throw badRequest('A building managed by an agent needs "managingAgencyName".', { code: 'MANAGEMENT_INVALID' });
     }
     return;
   }
-  if (m.managingAgentId) {
-    throw badRequest('A building managed by its landlord cannot have "managingAgentId".', {
+  if (m.managingAgencyName) {
+    throw badRequest('A building managed by its landlord cannot have "managingAgencyName".', {
       code: 'MANAGEMENT_INVALID',
     });
   }
@@ -73,7 +73,7 @@ export interface CreateBuildingInput {
   longitude: number;
   description: string | null;
   managementType: ManagementType;
-  managingAgentId: string | null;
+  managingAgencyName: string | null;
   landlordUserId: string | null;
   landlordName: string | null;
   /** Admin only: create on behalf of this lister (G-15). */
@@ -82,7 +82,7 @@ export interface CreateBuildingInput {
 
 const CREATE_FIELDS = [
   'name', 'areaId', 'latitude', 'longitude', 'description', 'managementType',
-  'managingAgentId', 'landlordUserId', 'landlordName', 'listerId',
+  'managingAgencyName', 'landlordUserId', 'landlordName', 'listerId',
 ] as const;
 
 export function parseCreateBuildingBody(raw: unknown): CreateBuildingInput {
@@ -98,7 +98,7 @@ export function parseCreateBuildingBody(raw: unknown): CreateBuildingInput {
     longitude: parseNumberInRange(obj.longitude, 'longitude', -180, 180),
     description: parseOptionalText(obj.description, 'description', 5000) ?? null,
     managementType: parseManagementType(obj.managementType),
-    managingAgentId: parseOptionalUuid(obj.managingAgentId, 'managingAgentId') ?? null,
+    managingAgencyName: parseOptionalText(obj.managingAgencyName, 'managingAgencyName', 150) ?? null,
     landlordUserId: parseOptionalUuid(obj.landlordUserId, 'landlordUserId') ?? null,
     landlordName: parseOptionalText(obj.landlordName, 'landlordName', 150) ?? null,
     listerId: parseOptionalUuid(obj.listerId, 'listerId') ?? null,
@@ -113,7 +113,7 @@ export interface PatchBuildingInput {
   longitude?: number;
   description?: string | null;
   managementType?: ManagementType;
-  managingAgentId?: string | null;
+  managingAgencyName?: string | null;
   landlordUserId?: string | null;
   landlordName?: string | null;
 }
@@ -131,7 +131,7 @@ export function parsePatchBuildingBody(raw: unknown): PatchBuildingInput {
   if (obj.longitude !== undefined) patch.longitude = parseNumberInRange(obj.longitude, 'longitude', -180, 180);
   if (obj.description !== undefined) patch.description = parseOptionalText(obj.description, 'description', 5000)!;
   if (obj.managementType !== undefined) patch.managementType = parseManagementType(obj.managementType);
-  if (obj.managingAgentId !== undefined) patch.managingAgentId = parseOptionalUuid(obj.managingAgentId, 'managingAgentId')!;
+  if (obj.managingAgencyName !== undefined) patch.managingAgencyName = parseOptionalText(obj.managingAgencyName, 'managingAgencyName', 150)!;
   if (obj.landlordUserId !== undefined) patch.landlordUserId = parseOptionalUuid(obj.landlordUserId, 'landlordUserId')!;
   if (obj.landlordName !== undefined) patch.landlordName = parseOptionalText(obj.landlordName, 'landlordName', 150)!;
 

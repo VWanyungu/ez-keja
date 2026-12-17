@@ -1,5 +1,4 @@
 import type {
-  Agent,
   Building,
   BuildingDetail,
   BuildingPhotoCategory,
@@ -23,8 +22,6 @@ const json = (method: string, body?: unknown): RequestInit => ({
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 });
 
-export const listAgents = () => api<Agent[]>('/agents');
-
 // ---- buildings ---------------------------------------------------------------------------------
 
 export const listMyBuildings = () => api<MyBuilding[]>('/buildings/mine');
@@ -40,7 +37,8 @@ export interface BuildingInput {
   managementType: ManagementType;
   /** Only for a landlord-managed building whose landlord has no account. */
   landlordName?: string | null;
-  managingAgentId?: string | null;
+  /** Only for an agent-managed building: the agency's name. */
+  managingAgencyName?: string | null;
   landlordUserId?: string | null;
 }
 

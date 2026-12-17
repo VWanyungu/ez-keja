@@ -94,25 +94,23 @@ export function gatePhone(
 // ---- management designation and verification indicators --------------------------------------
 
 /**
- * Joins for the shared building columns. Needs `buildings b`. The designated agent and landlord
- * show only while their account is active (a suspended or erased one is hidden, FR-ACC-004);
+ * Joins for the shared building columns. Needs `buildings b`. The designated landlord
+ * shows only while their account is active (a suspended or erased one is hidden, FR-ACC-004);
  * `lp` is the lister's profile, source of the account verification indicator.
  */
 export const BUILDING_PROFILE_JOINS_SQL = `
-  LEFT JOIN profiles pa ON pa.user_id = b.managing_agent_id AND pa.account_status = 'active' AND pa.erased_at IS NULL
   LEFT JOIN profiles pl ON pl.user_id = b.landlord_user_id AND pl.account_status = 'active' AND pl.erased_at IS NULL
   JOIN profiles lp ON lp.user_id = b.lister_id`;
 
 export const BUILDING_PROFILE_SELECT_SQL = `
-  b.management_type, b.landlord_name, pa.user_id AS agent_user_id, pa.display_name AS agent_name,
+  b.management_type, b.landlord_name, b.managing_agency_name,
   pl.user_id AS landlord_user_id, pl.display_name AS landlord_profile_name,
   lp.verification_status AS account_verification, b.verification_status AS building_verification`;
 
 export interface BuildingProfileRow {
   management_type: 'agent' | 'landlord';
   landlord_name: string | null;
-  agent_user_id: string | null;
-  agent_name: string | null;
+  managing_agency_name: string | null;
   landlord_user_id: string | null;
   landlord_profile_name: string | null;
   account_verification: string;
@@ -121,7 +119,7 @@ export interface BuildingProfileRow {
 
 export interface ManagementDesignation {
   type: 'agent' | 'landlord';
-  /** Null when the designated agent's account is not active. */
+  /** The managing agency's name for an agent-managed building. */
   name: string | null;
   /** The lister profile to link to, or null when there is none to show. */
   profileUserId: string | null;
@@ -135,7 +133,7 @@ export interface VerificationIndicators {
 
 export function toManagement(row: BuildingProfileRow): ManagementDesignation {
   return row.management_type === 'agent'
-    ? { type: 'agent', name: row.agent_name, profileUserId: row.agent_user_id }
+    ? { type: 'agent', name: row.managing_agency_name, profileUserId: null }
     : {
         type: 'landlord',
         name: row.landlord_profile_name ?? row.landlord_name,

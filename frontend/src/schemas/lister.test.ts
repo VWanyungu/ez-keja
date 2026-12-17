@@ -10,7 +10,7 @@ describe('building schema', () => {
     name: ' Mountain View ',
     areaId: 'area-1',
     managementType: 'agent',
-    managingAgentId: 'agent-1',
+    managingAgencyName: 'Acme Agents',
     landlordName: '',
     latitude: -1.36,
     longitude: 36.65,
@@ -34,21 +34,21 @@ describe('building schema', () => {
     expect(schema.safeParse({ ...valid, longitude: -181 }).success).toBe(false);
   });
 
-  it('asks which agent when an agent manages the building, and not for a landlord', () => {
-    const result = schema.safeParse({ ...valid, managingAgentId: '' });
-    expect(result.success ? [] : result.error.issues.map((issue) => issue.path[0])).toEqual(['managingAgentId']);
-    expect(schema.safeParse({ ...valid, managementType: 'landlord', managingAgentId: '' }).success).toBe(true);
+  it('asks for the agency name when an agent manages the building, and not for a landlord', () => {
+    const result = schema.safeParse({ ...valid, managingAgencyName: '' });
+    expect(result.success ? [] : result.error.issues.map((issue) => issue.path[0])).toEqual(['managingAgencyName']);
+    expect(schema.safeParse({ ...valid, managementType: 'landlord', managingAgencyName: '' }).success).toBe(true);
   });
 
-  it('builds the API body: the chosen agent manages an agent building, a landlord building carries the landlord name', () => {
-    expect(toBuildingInput(valid)).toMatchObject({ managementType: 'agent', managingAgentId: 'agent-1', description: null });
+  it('builds the API body: the named agency manages an agent building, a landlord building carries the landlord name', () => {
+    expect(toBuildingInput(valid)).toMatchObject({ managementType: 'agent', managingAgencyName: 'Acme Agents', description: null });
     expect(toBuildingInput(valid)).not.toHaveProperty('landlordName');
     expect(toBuildingInput({ ...valid, managementType: 'landlord', landlordName: 'Wanjiru' })).toMatchObject({
-      managingAgentId: null,
+      managingAgencyName: null,
       landlordName: 'Wanjiru',
     });
     expect(toBuildingInput({ ...valid, latitude: null })).toBeNull();
-    expect(toBuildingInput({ ...valid, managingAgentId: '' })).toBeNull();
+    expect(toBuildingInput({ ...valid, managingAgencyName: '' })).toBeNull();
   });
 });
 

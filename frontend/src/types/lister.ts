@@ -72,7 +72,7 @@ export interface Building {
   longitude: number;
   description: string | null;
   managementType: ManagementType;
-  managingAgentId: string | null;
+  managingAgencyName: string | null;
   landlordUserId: string | null;
   landlordName: string | null;
   status: BuildingStatus;
@@ -142,10 +142,3 @@ export interface EvidenceFile {
 }
 
 export type EvidenceType = 'national_id' | 'proof_of_authority';
-
-/** An account a building can be managed by, from `GET /agents`. */
-export interface Agent {
-  userId: string;
-  displayName: string;
-  agentType: 'agent' | 'caretaker' | null;
-}

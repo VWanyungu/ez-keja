@@ -77,8 +77,7 @@ describe('toManagement', () => {
   const row = (extra: Partial<BuildingProfileRow>): BuildingProfileRow => ({
     management_type: 'landlord',
     landlord_name: 'Mrs Wanjiru',
-    agent_user_id: null,
-    agent_name: null,
+    managing_agency_name: null,
     landlord_user_id: null,
     landlord_profile_name: null,
     account_verification: 'verified',
@@ -86,14 +85,10 @@ describe('toManagement', () => {
     ...extra,
   });
 
-  it('names the agent, or the landlord account, or the named landlord', () => {
-    expect(toManagement(row({ management_type: 'agent', agent_user_id: U, agent_name: 'Ann' }))).toEqual({ type: 'agent', name: 'Ann', profileUserId: U });
+  it('names the agency, or the landlord account, or the named landlord', () => {
+    expect(toManagement(row({ management_type: 'agent', managing_agency_name: 'Acme Agents' }))).toEqual({ type: 'agent', name: 'Acme Agents', profileUserId: null });
     expect(toManagement(row({ landlord_user_id: U, landlord_profile_name: 'Lee' }))).toEqual({ type: 'landlord', name: 'Lee', profileUserId: U });
     expect(toManagement(row({}))).toEqual({ type: 'landlord', name: 'Mrs Wanjiru', profileUserId: null });
-  });
-
-  it('shows no name or link for an agent whose account is not active', () => {
-    expect(toManagement(row({ management_type: 'agent' }))).toEqual({ type: 'agent', name: null, profileUserId: null });
   });
 });
 

@@ -16,8 +16,8 @@ export function createBuildingSchema(t: Translate) {
       name: z.string().trim().min(1, t('form.required')).max(150, t('lister.editor.error.nameTooLong')),
       areaId: z.string().min(1, t('lister.editor.error.areaRequired')),
       managementType: z.enum(['agent', 'landlord']),
-      // The user id of the managing agent; only used (and required) while managementType is 'agent'.
-      managingAgentId: z.string(),
+      // The managing agency's name; only used (and required) while managementType is 'agent'.
+      managingAgencyName: z.string().trim().max(150, t('lister.editor.error.nameTooLong')),
       landlordName: z.string().trim().max(150, t('lister.editor.error.nameTooLong')),
       // Null until set: by typing, "use my location", "use the area centre" or the map pin (any one is enough).
       latitude: z.number().min(-90).max(90).nullable(),
@@ -25,8 +25,8 @@ export function createBuildingSchema(t: Translate) {
       description: z.string().trim().max(5000, t('lister.editor.error.descriptionTooLong')),
     })
     .superRefine((v, ctx) => {
-      if (v.managementType === 'agent' && v.managingAgentId === '') {
-        ctx.addIssue({ code: 'custom', path: ['managingAgentId'], message: t('lister.editor.error.agentRequired') });
+      if (v.managementType === 'agent' && v.managingAgencyName === '') {
+        ctx.addIssue({ code: 'custom', path: ['managingAgencyName'], message: t('lister.editor.error.agentRequired') });
       }
       if (v.latitude === null || v.longitude === null) {
         ctx.addIssue({ code: 'custom', path: ['latitude'], message: t('lister.editor.error.pinRequired') });
@@ -36,11 +36,11 @@ export function createBuildingSchema(t: Translate) {
 
 export type BuildingFormValues = z.infer<ReturnType<typeof createBuildingSchema>>;
 
-/** The API body for the form, or null while the location or (for an agent building) the agent is missing. */
+/** The API body for the form, or null while the location or (for an agent building) the agency is missing. */
 export function toBuildingInput(values: BuildingFormValues): BuildingInput | null {
   if (values.latitude === null || values.longitude === null) return null;
   const agent = values.managementType === 'agent';
-  if (agent && values.managingAgentId === '') return null;
+  if (agent && values.managingAgencyName === '') return null;
   return {
     name: values.name,
     areaId: values.areaId,
@@ -48,7 +48,7 @@ export function toBuildingInput(values: BuildingFormValues): BuildingInput | nul
     longitude: values.longitude,
     description: values.description || null,
     managementType: values.managementType,
-    managingAgentId: agent ? values.managingAgentId : null,
+    managingAgencyName: agent ? values.managingAgencyName : null,
     // Only a landlord-managed building has a landlord name; an agent-managed one keeps whatever it has.
     ...(agent ? {} : { landlordName: values.landlordName || null }),
   };

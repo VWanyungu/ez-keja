@@ -50,7 +50,7 @@ export interface BuildingItem {
   longitude: number;
   description: string | null;
   managementType: ManagementType;
-  managingAgentId: string | null;
+  managingAgencyName: string | null;
   landlordUserId: string | null;
   landlordName: string | null;
   contactUserId: string | null;
@@ -72,7 +72,7 @@ interface BuildingRow {
   longitude: string;
   description: string | null;
   management_type: ManagementType;
-  managing_agent_id: string | null;
+  managing_agency_name: string | null;
   landlord_user_id: string | null;
   landlord_name: string | null;
   contact_user_id: string | null;
@@ -87,7 +87,7 @@ interface BuildingRow {
 }
 
 const BUILDING_COLUMNS = [
-  'id', 'name', 'area_id', 'latitude', 'longitude', 'description', 'management_type', 'managing_agent_id',
+  'id', 'name', 'area_id', 'latitude', 'longitude', 'description', 'management_type', 'managing_agency_name',
   'landlord_user_id', 'landlord_name', 'contact_user_id', 'lister_id', 'created_by', 'status',
   'verification_status', 'published_at', 'version', 'created_at', 'updated_at',
 ] as const;
@@ -101,7 +101,7 @@ function toBuildingItem(row: BuildingRow): BuildingItem {
     longitude: Number(row.longitude),
     description: row.description,
     managementType: row.management_type,
-    managingAgentId: row.managing_agent_id,
+    managingAgencyName: row.managing_agency_name,
     landlordUserId: row.landlord_user_id,
     landlordName: row.landlord_name,
     contactUserId: row.contact_user_id,
@@ -129,21 +129,11 @@ async function assertActiveArea(conn: Conn, areaId: string): Promise<void> {
   }
 }
 
-/** The agent must hold the agent role and the landlord account the landlord role (FR-UNT-005). */
-async function assertManagementUsers(
-  conn: Conn,
-  m: Management,
-  check: { agent: boolean; landlord: boolean },
-): Promise<void> {
-  const ids = [check.agent ? m.managingAgentId : null, check.landlord ? m.landlordUserId : null].filter(
-    (id): id is string => id !== null,
-  );
-  if (ids.length === 0) return;
-  const roles = await rolesByUser(conn, ids);
-  if (check.agent && m.managingAgentId && !roles.get(m.managingAgentId)?.has('agent')) {
-    throw badRequest('"managingAgentId" must be an Agent account.', { code: 'MANAGING_AGENT_INVALID' });
-  }
-  if (check.landlord && m.landlordUserId && !roles.get(m.landlordUserId)?.has('landlord')) {
+/** The landlord account must hold the landlord role (FR-UNT-005). */
+async function assertLandlordAccount(conn: Conn, landlordUserId: string | null): Promise<void> {
+  if (!landlordUserId) return;
+  const roles = await rolesByUser(conn, [landlordUserId]);
+  if (!roles.get(landlordUserId)?.has('landlord')) {
     throw badRequest('"landlordUserId" must be a Landlord account.', { code: 'LANDLORD_INVALID' });
   }
 }
@@ -170,14 +160,11 @@ export async function createBuilding(auth: AuthContext, input: CreateBuildingInp
 
   const management: Management = {
     managementType: input.managementType,
-    managingAgentId: input.managingAgentId,
+    managingAgencyName: input.managingAgencyName,
     landlordUserId: input.landlordUserId,
     landlordName: input.landlordName,
   };
-  // A lister who is the agent (or the landlord) need not name themselves again.
-  if (management.managementType === 'agent' && !management.managingAgentId && listerRoles.has('agent')) {
-    management.managingAgentId = listerId;
-  }
+  // A lister who is the landlord need not name themselves again.
   if (
     management.managementType === 'landlord' &&
     !management.landlordUserId &&
@@ -187,7 +174,7 @@ export async function createBuilding(auth: AuthContext, input: CreateBuildingInp
     management.landlordUserId = listerId;
   }
   assertManagement(management);
-  await assertManagementUsers(db, management, { agent: true, landlord: true });
+  await assertLandlordAccount(db, management.landlordUserId);
   await assertActiveArea(db, input.areaId);
 
   const id = await withTx(async (trx) => {
@@ -199,7 +186,7 @@ export async function createBuilding(auth: AuthContext, input: CreateBuildingInp
         longitude: input.longitude,
         description: input.description,
         management_type: management.managementType,
-        managing_agent_id: management.managingAgentId,
+        managing_agency_name: management.managingAgencyName,
         landlord_user_id: management.landlordUserId,
         landlord_name: management.landlordName,
         lister_id: listerId,
@@ -212,6 +199,8 @@ export async function createBuilding(auth: AuthContext, input: CreateBuildingInp
       user_id: listerId,
       added_by: auth.user.id,
     });
+    // The lister is the designated contact. This follows the maintainer row because the contact must be a maintainer.
+    await trx('buildings').where({ id: buildingId }).update({ contact_user_id: listerId });
     await writeAudit(trx, {
       actorUserId: auth.user.id,
       actorType: onBehalf ? 'staff' : 'user',
@@ -434,13 +423,13 @@ export async function updateBuilding(
 
     const management: Management = {
       managementType: patch.managementType ?? before.managementType,
-      managingAgentId: patch.managingAgentId !== undefined ? patch.managingAgentId : before.managingAgentId,
+      managingAgencyName: patch.managingAgencyName !== undefined ? patch.managingAgencyName : before.managingAgencyName,
       landlordUserId: patch.landlordUserId !== undefined ? patch.landlordUserId : before.landlordUserId,
       landlordName: patch.landlordName !== undefined ? patch.landlordName : before.landlordName,
     };
-    // Switching to landlord management drops the agent link unless the caller sets it explicitly.
-    if (management.managementType === 'landlord' && patch.managingAgentId === undefined) {
-      management.managingAgentId = null;
+    // Switching to landlord management drops the agency unless the caller sets it explicitly.
+    if (management.managementType === 'landlord' && patch.managingAgencyName === undefined) {
+      management.managingAgencyName = null;
     }
     assertManagement(management);
 
@@ -459,10 +448,7 @@ export async function updateBuilding(
     }
 
     if (next.areaId !== before.areaId) await assertActiveArea(trx, next.areaId);
-    await assertManagementUsers(trx, management, {
-      agent: management.managingAgentId !== before.managingAgentId,
-      landlord: management.landlordUserId !== before.landlordUserId,
-    });
+    if (management.landlordUserId !== before.landlordUserId) await assertLandlordAccount(trx, management.landlordUserId);
 
     const updated = (await trx('buildings')
       .where({ id, version: patch.version })
@@ -473,7 +459,7 @@ export async function updateBuilding(
         longitude: next.longitude,
         description: next.description,
         management_type: management.managementType,
-        managing_agent_id: management.managingAgentId,
+        managing_agency_name: management.managingAgencyName,
         landlord_user_id: management.landlordUserId,
         landlord_name: management.landlordName,
         version: trx.raw('version + 1'),

@@ -216,7 +216,7 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
         createdBy: landlord.id,
         managementType: 'landlord',
         landlordUserId: landlord.id, // a landlord lister need not name themselves
-        contactUserId: null,
+        contactUserId: landlord.id, // the lister is the designated contact
         latitude: -1.286389,
       });
 
@@ -228,10 +228,10 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
       expect(await audit(res.body.data.id, 'building.create')).toMatchObject({ actor_type: 'user', actor_user_id: landlord.id });
     });
 
-    it('lets an agent manage a building and defaults the managing agent to the lister', async () => {
-      const res = await call('POST', '/buildings', agent.token, buildingBody({ managementType: 'agent' }));
+    it('records the managing agency by name and makes the lister the designated contact', async () => {
+      const res = await call('POST', '/buildings', landlord.token, buildingBody({ managementType: 'agent', managingAgencyName: 'Acme Agents' }));
       expect(res.status).toBe(201);
-      expect(res.body.data).toMatchObject({ managementType: 'agent', managingAgentId: agent.id });
+      expect(res.body.data).toMatchObject({ managementType: 'agent', managingAgencyName: 'Acme Agents', contactUserId: landlord.id });
     });
 
     it('refuses a missing pin, a bad area, an invalid management designation and a client', async () => {
@@ -244,9 +244,7 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
       const unknownArea = await call('POST', '/buildings', landlord.token, buildingBody({ areaId: generateUuidV7() }));
       expect(unknownArea.body.code).toBe('INVALID_AREA');
 
-      // an agent-managed building must link a real Agent account
-      const notAgent = await call('POST', '/buildings', landlord.token, buildingBody({ managementType: 'agent', managingAgentId: landlord.id }));
-      expect(notAgent.body.code).toBe('MANAGING_AGENT_INVALID');
+      // an agent-managed building must name its agency
       const noAgent = await call('POST', '/buildings', landlord.token, buildingBody({ managementType: 'agent' }));
       expect(noAgent.body.code).toBe('MANAGEMENT_INVALID');
       // an agent lister who gives no landlord must name one
@@ -320,14 +318,14 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
     });
 
     it('switches management type with its rules and refuses bad edits', async () => {
-      const toAgent = await call('PATCH', `/buildings/${id}`, landlord.token, { version: 2, managementType: 'agent', managingAgentId: agent.id });
+      const toAgent = await call('PATCH', `/buildings/${id}`, landlord.token, { version: 2, managementType: 'agent', managingAgencyName: 'Acme Agents' });
       expect(toAgent.status).toBe(200);
-      expect(toAgent.body.data).toMatchObject({ managementType: 'agent', managingAgentId: agent.id, version: 3 });
+      expect(toAgent.body.data).toMatchObject({ managementType: 'agent', managingAgencyName: 'Acme Agents', version: 3 });
 
-      // back to landlord management drops the agent link
+      // back to landlord management drops the agency
       const back = await call('PATCH', `/buildings/${id}`, landlord.token, { version: 3, managementType: 'landlord' });
       expect(back.status).toBe(200);
-      expect(back.body.data).toMatchObject({ managementType: 'landlord', managingAgentId: null });
+      expect(back.body.data).toMatchObject({ managementType: 'landlord', managingAgencyName: null });
 
       expect((await call('PATCH', `/buildings/${id}`, landlord.token, { version: 4, areaId: inactiveAreaId })).body.code).toBe('INVALID_AREA');
       expect((await call('PATCH', `/buildings/${id}`, landlord.token, { version: 4, latitude: 120 })).status).toBe(400);
@@ -420,7 +418,7 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
       expect(ok.status).toBe(200);
       expect(ok.body.data.contactUserId).toBe(landlord.id);
       expect((await audit(id, 'building.contact.set')).changes).toEqual({
-        before: { contactUserId: null },
+        before: { contactUserId: landlord.id },
         after: { contactUserId: landlord.id },
       });
 
@@ -447,7 +445,8 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
       const lone = await createBuilding(landlord.token);
       const res = await call('DELETE', `/buildings/${lone}/maintainers/${landlord.id}`, landlord.token);
       expect(res.status).toBe(409);
-      expect(res.body.code).toBe('LAST_MAINTAINER');
+      // the lister is also the contact, so that is the rule that stops the removal
+      expect(res.body.code).toBe('MAINTAINER_IS_CONTACT');
     });
   });
 
@@ -565,7 +564,6 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
           'needs at least 3 cover or grounds photos (has 0)',
           'needs a cover photo',
           'needs at least 1 surroundings photos (has 0)',
-          'needs a designated contact',
           'space type "Type A" needs at least 3 photos (has 0)',
         ]),
       );
@@ -851,21 +849,6 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
       expect(others.body.data.some((b: Body) => b.id === fresh)).toBe(false);
 
       expect((await call('GET', '/buildings/mine', client.token)).status).toBe(403);
-    });
-  });
-
-  describe('agents to pick from (BR-012)', () => {
-    it('lists the agent accounts for a lister, narrowed by name, and refuses a renter', async () => {
-      const res = await call('GET', '/agents', landlord.token);
-      expect(res.status).toBe(200);
-      expect(res.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ userId: agent.id })]));
-      // landlords and renters are not agents
-      expect(res.body.data.every((a: Body) => a.userId !== landlord.id && a.userId !== client.id)).toBe(true);
-
-      const none = await call('GET', '/agents?q=zzz-no-such-agent', landlord.token);
-      expect(none.body.data).toEqual([]);
-
-      expect((await call('GET', '/agents', client.token)).status).toBe(403);
     });
   });
 

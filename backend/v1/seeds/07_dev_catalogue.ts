@@ -56,10 +56,10 @@ interface TypeSpec {
 /**
  * Who runs the building (BR-012), which is a different question from who lists it: a landlord can
  * list a building an agent manages for them, and an agent can list one the landlord runs directly.
- * Emails point at seeded users; `landlordName` is a landlord with no account.
+ * `agency` is the managing agency's name; emails point at seeded users; `landlordName` is a landlord with no account.
  */
 type ManagementSpec =
-  | { type: 'agent'; agent: string }
+  | { type: 'agent'; agency: string }
   | { type: 'landlord'; landlord: string }
   | { type: 'landlord'; landlordName: string };
 
@@ -79,7 +79,7 @@ interface BuildingSpec {
 const BUILDINGS: BuildingSpec[] = [
   {
     name: 'Mountain View Apartments', area: 'matasia', lat: -1.3672, lng: 36.6841,
-    lister: 'wanjiku.kamau@khunt.local', management: { type: 'agent', agent: 'wanjiku.kamau@khunt.local' }, verified: true,
+    lister: 'wanjiku.kamau@khunt.local', management: { type: 'agent', agency: 'Kamau Property Managers' }, verified: true,
     description: 'Quiet gated compound with a borehole, covered parking and a ten-minute walk to the Matasia stage.',
     types: [
       { name: 'Bedsitter', category: 'bedsitter', sizeSqm: 22, rent: 7000, vacant: 3, confirmedDaysAgo: 0 },
@@ -98,7 +98,7 @@ const BUILDINGS: BuildingSpec[] = [
   },
   {
     name: 'Ngong Road Court', area: 'ngong-road', lat: -1.3012, lng: 36.7871,
-    lister: 'peter.mwangi@khunt.local', management: { type: 'agent', agent: 'brian.otieno@khunt.local' }, verified: false,
+    lister: 'peter.mwangi@khunt.local', management: { type: 'agent', agency: 'Otieno Realty' }, verified: false,
     description: 'Older block close to the Ngong Road matatu route. Counts were last confirmed a while ago.',
     types: [
       { name: 'Bedsitter', category: 'bedsitter', sizeSqm: 20, rent: 9000, vacant: 2, confirmedDaysAgo: 16 },
@@ -124,7 +124,7 @@ const BUILDINGS: BuildingSpec[] = [
   },
   {
     name: 'Ngong Hills View', area: 'ngong-hills', lat: -1.3994, lng: 36.6351,
-    lister: 'brian.otieno@khunt.local', management: { type: 'agent', agent: 'brian.otieno@khunt.local' }, verified: true,
+    lister: 'brian.otieno@khunt.local', management: { type: 'agent', agency: 'Otieno Realty' }, verified: true,
     description: 'Large homes on the slopes with views over the Rift Valley.',
     types: [
       { name: 'Three bedroom', category: 'three_bedroom', sizeSqm: 95, rent: 35000, vacant: 2, confirmedDaysAgo: 1 },
@@ -133,7 +133,7 @@ const BUILDINGS: BuildingSpec[] = [
   },
   {
     name: 'Karen Plains Residences', area: 'karen', lat: -1.3184, lng: 36.7102,
-    lister: 'grace.muthoni@khunt.local', management: { type: 'agent', agent: 'wanjiku.kamau@khunt.local' }, verified: true,
+    lister: 'grace.muthoni@khunt.local', management: { type: 'agent', agency: 'Kamau Property Managers' }, verified: true,
     description: 'Secure two-bedroom apartments a short drive from the Karen shopping centre.',
     types: [
       { name: 'Two bedroom', category: 'two_bedroom', sizeSqm: 72, rent: 24000, vacant: 2, confirmedDaysAgo: 4 },
@@ -237,11 +237,11 @@ async function seedUsers(knex: Knex): Promise<Map<string, string>> {
 /** All four management columns at once, so ck_buildings_management holds on every write. */
 function managementColumns(m: ManagementSpec, userIds: Map<string, string>) {
   if (m.type === 'agent') {
-    return { management_type: 'agent', managing_agent_id: userIds.get(m.agent)!, landlord_user_id: null, landlord_name: null };
+    return { management_type: 'agent', managing_agency_name: m.agency, landlord_user_id: null, landlord_name: null };
   }
   return {
     management_type: 'landlord',
-    managing_agent_id: null,
+    managing_agency_name: null,
     landlord_user_id: 'landlord' in m ? userIds.get(m.landlord)! : null,
     landlord_name: 'landlordName' in m ? m.landlordName : null,
   };

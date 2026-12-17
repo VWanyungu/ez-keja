@@ -33,7 +33,7 @@ const toValues = (building: Building | undefined, managementType: BuildingFormVa
   areaId: building?.areaId ?? '',
   managementType: building?.managementType ?? managementType,
   // Empty until the lister picks (or the details section fills in the signed-in agent).
-  managingAgentId: building?.managingAgentId ?? '',
+  managingAgencyName: building?.managingAgencyName ?? '',
   landlordName: building?.landlordName ?? '',
   latitude: building?.latitude ?? null,
   longitude: building?.longitude ?? null,
