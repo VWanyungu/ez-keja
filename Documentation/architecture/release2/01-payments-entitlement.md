@@ -193,3 +193,38 @@ Build order: WP0, then WP1 and WP2 in parallel (WP2 codes against the published 
 4. Retention period for ledger rows after account erasure. Default: 7 years, financial records only.
 5. Paybill or Buy Goods till, and who holds the Daraja go-live. Default: Buy Goods till, `MPESA_TRANSACTION_TYPE=CustomerBuyGoodsOnline`.
 6. Should an expired pass leave a free "checked this week" badge (gap report decision 4)? Default: no, follow the BRD.
+
+## 14. Implementation notes (agent P1, branch `feature/release2-payments-passes`)
+
+### Built
+
+- **Migrations:** `20261219090032_search_free_indexes` (`ix_space_types_building_live`, `ix_buildings_published_listed`) and `20261219090033_payment_reconciliation` (`payment_reconciliation_runs`, append-only). 090030 and 090031 were foundation's.
+- **payments** (`backend/v1/modules/payments/`): `msisdn`, `provider`, `daraja`, `fake-provider`, `provider-factory`, `service` (charge, settle, expire, callback, sync, sweeper, refunds, port), `admin`, `reconcile`, `privacy`, `routes`, `callback-routes`, `schemas`, `test-helpers`.
+- **passes** (`modules/passes/`): `payment-handler` (purpose `pass`), `service`, `routes`, `schemas`, `reminders`. Admin grant uses the same chain-start rule as a purchase.
+- **Viewer:** `lib/viewer.ts` (`Viewer`, `Access`, `makeViewer`, `buildViewer`, `canSee`, `access`, `entitlementError`, `requireViewerEntitlement`) and `middlewares/viewer.ts` (`attachViewer`, `viewerOf`). The pass is looked up only when the switch is on, the user is logged in and not staff.
+- **Gating:** `public-pages`, `listers`, `lib/public-catalogue.ts` (`gatePhone` now takes `{ loggedIn }`) and `search`. Keys are omitted, never nulled; an `access` object is added to the building page, space-type page, lister profile and search page.
+- **Search free mode:** `buildSearchQuery(filters, { vacancy })`. The free SQL never mentions `vacant_count`, `last_confirmed_at` or `latest` (unit-tested on the SQL text). New sorts `listed` and `name` with their own cursor kinds. Entitled viewers default to `sort=updated`, `vacantOnly=true`; free viewers to `sort=listed`, `vacantOnly=false`, and an explicit `sort=updated` or `vacantOnly=true` is 403 `PASS_REQUIRED` (401 for a Guest). The leak is tested by behaviour: flipping counts through the availability endpoints leaves a free viewer's responses byte-identical.
+- **Templates:** N-20 to N-24 in `notifications/templates-payments.ts`. **Jobs:** `settle-payments`, `reconcile-payments`, `remind-pass-expiry`.
+
+### Decisions beyond the design
+
+- The payments port is installed as an import side effect of the payments router factory (`installPaymentsPort`), because `v1/index.ts` is closed. `ensureRegistered()` registers the purposes once per process so tests can install their own handlers.
+- A unique partial index allows one pending charge per user and purpose, so a double tap cannot double-charge.
+- Sweeper: claims rows older than 60 s with `FOR UPDATE SKIP LOCKED`, queries at most every 30 s. Expired charges are not re-queried; statement reconciliation catches a late success. Payment events are never rewritten.
+- A callback IP allowlist (`MPESA_CALLBACK_IP_ALLOWLIST`, optional) answers 403 and records a rejected event. A wrong or unset callback secret is 404.
+- 7-year ledger retention is recorded only; no purge job exists. Erasure revokes running passes, sets charge msisdn to `erased`, and exports a `payments` section.
+- `phoneRequiresLogin` is omitted from the lister profile when the switch is on (the `access` object carries the reason); with the switch off the release 1 shape is unchanged.
+- The new `access` key breaks strict `toEqual` assertions on search pages; the existing search test now uses `toMatchObject`.
+- Surfaces others rely on: `payments/service.ts` (`setPaymentsProvider`, `ensureRegistered`, `handlePaymentCallback`, `sweepPendingCharges`), `lib/viewer.ts`, `middlewares/viewer.ts`, `getBaseUrl` in `search/search-fixtures.ts`, `summariseRent` and `searchBuildings(filters, viewer)` in `search/service.ts`.
+
+### Daraja verification status
+
+The Safaricom developer portal is a single-page app and could not be fetched. Checked against secondary sources only: sandbox `processrequest` URL, request fields, password formula (shortcode + passkey + timestamp, base64), `TransactionType` values, callback shape (`Body.stkCallback`, metadata items Amount, MpesaReceiptNumber, TransactionDate, PhoneNumber), result codes 1032 (cancelled), 1037 (timeout) and 2001 (wrong PIN), and the published callback IP list.
+
+**Not verified against official documentation:** the STK Query path and response shape, the OAuth path, the production host, ResultCode 1 as insufficient funds, the "still processing" behaviour (code 4999 is treated as processing), and whether the timestamp is expected in Nairobi time (EAT is used). Any unknown query answer counts as processing, which is never terminal, so a wrong guess delays a settlement and does not wrongly settle or fail one. Run the sandbox end to end before go-live.
+
+### Not done
+
+- Phase B call sites (featured and rating in search and public pages, video and photo wiring): P3 and P4.
+- Admin UI and frontend (WP6, WP7), docs work package (WP8).
+- Real Daraja go-live and credentials.
