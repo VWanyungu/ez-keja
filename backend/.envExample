@@ -92,26 +92,33 @@ MPESA_VERIFY_WITH_QUERY=
 # Seconds a charge may stay pending before it expires (default 600).
 PAYMENT_PENDING_TTL_SECONDS=
 
-# -- Storage (P4). STORAGE_DRIVER: cloudinary (default, dev and staging) | r2 (production). --
+# -- Storage (P4). STORAGE_DRIVER: cloudinary (default when unset: development and staging) | r2 (production;
+# the API refuses to start in production with anything else). Reads follow each file's own driver, so old
+# Cloudinary files keep working after the switch (then keep CLOUDINARY_* set). --
 STORAGE_DRIVER=
+# Cloudflare R2, the production driver. Two buckets: the public one is bound to R2_PUBLIC_BASE_URL (photos and
+# video, cached for a year, immutable), the private one holds evidence and raw video uploads (never public).
 R2_ACCOUNT_ID=
 R2_ACCESS_KEY_ID=
 R2_SECRET_ACCESS_KEY=
 R2_BUCKET_PUBLIC=
 R2_BUCKET_PRIVATE=
-# https://media.<domain>, never an r2.dev address.
+# https://media.<domain>, a custom domain on the public bucket; never an r2.dev address.
 R2_PUBLIC_BASE_URL=
-# Cache purge only: erased photos must leave the CDN.
+# Cache purge only (token scope: Zone, Cache Purge): an erased photo must leave the CDN, so deleting a public
+# file fails without these and the nightly purge-files retries.
 CLOUDFLARE_ZONE_ID=
 CLOUDFLARE_API_TOKEN=
 
-# -- Video tours (P4). Defaults: 100 MB, 120 s, 5 per building. ffmpeg/ffprobe must be on PATH in production. --
+# -- Video tours (P4). Defaults: 100 MB, 120 s, 5 per building. ffmpeg and ffprobe must be on PATH where the
+# process-videos cron job runs (apt install ffmpeg); FFMPEG_BIN / FFPROBE_BIN override the program names. --
 VIDEO_MAX_BYTES=
 VIDEO_MAX_SECONDS=
 VIDEO_MAX_PER_BUILDING=
 FFMPEG_BIN=
 FFPROBE_BIN=
-# GB of stored files at which the daily storage-usage job e-mails the Admins (default 35).
+# GB of stored files at which the daily storage-usage job e-mails the Admins (N-70, default 35). New video
+# uploads stop 5 GB above it.
 STORAGE_SOFT_CAP_GB=
 
 DB_HOST=

@@ -180,3 +180,40 @@ Env names for all four designs are already in `.envExample` (foundation). The pa
 4. Where does Uptime Kuma run? Recommended: the existing Synergetic instance, off the VPS; Prometheus and Grafana after launch.
 5. Production deploys: on push to `main` with a required reviewer? Recommended: yes.
 6. Copy any staging Cloudinary content into prod? Recommended: no, prod starts empty.
+
+## Implementation notes (Agent P4, 2026-12-17)
+
+Branch `feature/release2-storage-video`. For the docs pass; `backend/README.md`, `DATABASE_DESIGN.md`, SRS and `CLAUDE.md` were not edited.
+
+### sharp under Bun
+
+`sharp@0.35.6` installs and runs under Bun 1.4.2 on linux-x64 (glibc) from prebuilt binaries delivered as optional dependencies (`@img/sharp-linux-x64`, `@img/sharp-libvips-linux-x64`). No postinstall script, no `trustedDependencies` entry, no system package. `bun install --frozen-lockfile` works, so **CI needs no change**. Verified: resize, WebP encode, `.rotate()`, and `limitInputPixels` rejecting a 9000x9000 image. Production (Ubuntu LTS, glibc) needs nothing extra. `ffmpeg`/`ffprobe` are not installed in CI: the job takes an injected `exec`.
+
+### What was built (all in P4 owned files)
+
+- `lib/storage/`: `types.ts` (interface), `index.ts` (registry: `getStorage(driver?)`, `uploadDriver()`, `setStorageProvider`, `refOfFile(row)`), `cloudinary-adapter.ts`, `r2.ts` (aws4fetch), `images.ts` (sharp variants, concurrency 2, 40 MP limit), `fake.ts`, `contract.ts` (shared tests). `lib/cloudinary.ts` keeps `getCloudinary`/`setCloudinaryClient`/`createCloudinaryClient`/`assetFolder`; `ResourceType` gained `video` and the client gained `videoUrl`, `videoPosterUrl`, `signUpload`, `resourceInfo`.
+- `StorageProvider.signedDownloadUrl` is **async** (aws4fetch signs asynchronously); its only caller (`getFileDownload`) is async.
+- `files.storage_driver` (migration `20261219180060`): the column **keeps `DEFAULT 'cloudinary'`** (the design drops the default). Seeds and other areas' tests insert `files` rows without naming a driver and are not ours to edit; `insertFile` always sets it explicitly. Checks widened (`video` resource type, `webp`/`mp4`/`mov` formats, `image/webp`, `video/mp4`, `video/quicktime`). `down` refuses if non-Cloudinary or video rows exist.
+- `modules/files`: provider resolved per row; `insertFile` is now **exported** and takes a `StoredObject`; `uploadEvidence(auth, upload)` signature unchanged. `purge.ts` resolves the provider per row (`purgeFiles({ storage })`, and the old `{ client }` option still works). It now also keeps `videos` files and `service_providers.logo_file_id` files out of the orphan sweep (the logo case was a latent gap).
+- `lib/photo-urls.ts`: `photoUrls(publicId, driver = uploadDriver())`. **Phase B** (P1 applies): the call sites in `search/service.ts`, `public-pages/service.ts` (3), `listers/service.ts`, `buildings/service.ts` must select `f.storage_driver` next to `public_id` and pass it. Until then the current upload driver is assumed, which is right while an environment holds one driver (dev and staging Cloudinary, production empty R2). Also in phase B: add `videosForBuildings(buildingIds, conn?)` from `lib/public-videos.ts` to the building and unit page payloads (`VideoTour { id, title, unitId, durationSeconds, recordedAt, poster {thumb,medium,full} | null, url }`). Note the argument order: ids first.
+- Videos (migration `20261219180061`, table `videos` with an extra `attempts` column): `modules/videos` (routes as designed; `complete` is 202 for `processing`, 200 for `ready` in dev), `lib/video/` (limits, `ftyp` sniff, ffprobe parser, ffmpeg args, `Exec`), `modules/videos/process.ts` (`processNextVideo({ exec, storage })`), `jobs/process-videos.ts` (up to 5 per run), `modules/videos/storage-usage.ts` + `jobs/storage-usage.ts`, `notifications/templates-storage.ts` (N-70).
+  - A poster is stored as an image set (`<prefix>/videos/<id>/poster/{thumb,medium,full}.webp`), not `poster-thumb.webp` as sketched, so one code path serves photos and posters.
+  - Hard stop for new videos is **soft cap + 5 GB** (no new env name): 503 `STORAGE_BUDGET`.
+  - A stale `uploading` row (older than 1 hour) no longer counts toward the per-building cap.
+  - A video that crashes the job three times becomes `failed` / `processing_failed`. Removal while processing: the job's final update is a compare-and-swap, and the new objects are deleted again.
+  - Cloudinary (managed) mode: `complete` trusts Cloudinary's own parsing (`format` mp4 or mov from the Admin API) instead of reading bytes; the magic-byte check runs in R2 (self) mode. No HEVC rejection: ffmpeg transcodes it to H.264.
+- Env: `validate-env-storage.ts` (rules in its header; production needs R2, `TRUST_PROXY`, https non-local URLs, and refuses `RATE_LIMIT_ENABLED=0`, `SEED_DEV_*`, `INTEGRATION_SEND_MAIL`, `MAIL_TEST_ADDRESS`); `validate-env.ts` changed on one line (Cloudinary names required only for staging with a non-r2 driver). `findEnvWarnings` (Maps key or limit unset in production) is exported and **printed by `bun run preflight`, not at boot**, because the boot call site `validateEnv` is in `validate-env.ts`. `scripts/preflight.ts` (`bun run preflight`).
+- Deploy: `deploy/deploy.sh`, `deploy/nginx/azkeja.conf.example`, `deploy/nginx/update-cloudflare-ips.sh`, `deploy/logrotate.khunt.example`, `deploy/SERVER_SETUP.md`, `deploy/LAUNCH_CHECKLIST.md`, `backup.sh` (rclone off-host copy, Kuma ping), `ecosystem.config.cjs` (768M), `.github/workflows/deploy.yml` (`workflow_run` after CI on `main`, environment `production` with required reviewers).
+
+### Not verified (no real Cloudflare, Cloudinary or server was touched)
+
+- **R2 presigned size enforcement.** An S3 presigned PUT cannot cap Content-Length (aws4fetch does not sign it), so a client can upload more than `sizeBytes`. Bounded by the 10-minute ticket, the check at `complete` (oversize object deleted, 413) and the bucket lifecycle rule (`uploads/` expires after 1 day). Whether R2 honours a signed Content-Length was not tested.
+- R2 acceptance of `UNSIGNED-PAYLOAD` for streamed file uploads (used for the processed mp4), R2 presigned PUT/GET query signatures, and the Cloudflare cache-purge call shape, are tested against stubs only.
+- Cloudinary signed form POST to `video/upload`, the Admin API `resources` lookup, and the `vc_h264,h_720` delivery URL are tested against fakes only. The browser must send the ticket's `fields` first and the file last.
+- Real ffmpeg: the argument lists and the ffprobe parser are unit tested; nothing was transcoded. The nginx config, `deploy.sh`, `backup.sh` rclone path, the workflow and the runbook were syntax-checked only.
+- `process-videos` has no memory cap of its own (ffmpeg runs under `nice`, one at a time).
+
+### Decisions recorded for others
+
+- Erasure: `purge-files` deletes erased files from R2 and purges the CDN; a failed purge throws, `purged_at` stays unset and the next night retries. A removed video requests purge immediately; its source file is purged after processing.
+- The shell scripts' variables (`KUMA_PUSH_BACKUP`, `BACKUP_RCLONE_REMOTE`, `BACKUP_REMOTE_RETENTION_DAYS`, `WEB_*`) are documented in the script headers, as the reconciliation says.

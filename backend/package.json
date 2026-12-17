@@ -15,6 +15,7 @@
     "seed": "bun run node_modules/knex/bin/cli.js seed:run --knexfile knexfile.ts",
     "seed:dev-catalogue": "SEED_DEV_CATALOGUE=1 bun run node_modules/knex/bin/cli.js seed:run --knexfile knexfile.ts --specific=07_dev_catalogue.ts",
     "seed:dev-services": "SEED_DEV_SERVICES=1 bun run node_modules/knex/bin/cli.js seed:run --knexfile knexfile.ts --specific=08_dev_services.ts",
+    "preflight": "bun scripts/preflight.ts",
     "test": "bun run scripts/run-unit-tests.ts",
     "test:integration": "NODE_ENV=development bun run scripts/run-integration-tests.ts"
   },
@@ -22,6 +23,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "aws4fetch": "^1.0.20",
     "better-auth": "^1.7.28",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
@@ -30,7 +32,8 @@
     "knex": "^3.1.0",
     "morgan": "^1.10.0",
     "nodemailer": "^10.6.1",
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.0",

@@ -9,6 +9,7 @@ import type {
 export function createFakeCloudinary() {
   const uploads: UploadInput[] = [];
   const destroyed: AssetRef[] = [];
+  const resources = new Map<string, { bytes: number; format: string; duration: number | null; width: number | null; height: number | null }>();
 
   const client: CloudinaryClient = {
     async upload(input): Promise<StoredAsset> {
@@ -28,9 +29,15 @@ export function createFakeCloudinary() {
     },
     privateDownloadUrl: (ref, ttl) => `https://fake.test/download/${ref.publicId}?ttl=${ttl}`,
     publicUrl: (publicId, width) => `https://fake.test/${width ?? 'full'}/${publicId}`,
+    videoUrl: (publicId) => `https://fake.test/video/${publicId}.mp4`,
+    videoPosterUrl: (publicId, width) => `https://fake.test/poster/${width ?? 'full'}/${publicId}.jpg`,
+    signUpload: (ref) => ({ url: `https://fake.test/${ref.resourceType}/upload`, fields: { public_id: ref.publicId, type: ref.deliveryType, timestamp: 1, api_key: 'k', signature: 's' } }),
+    async resourceInfo(ref) {
+      return resources.get(ref.publicId) ?? null;
+    },
   };
 
-  return { client, uploads, destroyed };
+  return { client, uploads, destroyed, resources };
 }
 
 export const JPEG_BYTES = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]);
