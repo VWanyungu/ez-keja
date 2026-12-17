@@ -19,6 +19,7 @@
 | 0.1 | 2026-11-17 | Initial draft from messages 1 and 2 |
 | 0.2 | 2026-11-23 | Commercial units included (D-11, OQ-01 closed); advertising revenue model added (D-12); Part 2 added; review fixes |
 | 0.3 | 2026-11-25 | Building-first model (Building → Space type), D-18 to D-30; two-level verification; per-space-type freshness; OQ-37 to OQ-53 |
+| 0.3.1 | 2026-12-17 | "Rent on interest" removed: every space type has a fixed rent (D-31); OQ-27 and OQ-49 closed |
 
 **Status tags**
 - [C] confirmed in the sources (source named).
@@ -45,7 +46,7 @@ Each requirement carries one tag. Where a requirement mixes a confirmed need wit
 
 | Scope class | Items |
 |---|---|
-| **In scope [C]** | A web app. Launch area: Ngong, Kenya. Guest search. Accounts and profiles for clients, landlords and agents/caretakers. **Building-first catalogue: Building → Space type, with a vacant count per space type (D-18).** Residential and commercial space types, including mixed buildings (D-27, D-30). Multi-currency rent, "Rent on interest" and a deposit. Photos at building, grounds, surroundings and space-type level. Commute times and routes via Google Maps. "Last updated" and "May be outdated" after 7 days, per space type, with at least weekly updates. Two-level verification (lister and building). In-app messaging, viewing requests (meaning: OQ-08) and phone numbers. Staff editing. Admin reporting. English and Kiswahili. Data Protection Act compliance. Advertising as the revenue model (release timing: OQ-30). |
+| **In scope [C]** | A web app. Launch area: Ngong, Kenya. Guest search. Accounts and profiles for clients, landlords and agents/caretakers. **Building-first catalogue: Building → Space type, with a vacant count per space type (D-18).** Residential and commercial space types, including mixed buildings (D-27, D-30). Multi-currency rent (every space type has a fixed rent, D-31) and a deposit. Photos at building, grounds, surroundings and space-type level. Commute times and routes via Google Maps. "Last updated" and "May be outdated" after 7 days, per space type, with at least weekly updates. Two-level verification (lister and building). In-app messaging, viewing requests (meaning: OQ-08) and phone numbers. Staff editing. Admin reporting. English and Kiswahili. Data Protection Act compliance. Advertising as the revenue model (release timing: OQ-30). |
 | **In scope [P]** | Reminders, staff follow-up queue, lister dashboard ("My buildings"), building-level bulk import, audit trail, photo viewer, size (m²) on space types, advertising management and measurement. |
 | **Deferred [D]** | None confirmed with a named release. |
 | **Awaiting scope decision [TBD]** | Which release carries advertising (OQ-30). |
@@ -270,16 +271,16 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 | ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
 |---|---|---|---|---|---|---|---|---|---|
 | FR-UNT-001 | Create building | …let a Landlord, Agent or Admin create a building with name, area from the area list, map pin, management designation and description, saved as Draft. | Landlord, Agent | Must | [C] | B3 §2, US-02 | FR-ADM-004 | US-02 | Given no map pin, then refused. Given an area not in the list, then the user must choose a listed area. |
-| FR-UNT-002 | Create space type | …let a maintainer add space types to a building, each with name (e.g. "Bedsitter · Type A"), category, rent mode, currency, deposit, vacant count and photos. | Landlord, Agent | Must | [C] | B3 §1–2 | FR-UNT-001, FR-UNT-003, FR-UNT-004, FR-UNT-011 | US-02 | Given all mandatory fields, then the space type saves in the building. Given a missing field, then the error names it. Given a vacant count that is negative or not a whole number, then refused. |
+| FR-UNT-002 | Create space type | …let a maintainer add space types to a building, each with name (e.g. "Bedsitter · Type A"), category, rent per month, currency, deposit, vacant count and photos. | Landlord, Agent | Must | [C] | B3 §1–2 | FR-UNT-001, FR-UNT-003, FR-UNT-004, FR-UNT-011 | US-02 | Given all mandatory fields, then the space type saves in the building. Given a missing field, then the error names it. Given a vacant count that is negative or not a whole number, then refused. |
 | FR-UNT-003 | Categories | …support the space-type categories Bedsitter, 1 bedroom, 2 bedroom, 3 bedroom, Townhouse, Villa, Office, Shop and Warehouse, and allow residential and commercial space types in one building. | Landlord, Agent | Must | [C] | B3 §2, B3-Q8, Msg3-1 | FR-UNT-002 | US-02 | Given a building, when an Office and a Bedsitter are added, then both are accepted. Given a category not in the list, then not selectable. (Completeness: OQ-47.) |
-| FR-UNT-004 | Rent mode and rent | …let a maintainer set, per space type, either a rent per month in one currency (FR-LOC-002) or the rent mode "Rent on interest" with no amount. | Landlord, Agent | Must | [C] | B3 §2, B3-Q6 | FR-LOC-002 | US-02 | Given Rent on interest, then no amount shows. Given an amount that is zero, negative or non-numeric, then refused. |
+| FR-UNT-004 | Rent | …require each space type to carry a fixed rent per month, above zero, in one currency (FR-LOC-002). There is no "Rent on interest" option (D-31). | Landlord, Agent | Must | [C] | B3 §2, B3-Q6 | FR-LOC-002 | US-02 | Given no rent, then saving is refused. Given an amount that is zero, negative or non-numeric, then refused. |
 | FR-UNT-005 | Management designation | …require each building to state whether it is managed by an agent (linked to an Agent profile) or directly by the landlord (linked profile or named landlord), and show it on building cards, building pages and space-type pages. | Landlord, Agent | Must | [C] | Brief, B3 §2 | FR-ACC-004 | US-01, US-02 | Given "managed by agent" with no agent linked, then refused. Given landlord direct, then labelled "Landlord". |
 | FR-UNT-006 | Maintainer authorisation | …record which users may maintain each building (covering all its space types) and allow only them, and Admin, to edit it, confirm vacant counts or add photos. | System | Must | [P] | Need: B3-Q2 (per building); rules OQ-04 | FR-ACC-003 | US-02 | Given an agent not recorded as maintainer, when editing, then refused. Given a maintainer removed, then access ends at once. Given a Client, when creating a building, then refused. |
 | FR-UNT-007 | Edit building and space types | …let maintainers edit a building and its space types, including adding and removing space types, recording each change with actor and time. | Landlord, Agent | Must | [C] | US-02 | FR-UNT-006 | US-02 | Given a rent edit, then the new rent shows. Given two maintainers editing, when the second saves a stale version, then warned of the conflict. Given a space type removed, then its open enquiries are closed and clients notified. |
 | FR-UNT-008 | Withdraw building | …let a maintainer withdraw a building, removing it from search and retaining its history (BR-021). | Landlord, Agent | Should | [P] | Need: US-02; OQ-52 | FR-UNT-006 | US-02 | Given withdrawal, then not searchable, and a Guest opening its link sees "no longer available". Given Withdrawn, then a maintainer can reopen it as Draft. |
 | FR-UNT-009 | Bulk import | …let Admin import buildings with their space types from a structured file for nominated listers, report errors per row, and create valid buildings as Draft. | Admin | Should | [P] | Need: Problems (quantity), B3-Q9 (building level); OQ-12 | FR-UNT-002 | US-04 | Given 100 building rows with 5 invalid, then 95 Drafts are created and the error report lists the 5 rows. |
 | FR-UNT-010 | Space size | …let a maintainer record the size (m²) of a space type, for any category, and show it on the space-type page. | Landlord, Agent | Should | [P] | Need: B3 §2 (residential size in the designs); OQ-33 | FR-UNT-002 | US-02 | Given an Office of 120, then "120 m²" shows. Given zero or non-numeric, then refused. Given no size, then the page shows without it. |
-| FR-UNT-011 | Deposit | …require each space type to carry a deposit amount in the space type's currency and always show it with the rent mode. | Landlord, Agent | Must | [C] | B3-Q5 | FR-UNT-002, FR-LOC-002 | US-02 | Given no deposit, then saving is refused. Given a negative or non-numeric deposit, then refused. Given Rent on interest, then the deposit still shows (OQ-49). |
+| FR-UNT-011 | Deposit | …require each space type to carry a deposit amount in the space type's currency and always show it with the rent. | Landlord, Agent | Must | [C] | B3-Q5 | FR-UNT-002, FR-LOC-002 | US-02 | Given no deposit, then saving is refused. Given a negative or non-numeric deposit, then refused. |
 
 ### 6.4 Photos (MED)
 
@@ -313,12 +314,12 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 |---|---|---|---|---|---|---|---|---|---|
 | FR-SRC-001 | Search by area | …let any user search Published buildings by area from the area list, or by map location and radius, listing buildings that satisfy BR-002. | Guest, Client | Must | [C] | US-01, B3 §3 | FR-ADM-004 | US-01 | Given an area with 12 matching buildings, then 12 cards. Given none, then an empty state suggests widening. Given a building with no Vacant space type, then not listed (OQ-48). |
 | FR-SRC-002 | Filter by category | …let users filter by space-type category; a building matches when at least one of its Vacant space types is in the category. | Guest, Client | Must | [P] | Need: US-01, B3 §2 | FR-SRC-001 | US-01 | Given Office, then buildings with at least 1 Vacant Office show. Given a building whose only 2 bedroom space type is Fully let, then not matched. |
-| FR-SRC-003 | Filter by rent and currency | …let users filter by rent range in a chosen currency, matching buildings with at least one Vacant space type priced in that currency within the range; Rent on interest space types match only when the user opts to include them. | Guest, Client | Must | [P] | Need: Units, B3 §3; OQ-05 | FR-LOC-002 | US-01 | Given 7,000–9,500 KES, then matching buildings show. Given "include Rent on interest" unticked, then buildings with only Rent on interest space types are excluded. |
+| FR-SRC-003 | Filter by rent and currency | …let users filter by rent range in a chosen currency, matching buildings with at least one Vacant space type priced in that currency within the range. | Guest, Client | Must | [P] | Need: Units, B3 §3; OQ-05 | FR-LOC-002 | US-01 | Given 7,000–9,500 KES, then matching buildings show. |
 | FR-SRC-004 | Filter by management and verification | …let users filter by managed by agent or landlord, and by Verified building only. | Guest, Client | Should | [P] | Need: Brief, Problems | FR-VER-005 | US-01 | Given "verified only", then only Verified buildings show. |
-| FR-SRC-005 | Building card | …show per building: cover photo, name, area, rent range of its Vacant space types with currency and "/ mo" (e.g. "KES 7,000 – 9,500 / mo"), or "Rent on interest" where none shows a rent, management designation, verification indicators, latest update and the Outdated variant (BR-030). | Guest, Client | Must | [C] | B3 §3, Brief | FR-AVL-002 | US-01 | Given Vacant space types at 7,000 and 9,500 KES, then "KES 7,000 – 9,500 / mo". Given all Rent on interest, then "Rent on interest". Given mixed currencies, then one range per currency (OQ-53). Given the cover fails to load, then a placeholder shows. |
+| FR-SRC-005 | Building card | …show per building: cover photo, name, area, rent range of its Vacant space types with currency and "/ mo" (e.g. "KES 7,000 – 9,500 / mo"), management designation, verification indicators, latest update and the Outdated variant (BR-030). | Guest, Client | Must | [C] | B3 §3, Brief | FR-AVL-002 | US-01 | Given Vacant space types at 7,000 and 9,500 KES, then "KES 7,000 – 9,500 / mo". Given mixed currencies, then one range per currency (OQ-53). Given the cover fails to load, then a placeholder shows. |
 | FR-SRC-006 | Sorting | …sort by most recently updated building first by default, and offer rent ascending or descending (by lowest rent) when one currency is selected. | Guest, Client | Should | [P] | Need: US-01; OQ-09 | FR-AVL-002 | US-01 | Given no sort, then newest update first. Given rent sort with no currency selected, then the option is unavailable. |
-| FR-SRC-007 | Space-type page | …provide a space-type page showing photos of a typical space, category, size when recorded, rent or "Rent on interest", deposit, "N vacant now" with "Confirmed N days ago", the May be outdated label where applicable, the building with a link, management designation, verification indicators and contact actions. | Guest, Client | Must | [C] | B3 §3–4 | FR-AVL-002, FR-ENQ-001, FR-ENQ-003 | US-01 | Given 3 Vacant confirmed 2 days ago, then "3 vacant now · Confirmed 2 days ago". Given Fully let, then "Fully let" with no contact actions. Given a Suspended or Withdrawn building, then an unavailable notice. |
-| FR-SRC-008 | Building page | …provide a building page showing cover and grounds photos, surroundings photos, description, management designation, verification indicators, latest update, all its space types (name, category, rent or "Rent on interest", deposit, "N vacant now" and "Confirmed N days ago", or "Fully let"), the commute panel, contact actions and, in Release 2, promoted services (FR-ADV-005). | Guest, Client | Must | [C] | B3 §4 (SCR-02B) | FR-CMT-002, FR-SRC-007, FR-MED-005 | US-01, US-07 | Given 2 Vacant and 1 Fully let space type, then all 3 are listed with Fully let labelled. Given a Suspended or Withdrawn building, then an unavailable notice. Given maps failure, then the panel notice shows (FR-CMT-005). |
+| FR-SRC-007 | Space-type page | …provide a space-type page showing photos of a typical space, category, size when recorded, rent, deposit, "N vacant now" with "Confirmed N days ago", the May be outdated label where applicable, the building with a link, management designation, verification indicators and contact actions. | Guest, Client | Must | [C] | B3 §3–4 | FR-AVL-002, FR-ENQ-001, FR-ENQ-003 | US-01 | Given 3 Vacant confirmed 2 days ago, then "3 vacant now · Confirmed 2 days ago". Given Fully let, then "Fully let" with no contact actions. Given a Suspended or Withdrawn building, then an unavailable notice. |
+| FR-SRC-008 | Building page | …provide a building page showing cover and grounds photos, surroundings photos, description, management designation, verification indicators, latest update, all its space types (name, category, rent, deposit, "N vacant now" and "Confirmed N days ago", or "Fully let"), the commute panel, contact actions and, in Release 2, promoted services (FR-ADV-005). | Guest, Client | Must | [C] | B3 §4 (SCR-02B) | FR-CMT-002, FR-SRC-007, FR-MED-005 | US-01, US-07 | Given 2 Vacant and 1 Fully let space type, then all 3 are listed with Fully let labelled. Given a Suspended or Withdrawn building, then an unavailable notice. Given maps failure, then the panel notice shows (FR-CMT-005). |
 
 ### 6.7 Commute (CMT)
 
@@ -395,12 +396,12 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 | BR-010 | Reminders go to maintainers for each Vacant space type 1 day before it reaches the BR-001 threshold, again when its label first appears, then every 7 days while unconfirmed. Reminders due the same day for one lister may be combined. | Make weekly updating routine | Analyst | [P] | FR-AVL-006 |
 | BR-011 | Space types unconfirmed beyond the threshold are ranked lower and hidden after 14 days. The effect on building ranking is TBD. | Protect searchers from dead listings | OQ-09 | [TBD] | FR-AVL-007 |
 | BR-012 | Every building shows whether it is managed by an agent or directly by the landlord. | Transparency | Brief, B3 §2 | [C] | FR-UNT-005 |
-| BR-013 | Each space type has one rent mode: a rent per month in one currency, or "Rent on interest". A deposit applies in both cases (BR-029). | Multi-currency and no-rent support | Units, B3 §2, B3-Q6 | [C] | FR-UNT-004, FR-LOC-002 |
+| BR-013 | Each space type has a fixed rent per month in one currency, above zero. There is no "Rent on interest" option (D-31). A deposit applies as well (BR-029). | Multi-currency support | Units, B3 §2, B3-Q6 | [C] | FR-UNT-004, FR-LOC-002 |
 | BR-014 | A staff member may not approve a verification for an account or a building they submitted or edited. | Separation of duties | Analyst | [P] | FR-VER-002, FR-VER-004 |
 | BR-015 | The platform lists rentals only; sales are not listed. | Scope | A10 | [C] | §2 |
 | BR-016 | **Withdrawn** (resolved by D-11; see BR-022). | | | | |
 | BR-017 | No fees are charged to Clients, Landlords or Agents in the first release. | Free initially | A9 | [C] | §2 |
-| BR-018 | To be Published, a building needs: at least 3 building photos including one designated Cover; at least 1 surroundings photo; a designated contact phone number; a management designation; and at least one space type. Each space type needs at least 3 photos, a rent mode, a deposit and a vacant count. | Minimum quality for trust | B3-Q4; other items from v0.2; OQ-40 | [P] | FR-MED-003, FR-ENQ-003, FR-VER-008 |
+| BR-018 | To be Published, a building needs: at least 3 building photos including one designated Cover; at least 1 surroundings photo; a designated contact phone number; a management designation; and at least one space type. Each space type needs at least 3 photos, a rent, a deposit and a vacant count. | Minimum quality for trust | B3-Q4; other items from v0.2; OQ-40 | [P] | FR-MED-003, FR-ENQ-003, FR-VER-008 |
 | BR-019 | Public display of a building's location (including the route start point) is at area level; the exact map pin is shown to logged-in users only. | Safety and privacy | Analyst; OQ-07 | [TBD] | FR-CMT-004 |
 | BR-020 | Personal data shall be handled in compliance with the Data Protection Act of Kenya. | Legal | Misc | [C] | FR-PRV-001, FR-PRV-002, NFR-PRV-01 |
 | BR-021 | Withdrawn buildings and their history are retained; listers cannot permanently delete them. | Audit | Analyst; OQ-24 | [P] | FR-UNT-008, FR-AVL-008 |
@@ -411,7 +412,7 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 | BR-026 | Ad sales, invoicing and payment are handled outside the system. The system records campaign periods and delivery metrics only. | Keeps payments out of scope | Analyst; OQ-31, OQ-32 | [P] | FR-ADV-001, FR-ADV-004, FR-ADV-009 |
 | BR-027 | The catalogue holds buildings and space types only. Individual units are not recorded; price and photos belong to the space type. | Building-first model | B3 §1, D-19 | [C] | All |
 | BR-028 | A space type's vacant count is a whole number of zero or more. It is Vacant above 0 and Fully let at 0. A Fully let space type stays visible on its building page, labelled "Fully let". | Availability model | B3 §2, B3-Q3 | [C] | FR-AVL-001, FR-SRC-008 |
-| BR-029 | Every space type shows a deposit amount wherever its rent mode is shown. | Deposit is part of the moving-in cost | B3-Q5; OQ-49 | [C] | FR-UNT-011 |
+| BR-029 | Every space type shows a deposit amount wherever its rent is shown. | Deposit is part of the moving-in cost | B3-Q5; OQ-49 | [C] | FR-UNT-011 |
 | BR-030 | Freshness applies to Vacant space types only; Fully let ones are neither labelled nor reminded. A building shows the latest update among its space types and shows the Outdated variant when that latest update is more than the BR-001 threshold old. | Building-level freshness | B3 §3 | [P] (OQ-53) | FR-AVL-002, FR-AVL-005, FR-SRC-005 |
 | BR-031 | Maintainers are assigned per building and apply to all its space types. | Simpler access model | B3-Q2 | [C] | FR-UNT-006 |
 | BR-032 | Enquiries and viewing requests name a building and a space type; no individual space is identified. | Individual units are out of scope | B3-Q1 (as read); OQ-37 | [P] | FR-ENQ-001, FR-ENQ-002 |
@@ -458,7 +459,7 @@ Retention periods are not stated in the sources for any entity (OQ-24). BR-021 a
 | Verification case | Evidence and decision for a lister account or a building | Subject (account or building), evidence references, status, reviewer, decision date, reason | Belongs to a User or a Building | Admin | Submitted by lister; decided by Admin; never edited after decision | TBD (sensitive) |
 | Area | Reference list for search | Name, centre point | Contains Buildings; served by providers | Admin | Admin only | n/a |
 | Building | The catalogue entry renters browse | Name, area, map pin, management designation (agent link or landlord), description, status, verification status | Has Space types, Maintainers, Photos; belongs to an Area | Maintainers | Maintainers or Admin; status per §5.3 | BR-021 |
-| Space type | A group of identical spaces in a building | Name, category, size (m²), rent mode, currency, rent per month, deposit, vacant count, last update | Belongs to a Building; has Photos, Availability events, Enquiries | Maintainers of the building | Maintainers or Admin; count per BR-028 | TBD |
+| Space type | A group of identical spaces in a building | Name, category, size (m²), currency, rent per month, deposit, vacant count, last update | Belongs to a Building; has Photos, Availability events, Enquiries | Maintainers of the building | Maintainers or Admin; count per BR-028 | TBD |
 | Building maintainer | Who may maintain a building and all its space types | Building, user, added by, date | Links Building and User | Lister or Admin | Per OQ-04 | TBD |
 | Photo | Building or space-type image | Owner (Building or Space type), category (Cover, Grounds, Surroundings, Space type), file, uploader, uploaded at | Belongs to a Building or a Space type | Maintainer | Maintainers or Admin | TBD |
 | Availability event | History of vacant-count changes, confirmations and status changes | Space type, actor, staff-on-behalf flag, type, old and new count, time | Belongs to a Space type | System | Append-only (FR-AVL-008) | TBD |
@@ -601,7 +602,7 @@ SCR-02B Building page                          SCR-11 Reminder landing
 | Bedsitter · Type A   KES 7,000 / mo          |  1 bedroom · Type B  ...       |
 |   Deposit KES 7,000                          | [Confirm vacant counts as      |
 |   3 vacant now · Confirmed 2 days ago        |  shown]                        |
-| 2 bedroom · Type B   Rent on interest        +--------------------------------+
+| 2 bedroom · Type B   KES 12,000 / mo         +--------------------------------+
 |   Deposit KES 20,000    Fully let            |
 | -- Commute: dest [__] day/time [__] ---      |
 |   Drive / Transit / Walk + route             |
@@ -762,7 +763,7 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | D-14 | Comply with the Data Protection Act of Kenya | 2026-11-17 | Requester | BR-020 |
 | D-15 | Admin metrics and success targets left to the analyst to propose (all [P]) | 2026-11-17 | Requester | §3.4, §10.3 |
 | D-16 | Agents (aka caretakers) are full users with profiles | 2026-11-17 | Requester | FR-ACC-004 |
-| D-17 | Multi-currency support and "rent on interest" | 2026-11-17 | Requester | BR-013 |
+| D-17 | Multi-currency support and "rent on interest" ("rent on interest" withdrawn by D-31) | 2026-11-17 | Requester | BR-013 |
 | D-18 | Building-first model: Building → Space type replaces Property → Unit | 2026-11-25 | Requester | All |
 | D-19 | No individual unit records; individual units are out of scope | 2026-11-25 | Requester | BR-027 |
 | D-20 | Verify the lister and the building; confirm availability per space type | 2026-11-25 | Requester | FR-VER-003 to FR-VER-005, FR-AVL-003 |
@@ -770,15 +771,16 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | D-22 | Vacant count 0 shows the space type as "Fully let" (closes OQ-39) | 2026-11-25 | Requester | BR-028 |
 | D-23 | Photos are mandatory, at least 3 (scope of the minimum under OQ-40) | 2026-11-25 | Requester | BR-018 |
 | D-24 | Deposit is always shown (closes OQ-41; see OQ-49) | 2026-11-25 | Requester | BR-029, FR-UNT-011 |
-| D-25 | "Rent on interest" is an option on a space type's rent input; some landlords may choose not to show rent (closes OQ-42) | 2026-11-25 | Requester | FR-UNT-004 |
+| D-25 | "Rent on interest" is an option on a space type's rent input; some landlords may choose not to show rent (closes OQ-42; **superseded by D-31**) | 2026-11-25 | Requester | FR-UNT-004 |
 | D-26 | Time-to-let is not applicable; RPT-M11 withdrawn (part of OQ-43; history question stays open) | 2026-11-25 | Requester | §10.3 |
 | D-27 | A building may mix residential and commercial space types (closes OQ-44) | 2026-11-25 | Requester | BR-022 |
 | D-28 | Bulk import works at building level (closes OQ-45) | 2026-11-25 | Requester | FR-UNT-009 |
 | D-29 | A "report unavailable" button and a client feedback comment are added (closes OQ-46; visibility OQ-50) | 2026-11-25 | Requester | FR-AVL-010 |
 | D-30 | Space-type categories adopted: Bedsitter, 1/2/3 bedroom, Townhouse, Villa, Office, Shop, Warehouse (completeness OQ-47) | 2026-11-25 | Requester | FR-UNT-003 |
+| D-31 | No "Rent on interest": every space type has a fixed rent (withdraws the option of D-17 and D-25; closes OQ-27 and OQ-49) | 2026-12-17 | Owner | BR-013, FR-UNT-004, FR-SRC-003, FR-SRC-005 |
 
 ### (b) Open questions
-**Blocking: 0.** Open: 45 (High 11, Medium 25, Low 9). Closed: 8 (OQ-01, 38, 39, 41, 42, 44, 45, 46). Total IDs: 53.
+**Blocking: 0.** Open: 43 (High 11, Medium 23, Low 9). Closed: 10 (OQ-01, 27, 38, 39, 41, 42, 44, 45, 46, 49). Total IDs: 53.
 
 | ID | Question | Why it matters | Affected | If unanswered | Pri | Suggested default |
 |---|---|---|---|---|---|---|
@@ -808,7 +810,7 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | OQ-24 | What are the retention periods? | Data Protection Act and storage | BR-021, FR-PRV-002, NFR-AUD-01 | Data kept without basis | Medium | Set by legal review; keep history meanwhile |
 | OQ-25 | What are the availability, backup and volume targets? | Sizing and operations | NFR-AVL-01, NFR-BKP-01, NFR-SCL-01, NFR-PRF-01 | Unmeasurable NFRs | Medium | Best effort; daily backup; volumes after the pilot |
 | OQ-26 | What does the SOP say about follow-up (who, when, how)? | The staff queue must fit it | FR-ADM-002 | Queue may not match practice | Medium | Queue as specified; staff log outcomes |
-| OQ-27 | When rent is "Rent on interest", how does a renter obtain the price? (the option itself is confirmed, D-25) | Search and contact flow | FR-UNT-004, FR-SRC-003 | Behaviour unclear | Medium | Price hidden; the client sends an enquiry to obtain it; no auto-reveal |
+| OQ-27 | **Closed (D-31):** there is no "Rent on interest"; every space type shows its rent. | | | | | |
 | OQ-28 | What counts as an "update" for a space type, and does a staff confirmation count? | Defines freshness | BR-004 | Freshness metric disputed | Low | As BR-004; staff confirmation counts |
 | OQ-29 | Who owns this document, and who approves it? | Governance | §1 | No sign-off route | Low | Requester names them |
 | OQ-30 | In which release do adverts launch? | Sets the MVP and revenue timing | FR-ADV-001 to FR-ADV-009, §14 | MVP scope unclear | High | Release 2; MVP reserves banner positions |
@@ -823,14 +825,14 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | OQ-39 | **Closed (D-22):** vacant count 0 shows "Fully let". | | | | | |
 | OQ-40 | Photos are mandatory, at least 3 (B3-Q4): does 3 apply to each space type and to the building? Are surroundings photos required? | Publishing rule | BR-018, FR-MED-003 | Minimums unclear | Medium | At least 3 per space type, at least 3 building photos including a Cover, at least 1 surroundings photo |
 | OQ-41 | **Closed (D-24):** deposit is always shown. | | | | | |
-| OQ-42 | **Closed (D-25):** "Rent on interest" is an option on the rent input. | | | | | |
+| OQ-42 | **Closed (D-25, superseded by D-31):** "Rent on interest" was an option on the rent input; it was removed. | | | | | |
 | OQ-43 | "Not applicable" (B3-Q7): does the history still record vacant-count changes? | Audit and reporting | FR-AVL-008 | History incomplete | Low | Yes, count changes are recorded for audit; RPT-M11 withdrawn (D-26) |
 | OQ-44 | **Closed (D-27):** a building may mix residential and commercial space types. | | | | | |
 | OQ-45 | **Closed (D-28):** bulk import works at building level. | | | | | |
 | OQ-46 | **Closed (D-29):** "report unavailable" button and client feedback comment added. | | | | | |
 | OQ-47 | Are the nine categories complete? Apartments with 4 or more bedrooms and studios can no longer be expressed. | Coverage of real stock | FR-UNT-003, FR-SRC-002 | Some stock cannot be listed | Medium | Keep the nine; Admin-extensible list later |
 | OQ-48 | Do Published buildings with no Vacant space type appear in search results? | Search quality vs completeness | BR-002, FR-SRC-001 | Behaviour unclear | Medium | Excluded from results; the building page stays reachable by link |
-| OQ-49 | When rent is "Rent on interest", is the deposit still shown? A shown deposit may reveal the rent. | Landlord privacy | BR-029, FR-UNT-011 | Rent may be inferred | Medium | Follow the brief: deposit always shown; confirm landlords accept it |
+| OQ-49 | **Closed (D-31):** there is no "Rent on interest", so the deposit cannot reveal a hidden rent. | | | | | |
 | OQ-50 | Is the client feedback comment public or visible only to maintainers and Admin? | Moderation and Data Protection Act | FR-AVL-010 | Moderation load or legal exposure | Medium | Private: maintainers and Admin only |
 | OQ-51 | Should the design-only additions (amenities, floors, features, "what's included", "More buildings in Ngong", live preview) become requirements? | Scope control | DO-01 to DO-09 | They creep in unspecified | Medium | Exclude until approved |
 | OQ-52 | Confirm building statuses (Draft, Published, Suspended). Add Withdrawn, and Pending only if the gate stays? | Lifecycle | §5.3, FR-UNT-008, FR-VER-008 | Status model incomplete | Medium | Add Withdrawn; add Pending only if OQ-03 keeps the gate |
@@ -859,7 +861,7 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | Client | A registered searcher. |
 | Commercial space type | An Office, Shop or Warehouse space type (D-11, D-30). |
 | Cover photo | The designated building photo shown on the building card. |
-| Deposit | The amount a renter pays up front for a space type, always shown with its rent mode. |
+| Deposit | The amount a renter pays up front for a space type, always shown with its rent. |
 | Freshness | How recently a space type was updated, compared with the BR-001 threshold. |
 | Fully let | A space type whose vacant count is 0. |
 | Landlord | A registered owner who lists and maintains buildings. |
@@ -869,7 +871,6 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | Managed by | Whether a building is run by an agent or directly by the landlord (BR-012). |
 | May be outdated | The label shown when a Vacant space type is older than the BR-001 threshold; buildings have an Outdated variant (BR-030). |
 | Promoted service provider | A business (wifi, water refill, gas refill, etc.) paying to be shown to tenants. |
-| Rent on interest | A rent mode with no displayed rent, where the landlord chooses not to show it online. |
 | Space type | A group of identical spaces in a building, named like "Bedsitter · Type A", with one price, deposit, photos and a vacant count. |
 | Surroundings photos | Photos of the environment of a building, shared by all its space types. |
 | Unit | Retired term. It appears only in stakeholder quotes (US-02, earlier answers), where it is read as a space type. Individual units are not recorded (D-19). |

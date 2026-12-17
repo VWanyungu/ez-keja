@@ -74,7 +74,7 @@ Twelve items are in §13.2. **Five are answered (v1.2):** Q-D1 (no RLS), Q-D2 (U
 | E04 | Area | §9, OQ-21, FR-ADM-004 | Name, centre point | Admin | Active / inactive |
 | E05 | Building | FR-UNT-001, §5.3 | Name, area, map pin, description, management designation, designated contact (a maintainer), status, verification status | Maintainers | Draft → Pending → Published → Suspended / Withdrawn |
 | E06 | Building maintainer | BR-031, FR-UNT-006 | Building, user, who added, when | Lister or Admin | Added / removed |
-| E07 | Space type | BR-027, BR-028 | Name, category, size, rent mode, currency, rent, deposit, vacant count, last update | Maintainers | Created, edited, removed |
+| E07 | Space type | BR-027, BR-028 | Name, category, size, currency, rent, deposit, vacant count, last update | Maintainers | Created, edited, removed |
 | E08 | Space category | FR-UNT-003, D-30 | Nine categories; residential or commercial; bilingual label | Admin | Active / inactive |
 | E09 | Photo and file | FR-MED-* | Owner (building or space type), category, stored file reference, uploader | Maintainer | Added, removed |
 | E10 | Availability event | FR-AVL-008 | Space type, actor, staff flag, type, old and new count, time | System | Append-only |
@@ -113,9 +113,9 @@ All 32 SRS business rules were reviewed. Those that become database constraints 
 
 | Rule | Database consequence |
 |---|---|
-| BR-013, FR-UNT-004 | Exactly one of: positive `rent_amount` with `rent_mode='fixed'`, or `NULL` rent with `rent_mode='on_interest'`. `CHECK`. |
+| BR-013, FR-UNT-004 | `rent_amount NOT NULL` and `> 0`: every space type has a fixed rent (no "Rent on interest", D-31). `CHECK`. |
 | BR-028 | `vacant_count integer NOT NULL CHECK (vacant_count >= 0)`. No status column. |
-| BR-029, FR-UNT-011 | `deposit_amount NOT NULL CHECK (>= 0)` and `currency_id NOT NULL`, for both rent modes. |
+| BR-029, FR-UNT-011 | `deposit_amount NOT NULL CHECK (>= 0)` and `currency_id NOT NULL`. |
 | BR-012, FR-UNT-005 | Management designation `CHECK` ties `management_type` to its agent or landlord reference. |
 | BR-018 | Publish gate (trigger), plus `CHECK` that a Published building has a designated contact. |
 | BR-014 | `CHECK (decided_by <> submitted_by)` on verification cases. |
@@ -401,7 +401,6 @@ erDiagram
     uuid building_id FK
     text name
     uuid category_id FK
-    text rent_mode
     uuid currency_id FK
     numeric rent_amount
     numeric deposit_amount
@@ -858,9 +857,8 @@ Indexes: `ux_maintainers_building_user` `UNIQUE (building_id, user_id)` (also th
 | name | text | N | | 1 to 100 characters, e.g. `Bedsitter · Type A` |
 | category_id | uuid | N | | FK → `space_categories(id)` |
 | size_sqm | numeric(8,2) | Y | | `> 0` when present (FR-UNT-010) |
-| rent_mode | text | N | | `'fixed'` or `'on_interest'` (BR-013) |
-| currency_id | uuid | N | | FK → `currencies(id)`. Required even for `on_interest`, because the deposit needs a currency (BR-029). The ISO code is read by joining `currencies`. |
-| rent_amount | numeric(14,2) | Y | | Per month. See constraint. |
+| currency_id | uuid | N | | FK → `currencies(id)`. The rent and the deposit (BR-029) are in this currency. The ISO code is read by joining `currencies`. |
+| rent_amount | numeric(14,2) | N | | Per month, `> 0` (BR-013, FR-UNT-004). |
 | deposit_amount | numeric(14,2) | N | | `>= 0` (FR-UNT-011, G-01) |
 | vacant_count | integer | N | `0` | `>= 0` (BR-028). Vacant above 0, Fully let at 0. **Derived, not stored.** |
 | last_confirmed_at | timestamptz | N | `now()` | BR-004 "last update". Written with `clock_timestamp()` (not transaction-start `now()`, which can move backwards under lock waits) on every count confirmation or change, on publication and on restore. Editing other fields does **not** touch it. |
@@ -871,14 +869,14 @@ Indexes: `ux_maintainers_building_user` `UNIQUE (building_id, user_id)` (also th
 | created_at, updated_at | timestamptz | N | `now()` | |
 
 Constraints:
-- `ck_space_types_rent` (BR-013, FR-UNT-004): `(rent_mode = 'fixed' AND rent_amount IS NOT NULL AND rent_amount > 0) OR (rent_mode = 'on_interest' AND rent_amount IS NULL)`.
+- `ck_space_types_rent` (BR-013, FR-UNT-004): `rent_amount > 0` (the column is also `NOT NULL`). Migration `20261218090021_fixed_rent_only` replaced the earlier rent-mode check and dropped `rent_mode`.
 - `ck_space_types_deposit` `deposit_amount >= 0`; `ck_space_types_count` `vacant_count >= 0`; `ck_space_types_size`.
 - `ck_space_types_removed` `(removed_at IS NULL) = (removed_by IS NULL)`.
 - `ux_space_types_building_name`: a unique **index** (expressions are not allowed in a table constraint) on `(building_id, lower(name)) WHERE removed_at IS NULL` (G-13).
 
 Indexes ("vacant" means `vacant_count > 0 AND removed_at IS NULL`; queries must repeat these literal predicates to use a partial index):
 - `ix_space_types_building_id` `(building_id)`: foreign-key index; building page lists live space types (about 4 per building); audit joins that include removed rows.
-- `ix_space_types_building_vacant` `(building_id) INCLUDE (category_id, currency_id, rent_mode, rent_amount) WHERE vacant_count > 0 AND removed_at IS NULL`: the "at least one Vacant space type" test (BR-002), the category and rent filters (FR-SRC-002/003) and the card rent range with `min`, `max` and `bool_or(rent_mode = 'on_interest')` (QP-04) are all answered from this one covering index per building.
+- `ix_space_types_building_vacant` `(building_id) INCLUDE (category_id, currency_id, rent_amount) WHERE vacant_count > 0 AND removed_at IS NULL`: the "at least one Vacant space type" test (BR-002), the category and rent filters (FR-SRC-002/003) and the card rent range with `min` and `max` (QP-04) are all answered from this one covering index per building.
 - `ix_space_types_category_id`, `ix_space_types_currency_id`, `ix_space_types_created_by`, `ix_space_types_removed_by`: foreign-key indexes.
 - **Deferred until measured (review R-29):** a `(last_confirmed_at) WHERE vacant` index for the reminder and follow-up scans, and category- and rent-specific partial indexes. At the §11.2 ceiling (about 8,000 rows) a sequential scan of this table takes milliseconds, and each extra index slows every count confirmation.
 
@@ -1273,7 +1271,7 @@ The full column-level constraints and every index are in §5 next to their table
 | Primary keys | 38 | Surrogate UUIDv7 on every table, including junctions and reference tables; natural keys are `UNIQUE` columns (`currencies.code`, `settings.key`, the junction pairs) |
 | Foreign keys | about 70 | All indexed, all `RESTRICT` except the documented cascades (`provider_areas`, the Better Auth session and account tables) |
 | `CHECK` value sets | about 35 | `status`, `role`, `language`, `reason` etc. as `IN (...)` |
-| `CHECK` cross-column | about 25 | Rent mode, management designation, verification decision shape, suspension shape, exclusive arcs, activation completeness |
+| `CHECK` cross-column | about 25 | Rent, management designation, verification decision shape, suspension shape, exclusive arcs, activation completeness |
 | Partial `UNIQUE` | 11 | Open enquiry thread, open report (2), pending verification (2), approved verification (2), one Cover, live space-type name, ad metric per day (2) |
 | Plain `UNIQUE` | about 14 | `auth_users.email`, `areas.slug` and lower name, category and slot codes, `files(public_id)`, `photos.file_id`, `reminder_log` cycle, `consent_records`, `notification_deliveries` channel, `metric_snapshots` key |
 
@@ -1346,7 +1344,7 @@ The full column-level constraints and every index are in §5 next to their table
 | BR-010 reminder timing | One log row per `(space_type, cycle, seq)` makes sending idempotent | L1 | `ux_reminder_cycle`; settings |
 | BR-011 rank lower / hide after 14 days [TBD] | Derived from `hide_after_days` | Derived | `settings` |
 | BR-012 management designation | `ck_buildings_management` | L1 | |
-| BR-013 rent mode | `ck_space_types_rent` | L1 | |
+| BR-013 fixed rent | `ck_space_types_rent`, `rent_amount NOT NULL` | L1 | |
 | BR-014 no self-approval | `ck_vc_separation` (submitter); "edited" part checked against `audit_log` | L1 + L3 | |
 | BR-015 rentals only | No sale tables or columns exist | Structural | |
 | BR-017 no fees | No price, invoice or payment tables exist | Structural | |
@@ -1568,10 +1566,10 @@ One transaction (TX-10). **Owner decision, overriding the FR-PRV-002 AC:** erasu
 
 | ID | Query | Frequency | Supporting index | Notes |
 |---|---|---|---|---|
-| QP-01 | Search results: published buildings in an area with ≥ 1 Vacant space type, optional category and rent filters, newest update first, keyset pagination | Highest | `ix_buildings_area_published`; `ix_space_types_building_vacant` | `SELECT b.*, u.latest FROM buildings b CROSS JOIN LATERAL (SELECT max(s.last_confirmed_at) AS latest FROM space_types s WHERE s.building_id = b.id AND s.vacant_count > 0 AND s.removed_at IS NULL [AND s.category_id = $c] [AND s.currency_id = $cur AND s.rent_mode = 'fixed' AND s.rent_amount BETWEEN $min AND $max]) u WHERE b.status = 'published' AND b.area_id = $1 AND u.latest IS NOT NULL ORDER BY u.latest DESC, b.id DESC`; keyset next page with `(u.latest, b.id) < ($ts, $id)` in an outer query, where `$ts` is passed back as the text value of `latest` (`latest::text`) so microseconds survive (§7.4). `latest` is NULL exactly when no Vacant space type matches, which implements BR-002, FR-SRC-002 and FR-SRC-003. About 1,200 candidate buildings per area at the ceiling: milliseconds. Never `OFFSET`. Repeat the literal `rent_mode = 'fixed'`; the "include Rent on interest" option adds an `OR s.rent_mode = 'on_interest'` arm, still served by the covering index. |
+| QP-01 | Search results: published buildings in an area with ≥ 1 Vacant space type, optional category and rent filters, newest update first, keyset pagination | Highest | `ix_buildings_area_published`; `ix_space_types_building_vacant` | `SELECT b.*, u.latest FROM buildings b CROSS JOIN LATERAL (SELECT max(s.last_confirmed_at) AS latest FROM space_types s WHERE s.building_id = b.id AND s.vacant_count > 0 AND s.removed_at IS NULL [AND s.category_id = $c] [AND s.currency_id = $cur AND s.rent_amount BETWEEN $min AND $max]) u WHERE b.status = 'published' AND b.area_id = $1 AND u.latest IS NOT NULL ORDER BY u.latest DESC, b.id DESC`; keyset next page with `(u.latest, b.id) < ($ts, $id)` in an outer query, where `$ts` is passed back as the text value of `latest` (`latest::text`) so microseconds survive (§7.4). `latest` is NULL exactly when no Vacant space type matches, which implements BR-002, FR-SRC-002 and FR-SRC-003. About 1,200 candidate buildings per area at the ceiling: milliseconds. Never `OFFSET`. |
 | QP-02 | Radius search | High | `ix_buildings_published_latlng` | Bounding box `latitude BETWEEN $lat±Δ AND longitude BETWEEN $lng±Δ/cos($lat)` (Δ = radius km / 111.32), then exact haversine on the few rows returned. |
 | QP-03 | Building page: building, live space types, photos, files, lister profile | High | `ix_space_types_building_id`, `ix_photos_building_gallery`, `ix_photos_space_type_gallery` | A handful of rows per page. |
-| QP-04 | Card rent range per currency for a page of buildings | High | `ix_space_types_building_vacant` (covering via `INCLUDE`) | `... WHERE building_id = ANY($ids) AND vacant_count > 0 AND removed_at IS NULL GROUP BY building_id, currency_id` with `min`, `max`, `bool_or(rent_mode = 'on_interest')` (FR-SRC-005, OQ-53). |
+| QP-04 | Card rent range per currency for a page of buildings | High | `ix_space_types_building_vacant` (covering via `INCLUDE`) | `... WHERE building_id = ANY($ids) AND vacant_count > 0 AND removed_at IS NULL GROUP BY building_id, currency_id` with `min` and `max` (FR-SRC-005, OQ-53). |
 | QP-05 | Reminder scan: Vacant space types of **published** buildings whose `last_confirmed_at` crosses the reminder points | Hourly job | None needed at this volume (sequential scan of `space_types`); add `(last_confirmed_at) WHERE vacant` when measured | Join `buildings.status = 'published'` (reminders, the follow-up queue and RPT-M02 to M05 must ignore Draft, Withdrawn and Suspended buildings, review R-17) and `reminder_log` for idempotence. |
 | QP-06 | Follow-up queue: Vacant space types of **published** buildings past threshold, grouped by building, ordered by days stale, with latest follow-up | Staff, frequent | `ix_followups_space_type_time` | `LEFT JOIN LATERAL (SELECT ... FROM followups f WHERE f.space_type_id = s.id ORDER BY created_at DESC LIMIT 1)`. Also lists published buildings with no maintainer and notifications with no deliverable channel (FR-AVL-006). |
 | QP-07 | Lister dashboard: my buildings, per-type count, days stale, enquiries awaiting reply | Listers, frequent | `ix_maintainers_user_building`, `ix_space_types_building_id`, `ix_enq_space_type_status` | |
@@ -1725,7 +1723,7 @@ Not repeated in full; the SRS §15 holds them. The database effect of each unres
 | OQ-33 Commercial attributes | No columns added. A future `space_type_attributes` table or new nullable columns, if the answer adds data |
 | OQ-40 Photo minimums | `settings.min_*` |
 | OQ-47 Category completeness | `space_categories` is already a table |
-| OQ-49 Deposit with Rent on interest | Schema already allows it (`deposit_amount NOT NULL` for both modes) |
+| OQ-49 Deposit with Rent on interest | Closed (D-31): there is no Rent on interest; `deposit_amount NOT NULL` beside a fixed rent |
 | OQ-50 Comment visibility | Stored; visibility is API-level |
 | OQ-51 Design-only extras (amenities etc.) | Not modelled |
 
@@ -1742,7 +1740,7 @@ The SRS §9 lists 20 entity groups and an ERD, and A.2 says no detailed model wa
 | 3 | Area | Name, centre point | Same, plus `slug`, `is_active`, coordinate checks | Modified | Areas must be deactivated, not deleted (referenced by buildings and providers). |
 | 4 | Building | Name, area, map pin, management designation, description, status, verification status | Same, plus `lister_id`, `created_by`, `contact_user_id`, `landlord_*`, suspension fields, `version`, `published_at` | **Extended** | The SRS rules need these to be storable: designated contact (FR-ENQ-003, BR-018), lister (BR-005, RPT-M05), suspend and restore (FR-ADM-003), optimistic locking (FR-UNT-007). |
 | 5 | Building maintainer | Building, user, added by, date | Same, own UUID `id` plus `UNIQUE (building_id, user_id)` | Kept | |
-| 6 | Space type | Name, category, size, rent mode, currency, rent, deposit, vacant count, last update | Same, with `CHECK`s linking rent mode and amount, `removed_at`, `version`, `category_id` to a table | Modified | Rent rules and deposit are database constraints. Space types must be soft-removed because history references them. Category as a table because OQ-47 expects extension and labels are bilingual. Availability stays **derived** from the count. |
+| 6 | Space type | Name, category, size, currency, rent, deposit, vacant count, last update | Same, with a `CHECK` on the rent amount, `removed_at`, `version`, `category_id` to a table | Modified | Rent rules and deposit are database constraints. Space types must be soft-removed because history references them. Category as a table because OQ-47 expects extension and labels are bilingual. Availability stays **derived** from the count. |
 | 7 | Photo | Owner (Building or Space type), category, file, uploader, time | `photos` with an **exclusive arc** (two nullable foreign keys, one required) + shared `files` table | Modified | A polymorphic "owner type + id" pair cannot have a foreign key. The exclusive arc keeps referential integrity. `files` also serves evidence, ad images and profile photos. |
 | 8 | Availability event | Space type, actor, staff flag, type, old and new count, time | Same, plus `source`; append-only by trigger | Kept, hardened | FR-AVL-008 says "prevent alteration". A convention is not enough. |
 | 9 | Follow-up | Space type, staff, outcome, note, time | Same | Kept | |
