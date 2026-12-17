@@ -2,8 +2,8 @@ import type { Language } from '@/i18n/messages';
 
 export type UserRole = 'client' | 'landlord' | 'agent' | 'admin';
 
-/** Roles a person can pick at registration; admins are invited, never self-registered. */
-export type RegisterRole = Exclude<UserRole, 'admin'>;
+/** What an admin invite creates; the caretaker is filed under the agent role by the API. */
+export type InviteRole = 'landlord' | 'agent' | 'caretaker' | 'admin';
 
 /** The signed-in account, as `GET /me` returns it (only the fields the UI reads). */
 export interface Me {

@@ -1,5 +1,5 @@
 import type { Language } from '@/i18n/messages';
-import type { Me, RegisterRole } from '@/types/auth';
+import type { InviteRole, Me } from '@/types/auth';
 import { api, ApiError } from './client';
 
 export interface LoginInput {
@@ -11,7 +11,6 @@ export interface RegisterInput extends LoginInput {
   displayName: string;
   phone: string | null;
   language: Language;
-  role: RegisterRole;
   privacyNoticeAccepted: true;
 }
 
@@ -33,5 +32,28 @@ export const login = (input: LoginInput) => api<unknown>('/auth/login', { method
 
 export const register = (input: RegisterInput) =>
   api<unknown>('/auth/register', { method: 'POST', body: JSON.stringify(input) });
+
+/** What the invite link is for. A bad, used, revoked or expired token is an ApiError whose message says which. */
+export interface InvitePreview {
+  email: string;
+  displayName: string;
+  role: InviteRole;
+  expiresAt: string;
+}
+
+export interface AcceptInviteInput {
+  token: string;
+  password: string;
+  displayName: string;
+  phone: string | null;
+  language: Language;
+  privacyNoticeAccepted: true;
+}
+
+export const getInvitePreview = (token: string) => api<InvitePreview>(`/auth/admin-invites/${encodeURIComponent(token)}`);
+
+// Accepting also signs the person in (the answer sets the session cookies), like register.
+export const acceptInvite = (input: AcceptInviteInput) =>
+  api<unknown>('/auth/admin-invites/accept', { method: 'POST', body: JSON.stringify(input) });
 
 export const logout = () => api<unknown>('/auth/logout', { method: 'POST' });

@@ -26,6 +26,7 @@ import {
 import type {
   AcceptAdminInviteInput,
   AcceptConsentInput,
+  InviteRole,
   RegisterInput,
 } from './schemas.js';
 
@@ -68,6 +69,7 @@ export interface ConsentRecordResult {
 export interface AdminInvitePreview {
   email: string;
   displayName: string;
+  role: InviteRole;
   expiresAt: Date;
   privacyNotice: PrivacyNoticeVersion | null;
 }
@@ -123,8 +125,7 @@ export async function registerAccount(
     const notice = await resolveAndValidateNotice(trx, input.privacyNoticeVersion);
 
     const userId = generateUuidV7();
-    const roles: UserRole[] =
-      input.role === 'client' ? ['client'] : ['client', input.role];
+    const roles: UserRole[] = ['client']; // public registration is for hunters only
 
     try {
       await trx('auth_users').insert({
@@ -156,7 +157,6 @@ export async function registerAccount(
       display_name: input.displayName,
       phone: input.phone,
       language: input.language,
-      agent_type: input.agentType,
     });
 
     await trx('user_roles').insert(
@@ -201,7 +201,7 @@ export async function registerAccount(
         displayName: input.displayName,
         phone: input.phone,
         language: input.language,
-        agentType: input.agentType,
+        agentType: null,
         accountStatus: 'active',
         verificationStatus: 'unverified',
       },
@@ -323,10 +323,19 @@ export async function issueTokensForSessionToken(
   );
 }
 
+// What each invite role creates. Listers keep the client role too (a lister may also hunt).
+const INVITE_ACCOUNTS: Record<InviteRole, { roles: UserRole[]; agentType: AgentType | null }> = {
+  landlord: { roles: ['client', 'landlord'], agentType: null },
+  agent: { roles: ['client', 'agent'], agentType: 'agent' },
+  caretaker: { roles: ['client', 'agent'], agentType: 'caretaker' },
+  admin: { roles: ['admin'], agentType: null },
+};
+
 interface AdminInviteRow {
   id: string;
   email: string;
   display_name: string;
+  role: InviteRole;
   invited_by: string;
   expires_at: Date | string;
   accepted_at: Date | string | null;
@@ -355,7 +364,7 @@ export async function getAdminInvitePreview(
   const tokenHash = hashInviteToken(token);
   const invite = (await conn('admin_invites')
     .where({ token_hash: tokenHash })
-    .first('id', 'email', 'display_name', 'invited_by', 'expires_at', 'accepted_at', 'revoked_at')) as
+    .first('id', 'email', 'display_name', 'role', 'invited_by', 'expires_at', 'accepted_at', 'revoked_at')) as
     | AdminInviteRow
     | undefined;
 
@@ -365,6 +374,7 @@ export async function getAdminInvitePreview(
   return {
     email: invite.email,
     displayName: invite.display_name,
+    role: invite.role,
     expiresAt: toDate(invite.expires_at),
     privacyNotice,
   };
@@ -383,7 +393,7 @@ export async function acceptAdminInvite(
     const invite = (await trx('admin_invites')
       .where({ token_hash: tokenHash })
       .forUpdate()
-      .first('id', 'email', 'display_name', 'invited_by', 'expires_at', 'accepted_at', 'revoked_at')) as
+      .first('id', 'email', 'display_name', 'role', 'invited_by', 'expires_at', 'accepted_at', 'revoked_at')) as
       | AdminInviteRow
       | undefined;
 
@@ -391,6 +401,7 @@ export async function acceptAdminInvite(
 
     const notice = await resolveAndValidateNotice(trx, input.privacyNoticeVersion);
     const displayName = input.displayName ?? invite.display_name;
+    const { roles, agentType } = INVITE_ACCOUNTS[invite.role];
     const userId = generateUuidV7();
 
     try {
@@ -422,14 +433,17 @@ export async function acceptAdminInvite(
       display_name: displayName,
       phone: input.phone,
       language: input.language,
+      agent_type: agentType,
     });
 
-    await trx('user_roles').insert({
-      id: generateUuidV7(),
-      user_id: userId,
-      role: 'admin',
-      granted_by: invite.invited_by,
-    });
+    await trx('user_roles').insert(
+      roles.map((role) => ({
+        id: generateUuidV7(),
+        user_id: userId,
+        role,
+        granted_by: invite.invited_by,
+      })),
+    );
 
     const [consentRow] = (await trx('consent_records')
       .insert({
@@ -449,14 +463,15 @@ export async function acceptAdminInvite(
     await trx('audit_log').insert({
       id: generateUuidV7(),
       actor_user_id: userId,
-      actor_type: 'staff',
+      actor_type: invite.role === 'admin' ? 'staff' : 'user',
       action: 'admin_invite.accept',
       object_type: 'user',
       object_id: userId,
       changes: JSON.stringify({
         invite_id: invite.id,
         granted_by: invite.invited_by,
-        role: 'admin',
+        role: invite.role,
+        roles,
         notice_version: notice.version,
       }),
     });
@@ -473,11 +488,11 @@ export async function acceptAdminInvite(
         displayName,
         phone: input.phone,
         language: input.language,
-        agentType: null,
+        agentType,
         accountStatus: 'active',
         verificationStatus: 'unverified',
       },
-      roles: ['admin'],
+      roles,
       consent: {
         noticeVersionId: notice.id,
         noticeVersion: notice.version,

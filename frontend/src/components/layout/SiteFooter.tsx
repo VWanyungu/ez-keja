@@ -23,7 +23,7 @@ const COLUMNS: FooterColumn[] = [
   },
   {
     title: 'nav.forListers',
-    links: [{ label: 'footer.list' }, { label: 'footer.verification' }, { label: 'footer.updateReminders' }, { label: 'footer.agentProfiles' }],
+    links: [{ label: 'footer.verification' }, { label: 'footer.updateReminders' }, { label: 'footer.agentProfiles' }],
   },
   { title: 'footer.company', links: [{ label: 'footer.about' }, { label: 'footer.contact' }] },
 ];
@@ -41,7 +41,7 @@ export function SiteFooter() {
         </p>
         <div className="flex items-center gap-6 text-base font-medium underline decoration-2 underline-offset-4">
           <Link to="/search">{t('footer.browse')}</Link>
-          <span>{t('footer.list')}</span>
+          <span>{t('listing.contact')}</span>
         </div>
       </div>
 

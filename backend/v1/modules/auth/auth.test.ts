@@ -135,31 +135,25 @@ describe('generateUuidV7', () => {
 });
 
 describe('auth schemas', () => {
-  it('accepts valid client, landlord, and agent registrations', () => {
+  it('accepts a hunter registration', () => {
     const client = parseRegisterBody({
       email: '  Alice@Example.COM ',
       password: 'password123',
       displayName: 'Alice',
-      role: 'client',
       privacyNoticeAccepted: true,
     });
     expect(client.email).toBe('alice@example.com');
-    expect(client.role).toBe('client');
-    expect(client.agentType).toBeNull();
     expect(client.language).toBe('en');
 
-    const agent = parseRegisterBody({
+    const sw = parseRegisterBody({
       email: 'bob@example.com',
       password: 'password123',
       displayName: 'Bob',
       phone: '+254712345678',
       language: 'sw',
-      role: 'agent',
-      agentType: 'caretaker',
       privacyNoticeAccepted: true,
     });
-    expect(agent.agentType).toBe('caretaker');
-    expect(agent.language).toBe('sw');
+    expect(sw.language).toBe('sw');
   });
 
   it('rejects registration when privacyNoticeAccepted is missing or false', () => {
@@ -168,7 +162,6 @@ describe('auth schemas', () => {
         email: 'a@example.com',
         password: 'password123',
         displayName: 'A',
-        role: 'client',
       }),
     ).toThrow(HttpError);
 
@@ -177,7 +170,6 @@ describe('auth schemas', () => {
         email: 'a@example.com',
         password: 'password123',
         displayName: 'A',
-        role: 'client',
         privacyNoticeAccepted: false,
       });
     } catch (err) {
@@ -186,27 +178,27 @@ describe('auth schemas', () => {
     }
   });
 
-  it('rejects admin role and agentType on non-agents', () => {
-    expect(() =>
+  it.each([
+    { role: 'client' },
+    { role: 'landlord' },
+    { role: 'agent', agentType: 'caretaker' },
+    { role: 'admin' },
+    { agentType: 'agent' },
+  ])('rejects the role and agentType inputs on public registration: %j', (extra) => {
+    try {
       parseRegisterBody({
-        email: 'admin@example.com',
+        email: 'x@example.com',
         password: 'password123',
-        displayName: 'Bad Admin',
-        role: 'admin',
+        displayName: 'X',
         privacyNoticeAccepted: true,
-      }),
-    ).toThrow(HttpError);
-
-    expect(() =>
-      parseRegisterBody({
-        email: 'landlord@example.com',
-        password: 'password123',
-        displayName: 'Landlord',
-        role: 'landlord',
-        agentType: 'caretaker',
-        privacyNoticeAccepted: true,
-      }),
-    ).toThrow(HttpError);
+        ...extra,
+      });
+      expect.unreachable();
+    } catch (err) {
+      expect((err as HttpError).status).toBe(400);
+      expect((err as HttpError).code).toBe('ROLE_NOT_ALLOWED');
+      expect((err as HttpError).message).toContain('hunter accounts only');
+    }
   });
 
   it('rejects invalid phone numbers and short passwords', () => {
@@ -216,7 +208,6 @@ describe('auth schemas', () => {
         password: 'password123',
         displayName: 'A',
         phone: '0712345678',
-        role: 'client',
         privacyNoticeAccepted: true,
       }),
     ).toThrow(HttpError);
@@ -226,7 +217,6 @@ describe('auth schemas', () => {
         email: 'a@example.com',
         password: 'short',
         displayName: 'A',
-        role: 'client',
         privacyNoticeAccepted: true,
       }),
     ).toThrow(HttpError);
@@ -404,11 +394,11 @@ describe('auth router', () => {
             displayName: input.displayName,
             phone: input.phone,
             language: input.language,
-            agentType: input.agentType,
+            agentType: null,
             accountStatus: 'active',
             verificationStatus: 'unverified',
           },
-          roles: ['client', 'landlord'],
+          roles: ['client'],
           consent: {
             noticeVersionId: '019363c8-1234-7000-8000-000000000099',
             noticeVersion: '2026-12-01',
@@ -434,10 +424,9 @@ describe('auth router', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        email: 'landlord@example.com',
+        email: 'hunter@example.com',
         password: 'password123',
-        displayName: 'Grace Landlord',
-        role: 'landlord',
+        displayName: 'Grace Hunter',
         privacyNoticeAccepted: true,
       }),
     });

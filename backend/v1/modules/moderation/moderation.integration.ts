@@ -6,6 +6,7 @@ import { closeAuthPool } from '../../lib/auth.js';
 import { mailTestAddress } from '../../lib/mail-test-address.js';
 import { generateUuidV7 } from '../../lib/uuid.js';
 import { suspendUser } from './service.js';
+import { grantListerRole } from '../auth/test-support.js';
 
 let server: Server;
 let baseUrl: string;
@@ -72,9 +73,10 @@ async function register(role: 'client' | 'landlord' | 'agent', opts: { phone?: b
   seq += 1;
   const email = mailTestAddress(`mod-${Date.now()}-${seq}`);
   const name = opts.name ?? `Moderation User ${seq}`;
-  const res = await call('POST', '/auth/register', null, { email, password: 'password123', displayName: name, role, privacyNoticeAccepted: true });
+  const res = await call('POST', '/auth/register', null, { email, password: 'password123', displayName: name, privacyNoticeAccepted: true });
   expect(res.status).toBe(201);
   const account = { id: res.body.data.user.id as string, email, token: res.body.data.tokens.accessToken as string, name };
+  if (role !== 'client') await grantListerRole(account.id, role);
   if (opts.phone) await db('profiles').where({ user_id: account.id }).update({ phone: nextPhone() });
   return account;
 }

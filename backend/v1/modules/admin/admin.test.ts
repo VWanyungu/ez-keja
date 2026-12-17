@@ -75,12 +75,29 @@ describe('admin invite schemas', () => {
     const parsed = parseCreateAdminInviteBody({
       email: `  ${mailTestAddress('NewAdmin').toUpperCase()} `,
       displayName: 'Staff User',
+      role: 'admin',
     });
     expect(parsed).toEqual({
       email: mailTestAddress('newadmin'),
       displayName: 'Staff User',
+      role: 'admin',
       expiresInHours: 72,
     });
+  });
+
+  it.each(['landlord', 'agent', 'caretaker', 'admin'])('accepts the %s role', (role) => {
+    const parsed = parseCreateAdminInviteBody({
+      email: mailTestAddress('lister'),
+      displayName: 'Lister',
+      role,
+    });
+    expect(parsed.role).toBe(role);
+  });
+
+  it.each([undefined, 'client', 'superuser', 7])('rejects the role %j', (role) => {
+    expect(() =>
+      parseCreateAdminInviteBody({ email: mailTestAddress('lister'), displayName: 'Lister', role }),
+    ).toThrow(HttpError);
   });
 
   it('rejects out-of-range expiry and invalid invite ids', () => {
@@ -88,6 +105,7 @@ describe('admin invite schemas', () => {
       parseCreateAdminInviteBody({
         email: mailTestAddress('expiry'),
         displayName: 'Staff',
+        role: 'admin',
         expiresInHours: 0,
       }),
     ).toThrow(HttpError);
@@ -119,7 +137,7 @@ describe('/admin/invites routes', () => {
     const res = await fetch(`http://127.0.0.1:${addr.port}/admin/invites`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: mailTestAddress('non-admin'), displayName: 'Staff' }),
+      body: JSON.stringify({ email: mailTestAddress('non-admin'), displayName: 'Staff', role: 'landlord' }),
     });
     expect(res.status).toBe(403);
   });
@@ -131,6 +149,7 @@ describe('/admin/invites routes', () => {
       id: '019363c8-1234-7000-8000-000000000050',
       email: mailTestAddress('staff'),
       displayName: 'Staff',
+      role: 'admin' as const,
       invitedBy: adminAuth.user.id,
       expiresAt: new Date(now.getTime() + 72 * 3_600_000),
       acceptedAt: null,
@@ -167,7 +186,7 @@ describe('/admin/invites routes', () => {
     const createRes = await fetch(`http://127.0.0.1:${addr.port}/admin/invites`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: mailTestAddress('staff'), displayName: 'Staff' }),
+      body: JSON.stringify({ email: mailTestAddress('staff'), displayName: 'Staff', role: 'admin' }),
     });
     const createBody = (await createRes.json()) as {
       status: string;

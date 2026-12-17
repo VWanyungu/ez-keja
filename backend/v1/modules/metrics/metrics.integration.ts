@@ -6,6 +6,7 @@ import { closeAuthPool } from '../../lib/auth.js';
 import { mailTestAddress } from '../../lib/mail-test-address.js';
 import { generateUuidV7 } from '../../lib/uuid.js';
 import { isoWeekStart, snapshotMetrics } from './snapshots.js';
+import { grantListerRole } from '../auth/test-support.js';
 
 let server: Server;
 let baseUrl: string;
@@ -71,12 +72,13 @@ const nextPhone = () => `+2547${String((phoneSeq += 1)).padStart(3, '0')}${Strin
 async function register(role: 'client' | 'landlord' | 'agent', phone = false): Promise<Account> {
   seq += 1;
   const res = await call('POST', '/auth/register', null, {
-    email: mailTestAddress(`rpt-${Date.now()}-${seq}`), password: 'password123', displayName: `Report User ${seq}`, role, privacyNoticeAccepted: true,
+    email: mailTestAddress(`rpt-${Date.now()}-${seq}`), password: 'password123', displayName: `Report User ${seq}`, privacyNoticeAccepted: true,
   });
   expect(res.status).toBe(201);
   registered += 1;
   if (role === 'landlord') landlordsRegistered += 1;
   const account = { id: res.body.data.user.id as string, token: res.body.data.tokens.accessToken as string };
+  if (role !== 'client') await grantListerRole(account.id, role);
   if (phone) await db('profiles').where({ user_id: account.id }).update({ phone: nextPhone() });
   return account;
 }

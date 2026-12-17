@@ -12,6 +12,7 @@ import { deliverNotifications, type EmailSender } from '../notifications/deliver
 import { completeDeletionRequest, setCompletionEmailSender } from './erasure.js';
 import { EXPORT_SECTIONS } from './export.js';
 import { purgeExpiredAuth } from './purge-expired-auth.js';
+import { grantListerRole } from '../auth/test-support.js';
 
 // Real mail is never sent: erasure and the delivery worker both get this fake sender.
 const mails: Array<{ to: string; subject: string; text: string; idempotencyKey?: string; wasErasedWhenSent: boolean | null }> = [];
@@ -104,9 +105,10 @@ async function register(role: 'client' | 'landlord' | 'agent', opts: { phone?: b
   seq += 1;
   const email = mailTestAddress(`dsr-${Date.now()}-${seq}`);
   const name = opts.name ?? `Privacy User ${seq}`;
-  const res = await call('POST', '/auth/register', null, { email, password: 'password123', displayName: name, role, privacyNoticeAccepted: true });
+  const res = await call('POST', '/auth/register', null, { email, password: 'password123', displayName: name, privacyNoticeAccepted: true });
   expect(res.status).toBe(201);
   const account = { id: res.body.data.user.id as string, email, token: res.body.data.tokens.accessToken as string, name };
+  if (role !== 'client') await grantListerRole(account.id, role);
   if (opts.phone) await db('profiles').where({ user_id: account.id }).update({ phone: nextPhone() });
   return account;
 }

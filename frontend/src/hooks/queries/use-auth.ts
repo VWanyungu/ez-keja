@@ -1,6 +1,6 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { login, logout, register } from '@/api/auth';
+import { acceptInvite, getInvitePreview, login, logout, register } from '@/api/auth';
 import { ApiError } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { useLanguage } from '@/hooks/use-language';
@@ -18,6 +18,11 @@ function useAuthMutation<TInput>(mutationFn: (input: TInput) => Promise<unknown>
 
 export const useLogin = () => useAuthMutation(login);
 export const useRegister = () => useAuthMutation(register);
+export const useAcceptInvite = () => useAuthMutation(acceptInvite);
+
+/** No retries: a dead link (used, revoked, expired) will not come back, and the message should show at once. */
+export const useInvitePreview = (token: string) =>
+  useQuery({ queryKey: queryKeys.invite(token), queryFn: () => getInvitePreview(token), retry: false });
 
 export function useLogout() {
   const queryClient = useQueryClient();

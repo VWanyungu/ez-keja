@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import heroUrl from '@/assets/services-hero.png';
 import { ServiceCard } from '@/components/buildings/ServiceCard';
 import { ANY } from '@/components/search/options';
@@ -198,9 +198,7 @@ export default function ServicesPage() {
 
               <p className="flex flex-wrap items-center justify-center gap-1.5 text-[13px] text-muted-foreground">
                 {t('services.listed')}
-                <Link to="/register" className="text-sm font-medium text-primary hover:underline">
-                  {t('services.contactKhunt')}
-                </Link>
+                <span className="text-sm font-medium text-foreground">{t('services.contactKhunt')}</span>
               </p>
             </>
           )}

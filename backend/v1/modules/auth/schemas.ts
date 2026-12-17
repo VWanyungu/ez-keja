@@ -8,9 +8,11 @@ import {
   parseRequiredPassword,
   rejectUnknownFields,
 } from '../../lib/validation.js';
-import type { AgentType, LanguageCode } from '../../middlewares/auth.js';
+import type { LanguageCode } from '../../middlewares/auth.js';
 
-export type RegisterRole = 'client' | 'landlord' | 'agent';
+/** What an admin invite can create. `caretaker` is the agent role with agent_type 'caretaker'. */
+export const INVITE_ROLES = ['landlord', 'agent', 'caretaker', 'admin'] as const;
+export type InviteRole = (typeof INVITE_ROLES)[number];
 
 export interface RegisterInput {
   email: string;
@@ -18,8 +20,6 @@ export interface RegisterInput {
   displayName: string;
   phone: string | null;
   language: LanguageCode;
-  role: RegisterRole;
-  agentType: AgentType | null;
   privacyNoticeAccepted: true;
   privacyNoticeVersion?: string;
 }
@@ -61,8 +61,6 @@ const REGISTER_FIELDS = [
   'name',
   'phone',
   'language',
-  'role',
-  'agentType',
   'privacyNoticeAccepted',
   'privacyNoticeVersion',
 ] as const;
@@ -101,8 +99,15 @@ function parsePrivacyNoticeAcceptance(obj: Record<string, unknown>): {
   return { privacyNoticeAccepted: true, privacyNoticeVersion };
 }
 
+/** Public registration creates hunters (role client) only; listers and staff are onboarded by an admin invite. */
 export function parseRegisterBody(raw: unknown): RegisterInput {
   const obj = asRecord(raw);
+  if ('role' in obj || 'agentType' in obj) {
+    throw badRequest(
+      'Public registration creates hunter accounts only. Landlords, agents, caretakers and staff are onboarded by an Azkeja admin.',
+      { code: 'ROLE_NOT_ALLOWED' },
+    );
+  }
   rejectUnknownFields(obj, REGISTER_FIELDS);
 
   const email = parseRequiredEmail(obj.email);
@@ -110,29 +115,6 @@ export function parseRegisterBody(raw: unknown): RegisterInput {
   const displayName = parseDisplayName(obj.displayName ?? obj.name, 'displayName');
   const phone = parseOptionalPhone(obj.phone) ?? null;
   const language = parseLanguage(obj.language);
-
-  if (obj.role !== 'client' && obj.role !== 'landlord' && obj.role !== 'agent') {
-    if (obj.role === 'admin') {
-      throw badRequest('Admin accounts cannot be created via public registration.', {
-        code: 'ROLE_NOT_ALLOWED',
-      });
-    }
-    throw badRequest('Field "role" must be "client", "landlord", or "agent".');
-  }
-  const role: RegisterRole = obj.role;
-
-  let agentType: AgentType | null = null;
-  if (role === 'agent') {
-    if (obj.agentType === undefined || obj.agentType === null) {
-      agentType = 'agent';
-    } else if (obj.agentType === 'agent' || obj.agentType === 'caretaker') {
-      agentType = obj.agentType;
-    } else {
-      throw badRequest('Field "agentType" must be "agent" or "caretaker".');
-    }
-  } else if (obj.agentType !== undefined && obj.agentType !== null) {
-    throw badRequest('Field "agentType" is only valid when role is "agent".');
-  }
 
   const { privacyNoticeAccepted, privacyNoticeVersion } = parsePrivacyNoticeAcceptance(obj);
 
@@ -142,8 +124,6 @@ export function parseRegisterBody(raw: unknown): RegisterInput {
     displayName,
     phone,
     language,
-    role,
-    agentType,
     privacyNoticeAccepted,
     privacyNoticeVersion,
   };

@@ -11,6 +11,7 @@ type AuthTab = 'register' | 'login';
 interface AuthShellProps {
   active: AuthTab;
   title: string;
+  subtitle?: string;
   /** The line under the form that points to the other tab. */
   footer: React.ReactNode;
   children: React.ReactNode;
@@ -49,8 +50,8 @@ function Benefits() {
   );
 }
 
-/** Register and log in share one page frame: tabs, the form, and the benefits panel beside it. */
-export function AuthShell({ active, title, footer, children }: AuthShellProps) {
+/** Hunter sign-up and log in share one page frame: tabs, the form, and the benefits panel beside it. */
+export function AuthShell({ active, title, subtitle, footer, children }: AuthShellProps) {
   const { t } = useLanguage();
   return (
     <section className="px-4 pb-14 pt-[164px] md:px-10 lg:px-20">
@@ -72,9 +73,14 @@ export function AuthShell({ active, title, footer, children }: AuthShellProps) {
               </Link>
             ))}
           </nav>
-          <h1 className="text-[32px] font-semibold leading-10 tracking-[-0.02em]">{title}</h1>
+          <div className="flex flex-col gap-2">
+            <h1 className="text-[32px] font-semibold leading-10 tracking-[-0.02em]">{title}</h1>
+            {subtitle && <p className="text-[15px] leading-6 text-muted-foreground">{subtitle}</p>}
+          </div>
           {children}
           <p className="flex justify-center gap-1.5 text-[13px] leading-5 text-muted-foreground">{footer}</p>
+          {/* Listers cannot sign themselves up: Azkeja onboards them. */}
+          <p className="text-center text-[13px] leading-5 text-muted-foreground">{t('listing.contact')}</p>
         </div>
         <Benefits />
       </div>

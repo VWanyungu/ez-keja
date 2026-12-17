@@ -19,7 +19,7 @@
 | 0.1 | 2026-11-17 | Initial draft from messages 1 and 2 |
 | 0.2 | 2026-11-23 | Commercial units included (D-11, OQ-01 closed); advertising revenue model added (D-12); Part 2 added; review fixes |
 | 0.3 | 2026-11-25 | Building-first model (Building → Space type), D-18 to D-30; two-level verification; per-space-type freshness; OQ-37 to OQ-53 |
-| 0.3.1 | 2026-12-17 | "Rent on interest" removed: every space type has a fixed rent (D-31); OQ-27 and OQ-49 closed. Owner decision: no in-app messages between users (FR-ENQ-001, FR-ENQ-005, N-05, N-06 and the enquiry and message entities removed); contact is a viewing request or a phone call; notifications are e-mail plus the in-app list, never SMS or WhatsApp. RPT-M06 and RPT-M07 count viewing requests instead of enquiries |
+| 0.3.1 | 2026-12-17 | "Rent on interest" removed: every space type has a fixed rent (D-31); OQ-27 and OQ-49 closed. No in-app messages between users (D-33; FR-ENQ-001, FR-ENQ-005, N-05, N-06 and the enquiry and message entities removed); contact is a viewing request or a phone call; notifications are e-mail plus the in-app list, never SMS or WhatsApp; RPT-M06 and RPT-M07 count viewing requests instead of enquiries. Lister onboarding by Admin invitation only (D-32); FR-ACC-001 limited to hunters; FR-ACC-006 added |
 
 **Status tags**
 - [C] confirmed in the sources (source named).
@@ -114,9 +114,9 @@ All targets are [P]. The sources give no baselines (OQ-14). Metric IDs (RPT-M01 
 | Role | Definition |
 |---|---|
 | Guest | Unauthenticated visitor. |
-| Client | Registered searcher. |
-| Landlord | Registered owner who lists and maintains buildings. |
-| Agent | Registered agent or caretaker. One role with a type attribute (OQ-17). |
+| Client | Registered searcher (a "hunter"). The only role a person can self-register. |
+| Landlord | Owner who lists and maintains buildings. Onboarded by an Admin invitation (D-32). |
+| Agent | Agent or caretaker. One role with a type attribute (OQ-17). Onboarded by an Admin invitation (D-32). |
 | Admin | Our staff: verifier, moderator, support and reporting. One role for now (OQ-23). |
 
 Attributes per account: verification status (§5.3), account status (Active or Suspended), language preference, and the buildings the account maintains.
@@ -148,7 +148,7 @@ Service providers and advertisers are not system users in this version (default,
 
 | # | Stage | Actor | Output |
 |---|---|---|---|
-| 1 | Register and verify lister | Landlord/Agent, Admin | Verified account |
+| 1 | Onboard and verify lister (Admin invites; lister activates the account) | Admin, Landlord/Agent | Verified account |
 | 2 | Create building (details, building photos, surroundings); add space types (rent, deposit, vacant count, photos) | Maintainer or staff | Draft building |
 | 3 | Verify building (evidence per building; covers all its space types) | Maintainer, Admin | Verified building |
 | 4 | Publish building (gate per OQ-03) | Maintainer | Published building |
@@ -162,7 +162,7 @@ Service providers and advertisers are not system users in this version (default,
 
 ```mermaid
 flowchart TD
-  A["Lister registers"] --> B["Submits verification evidence"]
+  A["Admin invites lister; lister activates account"] --> B["Submits verification evidence"]
   B --> C{"Admin review"}
   C -- Rejected --> B
   C -- Approved --> D["Creates building with photos and space types (Draft)"]
@@ -246,11 +246,12 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 
 | ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
 |---|---|---|---|---|---|---|---|---|---|
-| FR-ACC-001 | Register and log in | …let a person register as Client, Landlord or Agent and log in and out using email and password (default, OQ-16). | Guest | Must | [P] | Need: US-01 | FR-PRV-001 | US-01 | Given a valid form and accepted privacy notice, when submitted, then the account exists and can log in. Given an email already registered, then registration is refused without revealing account details. Given wrong credentials, then login fails with a generic message. |
+| FR-ACC-001 | Register and log in | …let a person register as a Client (hunter) and log in and out using email and password (default, OQ-16). Registration offers no role choice: Landlord, Agent and Caretaker accounts cannot be self-registered (see FR-ACC-006). | Guest | Must | [P] | Need: US-01; D-32 | FR-PRV-001 | US-01 | Given a valid form and accepted privacy notice, when submitted, then a Client account exists and can log in. Given a registration that names a role or agent type, then it is refused with a message that listers are onboarded by an Admin and no account is created. Given an email already registered, then registration is refused without revealing account details. Given wrong credentials, then login fails with a generic message. |
 | FR-ACC-002 | Guest search | …let a Guest search and view Published buildings, their space types and vacancy without logging in. | Guest | Must | [C] | A7, B3 §4 | FR-SRC-001 | US-01 | Given a Guest, when opening search, then building cards show. Given a Guest opens a building editor URL, then redirected to login (FR-ACC-003). |
 | FR-ACC-003 | Login required to upload | …require a logged-in user before any building, space type or photo is created or changed. | Guest | Must | [C] | A7 | FR-ACC-001 | US-02 | Given a Guest calls an upload action, then it is refused and nothing is saved. |
 | FR-ACC-004 | Lister profile | …give each Landlord and Agent a profile page showing name, photo, type, verification status, count of Published buildings, and contact phone as permitted by BR-009. (SCR-04 not yet redesigned.) | Landlord, Agent | Must | [P] | Need: Units | FR-VER-005 | US-02 | Given a verified agent with 3 Published buildings, then name, indicator and the 3 buildings show. Given the agent is Suspended, then the profile and buildings they alone maintain are hidden. |
 | FR-ACC-005 | Edit own profile | …let a user edit their own profile fields and credentials. | Any logged-in user | Should | [P] | Need: Units | FR-ACC-001 | US-02 | Given an edited display name, when saved, then the profile shows it. Given an edit to a verified identity field, then verification returns to Pending (FR-VER-007). |
+| FR-ACC-006 | Lister onboarding by invitation | …let only an Admin onboard Landlord, Agent and Caretaker accounts: the Admin creates a single-use, expiring invitation for an email address and one account role (Landlord, Agent, Caretaker or Admin), the invitee opens the link, confirms their details, sets a password and accepts the privacy notice, and is signed in with exactly that role. An invitation can be revoked until it is used. | Admin, Landlord, Agent | Must | [C] | D-32 | FR-ADM-006, FR-PRV-001 | US-02, US-04 | Given an Admin invites a Caretaker, when the invitee accepts, then the account has the Agent role with type Caretaker and the grant and acceptance are in the audit log. Given a used, revoked or expired link, then acceptance is refused and nothing is created. Given a non-Admin, then creating an invitation is refused. Given an email that already has an account, then no invitation is created. |
 
 ### 6.2 Verification (VER)
 
@@ -350,7 +351,7 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 | FR-ADM-003 | Moderation | …let Admin suspend or reinstate a user, suspend or reinstate a building, and remove a photo, each with a mandatory reason and notice to the affected user. | Admin | Must | [P] | Need: Problems (trust) | — | US-05 | Given a user suspended, then buildings they alone maintain become Suspended. Given no reason, then refused. |
 | FR-ADM-004 | Reference data | …let Admin maintain the area list (OQ-21), supported currencies (OQ-05), service categories (OQ-35), banner slots (OQ-34) and the thresholds in BR-001 and BR-010 without a software release, with changes audited. | Admin | Should | [P] | Technical necessity | — | US-04, US-12 | Given an area added, then it is selectable in search. Given a threshold set to zero or less, then refused. |
 | FR-ADM-005 | Report handling | …let Admin list reports on buildings or space types (FR-AVL-010) and record a resolution (actioned or dismissed) for each. | Admin | Should | [P] | Need: Problems (trust) | FR-AVL-010 | US-09 | Given an open report, when resolved, then the resolution and Admin are recorded. Given a report on a Suspended building, then it is still listed. |
-| FR-ADM-006 | Staff accounts | …allow only an Admin to create Admin accounts; staff roles are never selectable at registration. | Admin | Must | [P] | Technical necessity | — | US-04 | Given the registration form, then no Admin option exists. Given an Admin creates an account, then the invitee must set credentials. |
+| FR-ADM-006 | Staff accounts | …allow only an Admin to create Admin accounts (and, by the same invitation, lister accounts: FR-ACC-006); staff and lister roles are never selectable at registration. | Admin | Must | [P] | Technical necessity; D-32 | FR-ACC-006 | US-04 | Given the registration form, then no Admin or lister option exists. Given an Admin creates an account, then the invitee must set credentials. |
 | FR-ADM-007 | Audit log search | …let Admin search the audit trail (NFR-AUD-01) by user, building and date range. | Admin | Should | [P] | Need: NFR-AUD-01 | FR-AVL-008 | US-04 | Given a building and date range, then matching entries show. Given no match, then an empty result. |
 
 ### 6.10 Reporting (RPT), localisation (LOC) and privacy (PRV)
@@ -454,7 +455,7 @@ Retention periods are not stated in the sources for any entity (OQ-24). BR-021 a
 
 | Entity | Purpose | Key attributes | Relationships | Owner | Creation and modification | Retention |
 |---|---|---|---|---|---|---|
-| User and Profile | Account and public lister profile | Role, display name, email, phone, language, account status, verification status, lister type (Landlord, Agent, Caretaker), photo, consent records | Creates Buildings; has Verification cases, Enquiries | The user; Admin for status | Created at registration; edited by owner; status by Admin | TBD |
+| User and Profile | Account and public lister profile | Role, display name, email, phone, language, account status, verification status, lister type (Landlord, Agent, Caretaker), photo, consent records | Creates Buildings; has Verification cases, Enquiries | The user; Admin for status | Created at hunter registration or on accepting an Admin invitation (listers); edited by owner; status by Admin | TBD |
 | Verification case | Evidence and decision for a lister account or a building | Subject (account or building), evidence references, status, reviewer, decision date, reason | Belongs to a User or a Building | Admin | Submitted by lister; decided by Admin; never edited after decision | TBD (sensitive) |
 | Area | Reference list for search | Name, centre point | Contains Buildings; served by providers | Admin | Admin only | n/a |
 | Building | The catalogue entry renters browse | Name, area, map pin, management designation (agent link or landlord), description, status, verification status | Has Space types, Maintainers, Photos; belongs to an Area | Maintainers | Maintainers or Admin; status per §5.3 | BR-021 |
@@ -566,7 +567,8 @@ Channels are in-app plus those confirmed under OQ-10. Content follows the recipi
 | SCR-02B | Building page (new in v0.3) | Guest, Client | Building photos, space types, commute, contact, promoted services | FR-SRC-008, FR-CMT-001 to FR-CMT-005, FR-ENQ-003, FR-ADV-005 | Phone masked for Guests (BR-009) |
 | SCR-03 | Space-type page | Guest, Client | Photos, rent, deposit, vacant count, contact, report | FR-SRC-007, FR-ENQ-002, FR-ENQ-003, FR-AVL-010, FR-VER-005 | Viewing and report need login |
 | SCR-04 | Lister profile | All | View lister and their buildings (design not yet updated) | FR-ACC-004, FR-VER-005 | Suspended listers hidden |
-| SCR-05 | Register, log in, privacy notice | Guest | Create account, accept notice, choose language | FR-ACC-001, FR-PRV-001, FR-LOC-001 | n/a |
+| SCR-05 | Hunter sign-up, log in, privacy notice | Guest | Create a hunter account, accept notice, choose language. Shows "Listing a building? Contact Azkeja" instead of a lister sign-up. | FR-ACC-001, FR-PRV-001, FR-LOC-001 | n/a |
+| SCR-05a | Accept invitation (`/accept-invite/:token`) | Invitee | Confirm details, set password, accept notice; signed in on success | FR-ACC-006, FR-PRV-001 | Used, revoked, expired or unknown link: explained, nothing created |
 | SCR-06 | My account | Any user | Edit profile, data requests (design not yet updated) | FR-ACC-005, FR-PRV-002 | Own data only |
 | SCR-07 | My buildings | Landlord, Agent | Freshness status, confirm counts, bulk confirm | FR-AVL-003, FR-AVL-004, FR-RPT-003, FR-UNT-008 | Maintained buildings only |
 | SCR-08 | Building editor | Landlord, Agent, Admin | Building, space types, photos | FR-UNT-001 to FR-UNT-011, FR-MED-001 to FR-MED-005, FR-AVL-001 | Maintainers and Admin only |
@@ -639,6 +641,8 @@ SCR-02B Building page                          SCR-11 Reminder landing
 | Session expires while editing | Unsaved form values preserved after login [P] |
 | Bulk import has invalid rows | Valid buildings created as Draft; error report by row (FR-UNT-009) |
 | Duplicate registration | Refused without revealing account details (FR-ACC-001) |
+| Registration that names a lister role | Refused (400); listers are onboarded by an Admin (FR-ACC-001, FR-ACC-006) |
+| Invitation link used twice, revoked or expired | Refused; nothing created (FR-ACC-006) |
 | Unsupported currency or invalid amount | Rejected with a message (FR-LOC-002, FR-UNT-004) |
 | Invalid vacant count (negative or not a whole number) | Rejected with a message (FR-AVL-001) |
 | Publishing without the minimum photos | Refused, naming what is missing (FR-MED-003) |
@@ -772,6 +776,8 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | D-29 | A "report unavailable" button and a client feedback comment are added (closes OQ-46; visibility OQ-50) | 2026-11-25 | Requester | FR-AVL-010 |
 | D-30 | Space-type categories adopted: Bedsitter, 1/2/3 bedroom, Townhouse, Villa, Office, Shop, Warehouse (completeness OQ-47) | 2026-11-25 | Requester | FR-UNT-003 |
 | D-31 | No "Rent on interest": every space type has a fixed rent (withdraws the option of D-17 and D-25; closes OQ-27 and OQ-49) | 2026-12-17 | Owner | BR-013, FR-UNT-004, FR-SRC-003, FR-SRC-005 |
+| D-32 | No self-registration for listers: landlords, agents, caretakers and staff are onboarded by an Admin invitation; hunters (Client) still self-register because they need an account to buy a pass | 2026-12-17 | Owner | FR-ACC-001, FR-ACC-006, FR-ADM-006 |
+| D-33 | No in-app messages between users; contact is a viewing request or a phone call; notifications are e-mail plus the in-app list, never SMS or WhatsApp | 2026-12-17 | Owner | FR-ENQ-001, FR-ENQ-005, RPT-M06, RPT-M07 |
 
 ### (b) Open questions
 **Blocking: 0.** Open: 43 (High 11, Medium 23, Low 9). Closed: 10 (OQ-01, 27, 38, 39, 41, 42, 44, 45, 46, 49). Total IDs: 53.

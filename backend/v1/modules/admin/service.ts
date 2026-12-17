@@ -4,6 +4,7 @@ import db from '../../db/knex.js';
 import { conflict, notFound } from '../../lib/http-error.js';
 import { sendAdminInviteEmail } from '../../lib/mailer.js';
 import { generateUuidV7 } from '../../lib/uuid.js';
+import type { InviteRole } from '../auth/schemas.js';
 import { hashInviteToken } from '../auth/service.js';
 import type { CreateAdminInviteInput } from './schemas.js';
 
@@ -13,6 +14,7 @@ export interface AdminInviteSummary {
   id: string;
   email: string;
   displayName: string;
+  role: InviteRole;
   invitedBy: string;
   expiresAt: Date;
   acceptedAt: Date | null;
@@ -33,6 +35,7 @@ export interface AdminInviteDeps {
   sendInviteEmail?: (payload: {
     email: string;
     displayName: string;
+    role: InviteRole;
     token: string;
     expiresAt: Date;
     invitedBy: string;
@@ -43,6 +46,7 @@ interface AdminInviteDbRow {
   id: string;
   email: string;
   display_name: string;
+  role: InviteRole;
   invited_by: string;
   expires_at: Date | string;
   accepted_at: Date | string | null;
@@ -72,6 +76,7 @@ function mapInviteRow(row: AdminInviteDbRow): AdminInviteSummary {
     id: row.id,
     email: row.email,
     displayName: row.display_name,
+    role: row.role,
     invitedBy: row.invited_by,
     expiresAt: toDate(row.expires_at),
     acceptedAt: toNullableDate(row.accepted_at),
@@ -128,6 +133,7 @@ export async function createAdminInvite(
         id: inviteId,
         email: input.email,
         display_name: input.displayName,
+        role: input.role,
         token_hash: tokenHash,
         invited_by: adminUserId,
         expires_at: expiresAt,
@@ -136,6 +142,7 @@ export async function createAdminInvite(
         'id',
         'email',
         'display_name',
+        'role',
         'invited_by',
         'expires_at',
         'accepted_at',
@@ -155,6 +162,7 @@ export async function createAdminInvite(
       changes: JSON.stringify({
         email: input.email,
         display_name: input.displayName,
+        role: input.role,
         expires_at: expiresAt.toISOString(),
       }),
     });
@@ -166,16 +174,18 @@ export async function createAdminInvite(
     await deps.sendInviteEmail({
       email: invite.email,
       displayName: invite.displayName,
+      role: invite.role,
       token,
       expiresAt: invite.expiresAt,
       invitedBy: adminUserId,
     });
   } else {
     const frontendBase = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
-    const inviteUrl = `${frontendBase}/admin-invite?token=${encodeURIComponent(token)}`;
+    const inviteUrl = `${frontendBase}/accept-invite/${encodeURIComponent(token)}`;
     await sendAdminInviteEmail({
       to: invite.email,
       displayName: invite.displayName,
+      role: invite.role,
       inviteUrl,
       expiresAt: invite.expiresAt,
       inviteId: invite.id,
@@ -191,6 +201,7 @@ export async function listAdminInvites(conn: Knex = db): Promise<AdminInviteSumm
       'id',
       'email',
       'display_name',
+      'role',
       'invited_by',
       'expires_at',
       'accepted_at',
@@ -217,6 +228,7 @@ export async function revokeAdminInvite(
         'id',
         'email',
         'display_name',
+        'role',
         'invited_by',
         'expires_at',
         'accepted_at',
@@ -246,6 +258,7 @@ export async function revokeAdminInvite(
         'id',
         'email',
         'display_name',
+        'role',
         'invited_by',
         'expires_at',
         'accepted_at',
@@ -262,7 +275,7 @@ export async function revokeAdminInvite(
       action: 'admin_invite.revoke',
       object_type: 'admin_invite',
       object_id: inviteId,
-      changes: JSON.stringify({ email: row.email }),
+      changes: JSON.stringify({ email: row.email, role: row.role }),
     });
 
     return mapInviteRow(updated!);

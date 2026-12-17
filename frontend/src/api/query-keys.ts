@@ -1,5 +1,6 @@
 export const queryKeys = {
   session: ['session'] as const,
+  invite: (token: string) => ['invite', token] as const,
   dataRequests: ['data-requests'] as const,
   reference: {
     areas: ['reference', 'areas'] as const,

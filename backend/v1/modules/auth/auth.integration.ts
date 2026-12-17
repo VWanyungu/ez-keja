@@ -10,6 +10,7 @@ import { registerAccount } from './service.js';
 // Every address that can receive mail here is a real, deliverable inbox (plus-tagged so each is
 // unique). With real mail keys in .env the invite and reset emails are actually delivered.
 const TOKENS_USER_EMAIL = mailTestAddress('tokens-user');
+const LANDLORD_EMAIL = mailTestAddress('landlord');
 
 let server: Server;
 let baseUrl: string;
@@ -95,7 +96,6 @@ describe('Auth, accounts, consent, /me, and admin invites (PostgreSQL integratio
         email: 'noconsent@example.com',
         password: 'password123',
         displayName: 'No Consent',
-        role: 'client',
         privacyNoticeAccepted: false,
       }),
     });
@@ -150,8 +150,6 @@ describe('Auth, accounts, consent, /me, and admin invites (PostgreSQL integratio
           displayName: 'Rollback User',
           phone: null,
           language: 'en',
-          role: 'landlord',
-          agentType: null,
           privacyNoticeAccepted: true,
         },
         { db: failingDb as typeof db },
@@ -162,75 +160,102 @@ describe('Auth, accounts, consent, /me, and admin invites (PostgreSQL integratio
     expect(user).toBeUndefined();
   });
 
-  it('registers landlord and agent atomically with UUIDv7 ids, roles, profile, and consent', async () => {
-    const landlordRes = await fetch(`${baseUrl}/auth/register`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'api-v': 'v1' },
-      body: JSON.stringify({
-        email: 'Landlord@Example.com',
-        password: 'password123',
-        displayName: 'Grace Landlord',
-        phone: '+254712345678',
-        language: 'en',
-        role: 'landlord',
-        privacyNoticeAccepted: true,
-      }),
-    });
+  it('onboards a landlord and a caretaker through admin invites; public registration is hunters only', async () => {
+    // FR-ACC-001: no self-registration for listers. The public endpoint refuses role and agentType.
+    for (const extra of [{ role: 'landlord' }, { role: 'client' }, { role: 'agent', agentType: 'caretaker' }]) {
+      const refused = await fetch(`${baseUrl}/auth/register`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'api-v': 'v1' },
+        body: JSON.stringify({
+          email: 'wannabe@example.com',
+          password: 'password123',
+          displayName: 'Wannabe Lister',
+          privacyNoticeAccepted: true,
+          ...extra,
+        }),
+      });
+      expect(refused.status).toBe(400);
+      expect(((await refused.json()) as { code?: string }).code).toBe('ROLE_NOT_ALLOWED');
+    }
+    expect(await db('auth_users').where({ email: 'wannabe@example.com' }).first('id')).toBeUndefined();
 
-    expect(landlordRes.status).toBe(201);
-    landlordCookie = extractCookies(landlordRes);
-    expect(landlordCookie).toContain('better-auth.session_token=');
+    // An admin invites each lister; the invitee sets a password and accepts the privacy notice.
+    const adminUser = await db('auth_users').where({ email: 'admin@khunt.local' }).first('id');
+    const onboard = async (email: string, displayName: string, role: string, phone: string, language: string) => {
+      const createRes = await fetch(`${baseUrl}/admin/invites`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'api-v': 'v1', cookie: adminCookie },
+        body: JSON.stringify({ email, displayName, role }),
+      });
+      expect(createRes.status).toBe(201);
+      const { data } = (await createRes.json()) as { data: { invite: { role: string }; token: string } };
+      expect(data.invite.role).toBe(role);
 
-    const landlordBody = (await landlordRes.json()) as {
-      data: {
-        user: { id: string; email: string };
-        roles: string[];
-        consent: { noticeVersion: string };
+      const previewRes = await fetch(`${baseUrl}/auth/admin-invites/${data.token}`, { headers: { 'api-v': 'v1' } });
+      expect(((await previewRes.json()) as { data: { role: string } }).data.role).toBe(role);
+
+      const acceptRes = await fetch(`${baseUrl}/auth/admin-invites/accept`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'api-v': 'v1' },
+        body: JSON.stringify({ token: data.token, password: 'password123', phone, language, privacyNoticeAccepted: true }),
+      });
+      expect(acceptRes.status).toBe(201);
+      const body = (await acceptRes.json()) as {
+        data: { user: { id: string; email: string }; roles: string[]; profile: { agentType: string | null } };
       };
+      return { cookie: extractCookies(acceptRes), body: body.data };
     };
-    landlordUserId = landlordBody.data.user.id;
-    expect(isUuidV7(landlordUserId)).toBe(true);
-    expect(landlordBody.data.user.email).toBe('landlord@example.com');
-    expect(landlordBody.data.roles).toEqual(['client', 'landlord']);
-    expect(landlordBody.data.consent.noticeVersion).toBe('2026-12-01');
 
-    // Duplicate email refused without leaking details
+    const landlord = await onboard(LANDLORD_EMAIL, 'Grace Landlord', 'landlord', '+254712345678', 'en');
+    landlordCookie = landlord.cookie;
+    landlordUserId = landlord.body.user.id;
+    expect(landlordCookie).toContain('better-auth.session_token=');
+    expect(isUuidV7(landlordUserId)).toBe(true);
+    expect(landlord.body.roles).toEqual(['client', 'landlord']);
+    expect(landlord.body.profile.agentType).toBeNull();
+
+    // The invited address is now taken, for public registration too.
     const dupRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'api-v': 'v1' },
       body: JSON.stringify({
-        email: 'landlord@example.com',
+        email: LANDLORD_EMAIL,
         password: 'password123',
         displayName: 'Duplicate',
-        role: 'client',
         privacyNoticeAccepted: true,
       }),
     });
     expect(dupRes.status).toBe(409);
 
-    // Agent with caretaker agentType
-    const agentRes = await fetch(`${baseUrl}/auth/register`, {
+    // Caretaker: the agent role with agent_type 'caretaker'.
+    const caretaker = await onboard(mailTestAddress('caretaker'), 'Sam Caretaker', 'caretaker', '+254722222222', 'sw');
+    agentCookie = caretaker.cookie;
+    agentUserId = caretaker.body.user.id;
+    expect(caretaker.body.roles).toEqual(['client', 'agent']);
+    expect(caretaker.body.profile.agentType).toBe('caretaker');
+
+    const grants = await db('user_roles').where({ user_id: agentUserId }).select('role', 'granted_by');
+    expect(grants.map((g) => g.role).sort()).toEqual(['agent', 'client']);
+    expect(grants.every((g) => g.granted_by === adminUser!.id)).toBe(true);
+    const audit = await db('audit_log').where({ action: 'admin_invite.accept', object_id: agentUserId }).first('actor_type', 'changes');
+    expect(audit?.actor_type).toBe('user');
+    expect(audit?.changes.role).toBe('caretaker');
+
+    // A hunter self-registers: client role only.
+    const hunterRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'api-v': 'v1' },
       body: JSON.stringify({
-        email: 'agent@example.com',
+        email: mailTestAddress('hunter'),
         password: 'password123',
-        displayName: 'Sam Caretaker',
-        phone: '+254722222222',
-        language: 'sw',
-        role: 'agent',
-        agentType: 'caretaker',
+        displayName: 'Hana Hunter',
         privacyNoticeAccepted: true,
       }),
     });
-    expect(agentRes.status).toBe(201);
-    agentCookie = extractCookies(agentRes);
-    const agentBody = (await agentRes.json()) as {
-      data: { user: { id: string }; roles: string[]; profile: { agentType: string } };
-    };
-    agentUserId = agentBody.data.user.id;
-    expect(agentBody.data.roles).toEqual(['client', 'agent']);
-    expect(agentBody.data.profile.agentType).toBe('caretaker');
+    expect(hunterRes.status).toBe(201);
+    const hunterBody = (await hunterRes.json()) as { data: { roles: string[]; consent: { noticeVersion: string } } };
+    expect(hunterBody.data.roles).toEqual(['client']);
+    expect(hunterBody.data.consent.noticeVersion).toBe('2026-12-01');
 
     const sessionRow = await db('auth_sessions').where({ user_id: landlordUserId }).first('id');
     expect(sessionRow).toBeDefined();
@@ -356,7 +381,7 @@ describe('Auth, accounts, consent, /me, and admin invites (PostgreSQL integratio
     const loginRes = await fetch(`${baseUrl}/api/auth/sign-in/email`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'landlord@example.com', password: 'password123' }),
+      body: JSON.stringify({ email: LANDLORD_EMAIL, password: 'password123' }),
     });
     expect(loginRes.status).toBe(403);
   });
@@ -374,7 +399,7 @@ describe('Auth, accounts, consent, /me, and admin invites (PostgreSQL integratio
     const nonAdminRes = await fetch(`${baseUrl}/admin/invites`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'api-v': 'v1', cookie: agentCookie },
-      body: JSON.stringify({ email: mailTestAddress('newadmin'), displayName: 'New Admin' }),
+      body: JSON.stringify({ email: mailTestAddress('newadmin'), displayName: 'New Admin', role: 'admin' }),
     });
     expect(nonAdminRes.status).toBe(403);
     const nonAdminBody = (await nonAdminRes.json()) as { code?: string };
@@ -384,7 +409,7 @@ describe('Auth, accounts, consent, /me, and admin invites (PostgreSQL integratio
     const createRes = await fetch(`${baseUrl}/admin/invites`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'api-v': 'v1', cookie: adminCookie },
-      body: JSON.stringify({ email: mailTestAddress('NewAdmin'), displayName: 'New Admin' }),
+      body: JSON.stringify({ email: mailTestAddress('NewAdmin'), displayName: 'New Admin', role: 'admin' }),
     });
     expect(createRes.status).toBe(201);
     const createBody = (await createRes.json()) as {
@@ -402,9 +427,10 @@ describe('Auth, accounts, consent, /me, and admin invites (PostgreSQL integratio
     });
     expect(previewRes.status).toBe(200);
     const previewBody = (await previewRes.json()) as {
-      data: { email: string; displayName: string; privacyNotice: { version: string } };
+      data: { email: string; displayName: string; role: string; privacyNotice: { version: string } };
     };
     expect(previewBody.data.email).toBe(mailTestAddress('newadmin'));
+    expect(previewBody.data.role).toBe('admin');
     expect(previewBody.data.privacyNotice.version).toBe('2026-11-25-v2');
 
     // Accepting without privacy notice is rejected
@@ -470,7 +496,7 @@ describe('Auth, accounts, consent, /me, and admin invites (PostgreSQL integratio
     const createSecondRes = await fetch(`${baseUrl}/admin/invites`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'api-v': 'v1', cookie: newAdminCookie },
-      body: JSON.stringify({ email: mailTestAddress('revoked-admin'), displayName: 'Revoked Admin' }),
+      body: JSON.stringify({ email: mailTestAddress('revoked-admin'), displayName: 'Revoked Admin', role: 'admin' }),
     });
     expect(createSecondRes.status).toBe(201);
     const secondBody = (await createSecondRes.json()) as {
@@ -511,7 +537,6 @@ describe('Auth, accounts, consent, /me, and admin invites (PostgreSQL integratio
         email: TOKENS_USER_EMAIL,
         password: 'password123',
         displayName: 'Token User',
-        role: 'client',
         privacyNoticeAccepted: true,
       }),
     });

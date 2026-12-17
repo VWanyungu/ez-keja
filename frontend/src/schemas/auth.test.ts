@@ -24,7 +24,6 @@ describe('register schema', () => {
     displayName: ' Amina Njeri ',
     email: ' amina@example.com ',
     phone: '',
-    role: 'client',
     language: 'en',
     password: 'longenough',
     consent: true,
@@ -45,7 +44,6 @@ describe('register schema', () => {
     ['a short password', { password: 'short' }, 'password'],
     ['a bad phone', { phone: '123' }, 'phone'],
     ['an unaccepted privacy notice', { consent: false }, 'consent'],
-    ['an admin role', { role: 'admin' }, 'role'],
   ])('refuses %s', (_label, patch, field) => {
     const result = schema.safeParse({ ...valid, ...patch });
     expect(result.success).toBe(false);

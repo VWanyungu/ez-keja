@@ -170,10 +170,18 @@ export async function sendPasswordResetEmail(
   );
 }
 
+const INVITE_ROLE_LABELS = {
+  landlord: 'a Landlord',
+  agent: 'an Agent',
+  caretaker: 'a Caretaker',
+  admin: 'an Admin',
+} as const;
+
 export async function sendAdminInviteEmail(
   params: {
     to: string;
     displayName: string;
+    role: keyof typeof INVITE_ROLE_LABELS;
     inviteUrl: string;
     expiresAt: Date;
     inviteId?: string;
@@ -183,13 +191,14 @@ export async function sendAdminInviteEmail(
   const safeName = escapeHtml(params.displayName);
   const safeUrl = escapeHtml(params.inviteUrl);
   const expiresIso = params.expiresAt.toISOString();
+  const roleLabel = INVITE_ROLE_LABELS[params.role];
 
   return sendEmail(
     {
       to: params.to,
-      subject: 'You have been invited as an Admin',
-      text: `Hi ${params.displayName},\n\nYou have been invited to join as an Admin. Set your password and accept the privacy notice here:\n${params.inviteUrl}\n\nThis invitation expires at ${expiresIso}.`,
-      html: `<p>Hi ${safeName},</p><p>You have been invited to join as an Admin. Set your password and accept the privacy notice using the link below:</p><p><a href="${safeUrl}">Accept Admin invite</a></p><p>This invitation expires at ${escapeHtml(expiresIso)}.</p>`,
+      subject: `You have been invited to Azkeja as ${roleLabel}`,
+      text: `Hi ${params.displayName},\n\nYou have been invited to join Azkeja as ${roleLabel}. Set your password and accept the privacy notice here:\n${params.inviteUrl}\n\nThis invitation expires at ${expiresIso}.`,
+      html: `<p>Hi ${safeName},</p><p>You have been invited to join Azkeja as ${roleLabel}. Set your password and accept the privacy notice using the link below:</p><p><a href="${safeUrl}">Accept invite</a></p><p>This invitation expires at ${escapeHtml(expiresIso)}.</p>`,
       idempotencyKey: params.inviteId ? `admin-invite-${params.inviteId}` : undefined,
     },
     config,
