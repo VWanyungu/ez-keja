@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import * as api from '@/api/assisted-search';
+import { uploadEvidence } from '@/api/lister';
 import { queryKeys } from '@/api/query-keys';
 import { useReportError } from '@/hooks/use-report-error';
 import type { MessageKey } from '@/i18n/messages';
 import { useLanguage } from '@/hooks/use-language';
 import { ApiError } from '@/api/client';
+import { usePagedQuery } from '@/hooks/queries/use-paged';
+import type { AdminSearchFilter } from '@/api/assisted-search';
 import type { AssistedSearchDetail, AssistedStatus } from '@/types/assisted-search';
 
 const keys = queryKeys.assistedSearch;
@@ -82,7 +85,7 @@ export const useCancelMyViewing = (id: string) => useSearchAction((viewingId: st
 export const useCapacity = () => useQuery({ queryKey: keys.capacity, queryFn: api.getCapacity, retry: false });
 
 export const useAgentSearches = (status?: AssistedStatus) =>
-  useQuery({ queryKey: keys.agentList(status ?? 'all'), queryFn: () => api.listAgentSearches(status), retry: false });
+  usePagedQuery(keys.agentList(status ?? 'all'), (cursor) => api.listAgentSearches(status, cursor), (page) => page.items);
 
 export const useAgentSearch = (id: string | undefined) =>
   useQuery({ queryKey: keys.agentDetail(id ?? ''), queryFn: () => api.getAgentSearch(id!), enabled: Boolean(id), retry: false });
@@ -92,7 +95,7 @@ export const useAddCandidate = (id: string) => useSearchAction((input: Parameter
 export const useMarkChecked = (id: string) => useSearchAction((candidateId: string) => api.markChecked(id, candidateId));
 export const useShareCandidate = (id: string) => useSearchAction((candidateId: string) => api.shareCandidate(id, candidateId), 'assistedSearch.toast.shared');
 export const useSetPermission = (id: string) =>
-  useSearchAction((v: { candidateId: string; status: 'granted' | 'refused'; fileId?: string }) => api.setLandlordPermission(id, v.candidateId, v.status, v.fileId));
+  useSearchAction((v: { candidateId: string; status: 'granted' | 'refused' | 'not_asked'; fileId?: string }) => api.setLandlordPermission(id, v.candidateId, v.status, v.fileId));
 export const usePromoteCandidate = (id: string) =>
   useSearchAction((v: { candidateId: string; buildingId: string }) => api.promoteCandidate(id, v.candidateId, v.buildingId), 'assistedSearch.toast.promoted');
 export const useScheduleViewing = (id: string) =>
@@ -104,7 +107,10 @@ export const useSubmitOutcome = (id: string) => useSearchAction((input: Paramete
 
 // ---- admin -------------------------------------------------------------------------------------
 
-export const useAdminSearches = () => useQuery({ queryKey: keys.adminList, queryFn: () => api.listAdminSearches(), retry: false });
+export const useAdminSearches = (filter: AdminSearchFilter = {}) =>
+  usePagedQuery([...keys.adminList, filter], (cursor) => api.listAdminSearches(filter, cursor), (page) => page.items);
+export const useOrphanPayments = () => useQuery({ queryKey: [...keys.admin, 'orphans'], queryFn: api.listOrphanPayments, retry: false });
+export const useAgentAccounts = () => useQuery({ queryKey: [...keys.agents, 'accounts'], queryFn: api.listAgentAccounts, retry: false });
 export const useAdminSearch = (id: string | undefined) =>
   useQuery({ queryKey: keys.adminDetail(id ?? ''), queryFn: () => api.getAdminSearch(id!), enabled: Boolean(id), retry: false });
 export const useAdminReport = () => useQuery({ queryKey: keys.adminReport, queryFn: api.getAdminReport, retry: false });
@@ -113,12 +119,15 @@ export const useTermsVersions = () => useQuery({ queryKey: keys.termsVersions, q
 
 export const useAssign = (id: string) => useSearchAction((input: Parameters<typeof api.assignSearch>[1]) => api.assignSearch(id, input), 'assistedSearch.toast.assigned');
 export const useRefund = (id: string) => useSearchAction((input: Parameters<typeof api.refundSearch>[1]) => api.refundSearch(id, input), 'assistedSearch.toast.refunded');
-export const useRejectOutcome = (id: string) => useSearchAction(() => api.rejectOutcome(id), 'assistedSearch.toast.outcomeRejected');
+export const useRejectOutcome = (id: string) => useSearchAction((reason?: string) => api.rejectOutcome(id, reason), 'assistedSearch.toast.outcomeRejected');
 export const useAdminCancel = (id: string) => useSearchAction((input: Parameters<typeof api.adminCancelSearch>[1]) => api.adminCancelSearch(id, input), 'assistedSearch.toast.cancelled');
 
 export const useSaveAgent = () =>
-  useSearchAction((v: { userId: string; isActive: boolean; maxOpen: number; weeklyMinutesCap: number }) => {
+  useSearchAction((v: { userId: string; isActive: boolean; maxOpen?: number; weeklyMinutesCap?: number }) => {
     const { userId, ...input } = v;
     return api.saveAssistedAgent(userId, input);
   }, 'assistedSearch.toast.saved');
 export const usePublishTerms = () => useSearchAction((input: api.TermsInput) => api.publishTerms(input), 'assistedSearch.toast.termsPublished');
+
+/** The landlord's written permission is uploaded as restricted evidence first; the permission call then names the file. */
+export const useUploadPermissionFile = () => useMutation({ mutationFn: uploadEvidence, onError: useReportError() });

@@ -1,5 +1,5 @@
-// Mirrors the contract in Documentation/architecture/release2/02-assisted-search-earnings.md section 4. The backend answers for
-// the detail screens are not frozen yet, so every optional field below is one the UI tolerates being absent.
+// Mirrors backend/v1/modules/assisted-search/{views,service,agent-service,admin-service}.ts (P2, merged). Hunter answers never carry
+// the staff-only fields below; the agent and Admin answers do.
 
 export type AssistedStatus =
   | 'draft'
@@ -24,11 +24,13 @@ export interface AssistedTerms {
   version: string;
   priceKes: number;
   refundKes: number;
+  /** What the platform keeps on a nothing-found refund (price minus refund). */
+  retainedKes: number;
   maxViewings: number;
   windowDays: number;
   bodyEn: string;
   bodySw: string;
-  effectiveAt?: string;
+  effectiveAt: string;
 }
 
 export interface Requirements {
@@ -40,9 +42,17 @@ export interface Requirements {
   notes: string | null;
 }
 
+/** What the answers carry: the input plus the names the screens print. */
+export interface RequirementsView extends Requirements {
+  areaName: string;
+  spaceCategoryName: string;
+}
+
 export interface Agreement extends Requirements {
+  id: string;
   termsId: string;
-  areaName?: string;
+  lang: string;
+  areaName: string;
   priceKes: number;
   refundKes: number;
   retainedKes: number;
@@ -58,9 +68,10 @@ export interface Candidate {
   addressText: string | null;
   rentKes: number | null;
   description: string | null;
+  spaceTypeId: string | null;
+  buildingId: string | null;
   /** Unlisted units are shown as "Not Azkeja-verified". */
   azkejaVerified: boolean;
-  spaceTypeId?: string | null;
   sharedAt: string | null;
   // Agent and Admin only: the API never sends these to the hunter.
   landlordName?: string | null;
@@ -83,75 +94,99 @@ export interface AssistedViewing {
 
 export interface TimeEntry {
   id: string;
+  agentId: string;
   workedOn: string;
   minutes: number;
   note: string | null;
 }
 
-export interface AssistedSearchSummary extends Requirements {
+/** One search as every list and detail answer starts. */
+export interface AssistedSearchSummary {
   id: string;
   status: AssistedStatus;
-  areaName?: string;
+  requirements: RequirementsView;
+  /** The hunter sees the agent's name only; staff also get the id. */
+  agent: { displayName: string | null; id?: string } | null;
+  /** Staff only. */
+  client?: { id: string; displayName: string | null };
+  paidAt: string | null;
+  assignedAt: string | null;
+  dueAt: string | null;
+  startedAt: string | null;
+  outcome: 'found' | 'nothing_found' | null;
+  outcomeSummary: string | null;
+  outcomeAt: string | null;
+  closedAt: string | null;
+  refund: { amountKes: number; refundedAt: string | null } | null;
+  disputedAt: string | null;
+  /** Staff only. */
+  disputeReason?: string | null;
+  cancelReason: string | null;
   createdAt: string;
-  agentName?: string | null;
-  dueAt?: string | null;
-  /** Admin lists: the hunter, and the flags behind the queue tabs. */
-  hunterName?: string;
-  disputedAt?: string | null;
-  orphanPayment?: boolean;
-  overdue?: boolean;
 }
 
+/** `GET /assisted-searches/:id`: the page the hunter polls. */
 export interface AssistedSearchDetail extends AssistedSearchSummary {
   agreement: Agreement | null;
-  chargeId?: string | null;
+  /** Null once there is nothing to report. */
   chargeStatus: ChargeStatus | null;
   candidates: Candidate[];
   viewings: AssistedViewing[];
-  assignedAt?: string | null;
-  startedAt?: string | null;
-  outcome?: 'found' | 'nothing_found' | null;
-  outcomeSummary?: string | null;
-  refundKes?: number | null;
-  refundedAt?: string | null;
-  disputeReason?: string | null;
-  cancelReason?: string | null;
-  closedAt?: string | null;
 }
 
-export interface Person {
-  id?: string;
-  displayName: string;
-  email?: string | null;
-  phone?: string | null;
+export interface Contact {
+  displayName?: string | null;
+  email: string | null;
+  phone: string | null;
 }
 
-/** The agent's and Admin's view of one search: the hunter's contact is only sent while it is open. */
-export interface AssistedSearchWork extends AssistedSearchDetail {
-  hunter: Person | null;
-  agent?: Person | null;
+/** `GET /agent/assisted-searches/:id`: the hunter's contact is only filled while the search is open. */
+export interface AgentSearchDetail extends AssistedSearchDetail {
+  hunter: Contact & { displayName: string | null };
   timeEntries: TimeEntry[];
-  minutesLogged?: number;
-  charge?: { id: string; status: ChargeStatus; appliedAt: string | null } | null;
+}
+
+/** `GET /admin/assisted-searches/:id`. */
+export interface AdminSearchDetail extends AssistedSearchDetail {
+  hunterContact: { email: string; phone: string | null };
+  charges: Array<{ chargeId: string; appliedAt: string | null; createdAt: string }>;
+  timeEntries: TimeEntry[];
+  minutesTotal: number;
 }
 
 export interface AgentCapacity {
-  openCount: number;
+  /** False until Admin has switched this agent on. */
+  enabled: boolean;
+  open: number;
   maxOpen: number;
   minutesThisWeek: number;
   weeklyMinutesCap: number;
 }
 
-export interface AssistedAgent extends AgentCapacity {
+export interface AssistedAgent {
   userId: string;
   displayName: string;
-  email?: string | null;
+  /** False for an agent Admin has not set up yet (the numbers are then the defaults). */
+  configured: boolean;
   isActive: boolean;
+  open: number;
+  maxOpen: number;
+  minutesThisWeek: number;
+  weeklyMinutesCap: number;
+}
+
+export interface OrphanPayment {
+  chargeId: string;
+  searchId: string;
+  searchStatus: AssistedStatus;
+  clientId: string;
+  createdAt: string;
 }
 
 export interface AcceptAndPayInput {
   termsId: string;
   acceptRefundTerms: true;
+  /** Any common way of writing a Kenyan mobile number; the API normalises it. */
   msisdn: string;
 }
 
@@ -174,9 +209,16 @@ export interface UnlistedCandidateInput {
 export type CandidateInput = { kind: 'listed'; spaceTypeId: string } | UnlistedCandidateInput;
 
 export interface AdminReport {
-  total: number;
-  revenueKes: number;
-  refundsKes: number;
-  minutes: number;
-  byStatus?: Partial<Record<AssistedStatus, number>>;
+  byStatus: Partial<Record<AssistedStatus, number>>;
+  grossKes: number;
+  refundedKes: number;
+  netKes: number;
+  minutesTotal: number;
+  minutesPerSearch: number;
+}
+
+/** A page as the API sends it. */
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
 }

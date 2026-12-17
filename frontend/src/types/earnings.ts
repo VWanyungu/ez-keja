@@ -1,4 +1,4 @@
-// Mirrors design 02 sections 2 and 4 (earnings ledger). Amounts are whole KES; payouts are recorded, never sent by the app.
+// Mirrors backend/v1/modules/earnings/service.ts (P2, merged). Amounts are whole KES; payouts are recorded, never sent by the app.
 
 export type EarningKind = 'weekly_verification' | 'building_approved' | 'assisted_search' | 'caretaker_vacancy_report' | 'adjustment';
 
@@ -10,7 +10,7 @@ export interface EarningEntry {
   createdAt: string;
   note: string | null;
   reversalOf: string | null;
-  buildingName?: string | null;
+  buildingName: string | null;
 }
 
 export interface EarningPayout {
@@ -18,11 +18,11 @@ export interface EarningPayout {
   amountKes: number;
   mpesaReceipt: string;
   paidAt: string;
-  periodFrom?: string | null;
-  periodTo?: string | null;
-  note?: string | null;
-  voidedAt?: string | null;
-  voidReason?: string | null;
+  periodFrom: string | null;
+  periodTo: string | null;
+  note: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
 }
 
 export interface Balance {
@@ -32,22 +32,31 @@ export interface Balance {
   balanceKes: number;
 }
 
-/** `GET /me/earnings` and `GET /admin/earnings/users/:id`. */
-export interface EarningsLedger extends Partial<Balance> {
-  balanceKes: number;
+/** `GET /me/earnings` and (with the person's name) `GET /admin/earnings/users/:id`. `balance` and `payouts` repeat on every page. */
+export interface EarningsLedger {
+  balance: Balance;
   entries: EarningEntry[];
   payouts: EarningPayout[];
-  nextCursor?: string | null;
-  user?: { displayName: string; email?: string | null; phone?: string | null } | null;
+  nextCursor: string | null;
+  userId?: string;
+  displayName?: string;
 }
 
 export interface EarningsSummaryRow extends Balance {
   userId: string;
-  displayName: string;
-  agentType?: 'agent' | 'caretaker' | null;
+  displayName: string | null;
+  byKind: Partial<Record<EarningKind, { earnedKes: number; reversedKes: number }>>;
+}
+
+export interface EarningsSummary {
+  users: EarningsSummaryRow[];
+  totals: Balance;
+  /** Approvals revoked after they paid out: a reversal is a manual decision. */
+  flags: Array<{ entryId: string; userId: string; buildingId: string | null; caseId: string }>;
 }
 
 export interface Period {
+  /** `YYYY-MM-DD`, inclusive (UTC days, as the API reads them). */
   from?: string;
   to?: string;
 }
@@ -56,7 +65,9 @@ export interface PayoutInput {
   userId: string;
   amountKes: number;
   mpesaReceipt: string;
+  /** ISO time of the M-Pesa payment. */
   paidAt: string;
   periodFrom?: string;
   periodTo?: string;
+  note?: string;
 }

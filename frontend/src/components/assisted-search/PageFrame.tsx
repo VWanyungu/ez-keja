@@ -1,4 +1,3 @@
-import type { UseQueryResult } from '@tanstack/react-query';
 import { ListerHero } from '@/components/lister/ListerHero';
 import { Bezel } from '@/components/lister/Bezel';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -53,14 +52,17 @@ export function NotAvailable() {
 }
 
 interface GateProps<T> {
-  query: UseQueryResult<T>;
+  /** Any query result (plain or paged). */
+  query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
+  /** What the render prop gets: `query.data`, or `query.items` for a paged list. */
+  data: T | undefined;
   children: (data: T) => React.ReactNode;
 }
 
-/** Loading, error (with retry) and "feature switched off" for one query; the data render prop runs only on success. */
-export function Gate<T>({ query, children }: GateProps<T>) {
+/** Loading, error (with retry) and "feature switched off" for one query; the render prop runs only once there is data. */
+export function Gate<T>({ query, data, children }: GateProps<T>) {
   const message = useErrorMessage();
-  if (query.isPending) return <LoadingState />;
   if (query.isError) return isFeatureOff(query.error) ? <NotAvailable /> : <ErrorState message={message(query.error)} onRetry={() => void query.refetch()} />;
-  return <>{children(query.data)}</>;
+  if (query.isPending || data === undefined) return <LoadingState />;
+  return <>{children(data)}</>;
 }

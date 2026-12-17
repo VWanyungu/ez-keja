@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { usePagedQuery } from '@/hooks/queries/use-paged';
 import { toast } from 'sonner';
 import * as api from '@/api/earnings';
 import { queryKeys } from '@/api/query-keys';
@@ -10,14 +11,13 @@ import type { Period } from '@/types/earnings';
 const keys = queryKeys.earnings;
 const periodKey = (p: Period) => `${p.from ?? ''}|${p.to ?? ''}`;
 
-export const useMyEarnings = (period: Period, cursor?: string) =>
-  useQuery({ queryKey: [...keys.mineIn(periodKey(period)), cursor ?? ''], queryFn: () => api.getMyEarnings(period, cursor), placeholderData: keepPreviousData });
+export const useMyEarnings = (period: Period) => usePagedQuery(keys.mineIn(periodKey(period)), (cursor) => api.getMyEarnings(period, cursor), (page) => page.entries);
 
 export const useEarningsSummary = (period: Period) =>
   useQuery({ queryKey: keys.summary(periodKey(period)), queryFn: () => api.getEarningsSummary(period), placeholderData: keepPreviousData });
 
-export const usePersonLedger = (userId: string | undefined, period: Period) =>
-  useQuery({ queryKey: keys.person(userId ?? '', periodKey(period)), queryFn: () => api.getPersonLedger(userId!, period), enabled: Boolean(userId) });
+export const usePersonLedger = (userId: string, period: Period) =>
+  usePagedQuery(keys.person(userId, periodKey(period)), (cursor) => api.getPersonLedger(userId, period, cursor), (page) => page.entries);
 
 /** One write on the ledger changes the person's page and the summary. */
 function useLedgerAction<V>(fn: (v: V) => Promise<unknown>, doneKey: MessageKey) {

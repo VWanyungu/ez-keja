@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import * as api from '@/api/visits';
+import { usePagedQuery } from '@/hooks/queries/use-paged';
 import { queryKeys } from '@/api/query-keys';
 import { useSession } from '@/hooks/queries/use-session';
 import type { MessageKey } from '@/i18n/messages';
@@ -17,11 +18,11 @@ export function useAgentType() {
 }
 
 export const useDueVisits = () => useQuery({ queryKey: keys.due, queryFn: api.listDueVisits });
-export const useMyReports = () => useQuery({ queryKey: keys.myReports, queryFn: api.listMyReports });
-export const useReportsToReview = () => useQuery({ queryKey: keys.reports, queryFn: api.listReportsToReview });
+export const useMyReports = () => usePagedQuery(keys.myReports, api.listMyReports, (page) => page.items);
+export const useReportsToReview = () => usePagedQuery(keys.reports, api.listReportsToReview, (page) => page.items);
 export const useCoverage = () => useQuery({ queryKey: keys.coverage, queryFn: api.getCoverage });
 export const useSpotCheckSample = () => useQuery({ queryKey: keys.spotChecks, queryFn: api.getSpotCheckSample });
-export const useAllReports = () => useQuery({ queryKey: keys.adminReports, queryFn: api.listAllReports });
+export const useAllReports = () => usePagedQuery(keys.adminReports, api.listAllReports, (page) => page.items);
 
 
 

@@ -1,4 +1,4 @@
-// Mirrors design 02 sections 4 and 5 (weekly verification visits, caretaker vacancy reports, reward consent).
+// Mirrors backend/v1/modules/{visits,vacancy-reports}/service.ts (P2, merged).
 import type { Me } from '@/types/auth';
 
 export type AgentType = 'agent' | 'caretaker';
@@ -11,9 +11,7 @@ export type DueState = 'due' | 'overdue' | 'ok';
 export interface DueBuilding {
   buildingId: string;
   buildingName: string;
-  areaName?: string | null;
-  lastVisitedAt: string | null;
-  daysSince: number | null;
+  lastVisitAt: string | null;
   state: DueState;
 }
 
@@ -35,9 +33,9 @@ export interface VisitInput {
 }
 
 export interface VisitResult {
-  visit: { id: string; visitedAt: string };
+  visit: { id: string; buildingId: string; visitedAt: string; confirmedTypes: number; changedTypes: number };
   earnedKes: number;
-  changes?: number | unknown[];
+  changes: unknown[];
 }
 
 export type ReportStatus = 'submitted' | 'confirmed' | 'rejected';
@@ -45,16 +43,18 @@ export type ReportStatus = 'submitted' | 'confirmed' | 'rejected';
 export interface VacancyReport {
   id: string;
   buildingId: string;
-  buildingName?: string;
+  buildingName: string;
   spaceTypeId: string;
-  spaceTypeName?: string;
-  reporterName?: string;
+  spaceTypeName: string;
+  reporterId: string;
+  reporterName: string | null;
   oldCount: number;
   newCount: number;
   note: string | null;
   status: ReportStatus;
   rewardEligible: boolean;
-  decisionNote?: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
   createdAt: string;
 }
 
@@ -68,30 +68,50 @@ export interface VacancyReportInput {
 
 export interface CoverageRow {
   buildingId: string;
-  buildingName: string;
-  agentId: string | null;
-  agentName: string | null;
-  lastVisitedAt: string | null;
-  daysSince: number | null;
+  name: string;
+  lastVisitAt: string | null;
+  daysSinceLastVisit: number | null;
+  assignedAgent: { id: string; displayName: string | null } | null;
 }
 
 export interface Coverage {
-  percentVisited7d: number;
+  totalBuildings: number;
+  visitedLast7Days: number;
+  percentVisitedLast7Days: number;
   buildings: CoverageRow[];
 }
 
-export interface SpotCheckVisit {
+export interface AdminVisit {
   id: string;
   buildingId: string;
   buildingName: string;
-  agentName: string;
+  agentId: string;
+  agentName: string | null;
   visitedAt: string;
-  status?: 'recorded' | 'rejected';
-  photoUrl?: string | null;
+  status: 'recorded' | 'rejected';
+  confirmedTypes: number;
+  changedTypes: number;
+  note: string | null;
+  photoFileId: string;
+  rejectedReason: string | null;
+  spotResult: 'ok' | 'failed' | null;
+  spotNote: string | null;
+}
+
+export interface SpotCheckSample {
+  percent: number;
+  population: number;
+  items: AdminVisit[];
 }
 
 export interface RewardConsentInput {
   buildingId: string;
+  /** ISO time the landlord agreed. */
   agreedAt: string;
   evidenceFileId?: string;
+}
+
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
 }
