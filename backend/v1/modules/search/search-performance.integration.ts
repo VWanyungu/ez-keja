@@ -76,8 +76,10 @@ interface PlanNode {
   Plans?: PlanNode[];
 }
 
-async function explain(query: Record<string, string>) {
-  const { sql, bindings } = buildSearchQuery(parseSearchQuery(query));
+const FREE_VIEWER = { entitled: false, loggedIn: false };
+
+async function explain(query: Record<string, string>, free = false) {
+  const { sql, bindings } = buildSearchQuery(parseSearchQuery(query, free ? FREE_VIEWER : undefined), { vacancy: !free });
   const result = await db.raw(`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`, bindings);
   const root = result.rows[0]['QUERY PLAN'][0] as { Plan: PlanNode; 'Execution Time': number; 'Planning Time': number };
   const indexes = new Set<string>();
@@ -108,6 +110,50 @@ describe('Search performance (NFR-PRF-01)', () => {
     console.log(`[perf] QP-01 with category, rent and rent sort: execution ${filtered.executionMs.toFixed(1)} ms`);
     expect(filtered.indexes.has('ix_space_types_building_vacant')).toBe(true);
     expect(filtered.executionMs).toBeLessThan(500);
+  });
+
+  it('runs the free mode (design 01 section 7) with index lookups only and no vacancy index', async () => {
+    const area = await explain({ areaId }, true);
+    console.log(`[perf] free mode area search over ${TARGET_BUILDINGS} buildings: execution ${area.executionMs.toFixed(1)} ms, indexes ${[...area.indexes].join(', ')}`);
+    // the planner may pick any space_types index keyed on building_id; all are index lookups
+    expect([...area.indexes].some((i) => i.includes('space_types'))).toBe(true);
+    expect(area.indexes.has('ix_space_types_building_vacant')).toBe(false);
+    expect(area.executionMs).toBeLessThan(500);
+
+    const filtered = await explain({ areaId, categoryId: ref.categoryA, currencyId: ref.kes, rentMin: '6000', rentMax: '30000', sort: 'rent_asc' }, true);
+    expect([...filtered.indexes].some((i) => i.includes('space_types'))).toBe(true);
+    expect(filtered.executionMs).toBeLessThan(500);
+
+    // No location filter at all: the newest listings across all 12,000 buildings, served by the keyset index.
+    const everywhere = await explain({ sort: 'listed', limit: '20' }, true);
+    console.log(`[perf] free mode newest listings over ${TOTAL_BUILDINGS} buildings: execution ${everywhere.executionMs.toFixed(1)} ms, indexes ${[...everywhere.indexes].join(', ')}`);
+    expect(everywhere.indexes.has('ix_buildings_published_listed')).toBe(true);
+    expect(everywhere.executionMs).toBeLessThan(500);
+  });
+
+  it('serves a free-mode page over HTTP in under a second and walks the full area exactly once', async () => {
+    process.env.PASS_REQUIRED = '1';
+    try {
+      const started = performance.now();
+      const first = await call('GET', `/search/buildings?areaId=${areaId}&limit=20`, null);
+      const elapsed = performance.now() - started;
+      console.log(`[perf] GET /search/buildings free mode (20 cards, cold) took ${elapsed.toFixed(0)} ms`);
+      expect(first.status).toBe(200);
+      expect(first.body.data.access.lockedReason).toBe('login');
+      expect(elapsed).toBeLessThan(1000);
+      const seen = new Set<string>();
+      let cursor: string | null = null;
+      let pages = 0;
+      do {
+        const res = await call('GET', `/search/buildings?areaId=${areaId}&limit=50${cursor ? `&cursor=${cursor}` : ''}`, null);
+        for (const item of res.body.data.items) seen.add(item.id);
+        cursor = res.body.data.nextCursor;
+        pages += 1;
+      } while (cursor && pages < 100);
+      expect(seen.size).toBe(TARGET_BUILDINGS); // every published building with a live space type, vacant or not
+    } finally {
+      delete process.env.PASS_REQUIRED;
+    }
   });
 
   it('serves a whole result page over HTTP in under a second, keyset-paged through the full area', async () => {

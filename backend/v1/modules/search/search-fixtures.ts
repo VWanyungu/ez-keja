@@ -35,6 +35,9 @@ export async function startApp(): Promise<void> {
   await db.raw('ALTER TABLE buildings DISABLE TRIGGER trg_buildings_publish_gate_insert');
 }
 
+/** The running test app's origin (for requests that must not carry the api-v header, such as the M-Pesa callback). */
+export const getBaseUrl = (): string => baseUrl;
+
 export async function stopApp(): Promise<void> {
   await db.raw('ALTER TABLE buildings ENABLE TRIGGER trg_buildings_publish_gate_update');
   await db.raw('ALTER TABLE buildings ENABLE TRIGGER trg_buildings_publish_gate_insert');

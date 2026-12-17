@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express';
 import type { Server } from 'node:http';
 import { encodeCursor } from '../../lib/keyset.js';
+import { makeViewer } from '../../lib/viewer.js';
 import { createSearchRouter } from './routes.js';
 import { encodeRentCursor, parseSearchQuery, type SearchFilters } from './schemas.js';
 import { buildSearchCountQuery, buildSearchQuery, summariseRent } from './service.js';
@@ -81,8 +82,8 @@ describe('buildSearchQuery (QP-01)', () => {
   it('is a lateral join keyed on Vacant, non-removed space types, with no OFFSET', () => {
     const { sql, bindings } = buildSearchQuery(filters({ areaId: AREA }));
     expect(sql).toContain('CROSS JOIN LATERAL');
-    expect(sql).toContain('s.vacant_count > 0 AND s.removed_at IS NULL');
-    expect(sql).toContain('u.latest IS NOT NULL');
+    expect(sql).toContain('s.building_id = b.id AND s.removed_at IS NULL AND s.vacant_count > 0');
+    expect(sql).toContain('u.n > 0');
     expect(sql).toContain('ORDER BY u.latest DESC, b.id DESC');
     expect(sql).not.toMatch(/offset/i);
     expect(bindings).toEqual([AREA, 21]);
@@ -132,6 +133,69 @@ describe('buildSearchQuery (QP-01)', () => {
   });
 });
 
+describe('search modes (design 01 section 7)', () => {
+  const free = { entitled: false, loggedIn: true };
+  const base = () => parseSearchQuery({}, free);
+  const filters = (extra: Partial<SearchFilters> = {}): SearchFilters => ({ ...base(), ...extra });
+  const FREE = { vacancy: false };
+
+  it('defaults: entitled gets sort=updated and vacantOnly=true, free gets sort=listed and no vacancy filter', () => {
+    expect(parseSearchQuery({})).toMatchObject({ sort: 'updated', vacantOnly: true });
+    expect(parseSearchQuery({ vacantOnly: 'false' })).toMatchObject({ sort: 'updated', vacantOnly: false });
+    expect(parseSearchQuery({}, free)).toMatchObject({ sort: 'listed', vacantOnly: false });
+    expect(parseSearchQuery({ vacantOnly: 'false', sort: 'name' }, free)).toMatchObject({ sort: 'name', vacantOnly: false });
+  });
+
+  it('a free viewer who asks for vacancy facts gets 403 PASS_REQUIRED; a guest gets 401', () => {
+    for (const q of [{ sort: 'updated' }, { vacantOnly: 'true' }]) {
+      const err = (() => { try { parseSearchQuery(q, free); } catch (e) { return e as { status: number; code: string; data: unknown }; } })();
+      expect(err).toMatchObject({ status: 403, code: 'PASS_REQUIRED', data: { requirement: 'vacancies', loggedIn: true } });
+      expect(() => parseSearchQuery(q, { entitled: false, loggedIn: false })).toThrow(expect.objectContaining({ status: 401 }));
+    }
+  });
+
+  it('accepts the new sorts and their cursors for everyone, and rejects a rent cursor on them', () => {
+    const listed = encodeCursor({ t: '2026-11-20 10:00:00.123456+00', id: BUILDING });
+    expect(parseSearchQuery({ sort: 'listed', cursor: listed }, free).cursor).toEqual({ kind: 'listed', t: '2026-11-20 10:00:00.123456+00', id: BUILDING });
+    const name = Buffer.from(JSON.stringify({ n: 'Acacia Court', id: BUILDING })).toString('base64url');
+    expect(parseSearchQuery({ sort: 'name', cursor: name }).cursor).toEqual({ kind: 'name', n: 'Acacia Court', id: BUILDING });
+    expect(refused({ sort: 'name', cursor: encodeRentCursor({ r: '1.00', id: BUILDING }) })?.status).toBe(400);
+    expect(parseSearchQuery({ sort: 'name' }).sort).toBe('name'); // no currency needed
+    expect(refused({ sort: 'rent_desc' })?.status).toBe(400);
+  });
+
+  it('free SQL never mentions vacancies: no vacant_count, no last_confirmed_at, no latest, in the page or the count', () => {
+    for (const f of [filters(), filters({ sort: 'name' }), filters({ currencyId: CURRENCY, sort: 'rent_asc', rentMin: 1 })]) {
+      for (const { sql } of [buildSearchQuery(f, FREE), buildSearchCountQuery(f, FREE)]) {
+        expect(sql).not.toMatch(/vacant|last_confirmed|latest/i);
+        expect(sql).toContain('s.removed_at IS NULL');
+      }
+    }
+    expect(buildSearchQuery(filters(), FREE).sql).toContain('ORDER BY b.published_at DESC, b.id DESC');
+    expect(buildSearchQuery(filters({ sort: 'name' }), FREE).sql).toContain('ORDER BY lower(b.name) ASC, b.id ASC');
+    expect(() => buildSearchQuery(filters({ sort: 'updated' }), FREE)).toThrow();
+  });
+
+  it('even a vacantOnly=true filter cannot reach the free SQL', () => {
+    expect(buildSearchQuery(filters({ vacantOnly: true }), FREE).sql).not.toMatch(/vacant/i);
+  });
+
+  it('entitled with vacantOnly=false counts every live space type', () => {
+    const all = buildSearchQuery({ ...parseSearchQuery({ vacantOnly: 'false' }) }, { vacancy: true }).sql;
+    expect(all).not.toContain('s.vacant_count > 0');
+    expect(all).toContain('max(s.last_confirmed_at) AS latest');
+  });
+
+  it('keyset conditions bind in order for the listed and name sorts', () => {
+    const listed = buildSearchQuery(filters({ areaId: AREA, cursor: { kind: 'listed', t: 'T', id: 'I' } }), FREE);
+    expect(listed.sql).toContain('(b.published_at, b.id) < (?::timestamptz, ?::uuid)');
+    expect(listed.bindings).toEqual([AREA, 'T', 'I', 21]);
+    const name = buildSearchQuery(filters({ sort: 'name', cursor: { kind: 'name', n: 'N', id: 'I' } }), FREE);
+    expect(name.sql).toContain('(lower(b.name), b.id) > (lower(?::text), ?::uuid)');
+    expect(name.bindings).toEqual(['N', 'I', 21]);
+  });
+});
+
 describe('summariseRent (FR-SRC-005)', () => {
   const group = (code: string, min: string, max: string) => ({ currency_id: code, currency_code: code, min_rent: min, max_rent: max });
 
@@ -150,9 +214,9 @@ describe('search router', () => {
     res.status(typeof err?.status === 'number' ? err.status : 500).json({ code: err?.code });
   };
 
-  async function start(searchBuildings: (filters: SearchFilters) => Promise<unknown>, optionalAuth?: RequestHandler) {
+  async function start(searchBuildings: (filters: SearchFilters, viewer: unknown) => Promise<unknown>, optionalAuth?: RequestHandler, viewer?: RequestHandler) {
     const app = express();
-    app.use(createSearchRouter({ optionalAuth: optionalAuth ?? ((_req, _res, next) => next()), searchBuildings: searchBuildings as never }));
+    app.use(createSearchRouter({ optionalAuth: optionalAuth ?? ((_req, _res, next) => next()), viewer, searchBuildings: searchBuildings as never }));
     app.use(errorHandler);
     const server = await new Promise<Server>((resolve) => {
       const s = app.listen(0, '127.0.0.1', () => resolve(s));
@@ -171,6 +235,24 @@ describe('search router', () => {
     expect(await res.json()).toEqual({ status: 'success', data: { items: [], nextCursor: null }, message: 'Search results' });
     expect(seen).toMatchObject({ areaId: AREA, limit: 3 });
     expect((await fetch(`${url}/search/buildings?sort=rent_asc`)).status).toBe(400);
+    server.close();
+  });
+
+  it('parses for the viewer it is given: a free viewer gets the free defaults and a 403 for vacancy asks', async () => {
+    let seen: SearchFilters | null = null;
+    const freeViewer: RequestHandler = (req, _res, next) => {
+      req.viewer = makeViewer({ passRequired: true, loggedIn: true, userId: 'u' });
+      next();
+    };
+    const { server, url } = await start(async (filters) => {
+      seen = filters;
+      return { items: [] };
+    }, undefined, freeViewer);
+    expect((await fetch(`${url}/search/buildings`)).status).toBe(200);
+    expect(seen).toMatchObject({ sort: 'listed', vacantOnly: false });
+    const refused = await fetch(`${url}/search/buildings?sort=updated`);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ code: 'PASS_REQUIRED' });
     server.close();
   });
 });
