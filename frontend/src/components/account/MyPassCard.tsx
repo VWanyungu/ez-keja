@@ -12,10 +12,6 @@ import type { Charge, MyPass } from '@/types/pass';
 
 const HISTORY_LIMIT = 5;
 
-function statusKey(charge: Charge): MessageKey {
-  return charge.refundedKes ? 'pass.status.refunded' : (`pass.status.${charge.status}` as MessageKey);
-}
-
 /** The status tile: one line that says where the pass stands, and the one button that makes sense next. */
 function PassStatus({ pass }: { pass: MyPass }) {
   const { t, language } = useLanguage();
@@ -42,8 +38,8 @@ function PassStatus({ pass }: { pass: MyPass }) {
     detail = days === 1 ? t('pass.mine.daysLeftOne') : t('pass.mine.daysLeft', { days });
     if (pass.current.source === 'admin_grant') detail = `${detail} · ${t('pass.mine.grant')}`;
     if (pass.canPurchase) action = link(passPath('/account'), 'pass.mine.extend');
-  } else if (pass.lastExpiresAt) {
-    title = t('pass.mine.expired', { date: formatDate(pass.lastExpiresAt, language) });
+  } else if (pass.lastExpiredAt) {
+    title = t('pass.mine.expired', { date: formatDate(pass.lastExpiredAt, language) });
     action = link(passPath('/account'), 'pass.mine.buyAgain');
   } else {
     title = t('pass.mine.none');
@@ -82,7 +78,7 @@ function History({ charges }: { charges: Charge[] }) {
                   {charge.mpesaReceipt ? t('pass.history.receipt', { receipt: charge.mpesaReceipt }) : t('pass.history.noReceipt')}
                 </p>
               </div>
-              <span className="shrink-0 text-xs font-medium text-muted-foreground">{t(statusKey(charge))}</span>
+              <span className="shrink-0 text-xs font-medium text-muted-foreground">{t(`pass.status.${charge.status}`)}</span>
             </li>
           ))}
         </ul>

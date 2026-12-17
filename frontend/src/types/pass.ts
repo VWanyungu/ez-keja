@@ -26,7 +26,7 @@ export interface PassPeriod {
 /** A charge the buyer started and the backend has not settled yet. */
 export interface PendingCharge {
   id: string;
-  createdAt?: string;
+  createdAt: string;
 }
 
 /** `GET /me/pass`. */
@@ -34,14 +34,17 @@ export interface MyPass {
   /** False while `PASS_REQUIRED` is off: everything is free. */
   required: boolean;
   price: PassPrice;
+  /** A non-revoked pass covers now (raw data; staff and the free switch are not counted). */
   active: boolean;
+  /** Open to gated features right now: switch off, staff or a pass. */
+  entitled: boolean;
   current: PassPeriod | null;
   canPurchase: boolean;
   /** The expiry a purchase now would extend the pass to; null without an active pass. */
   extendsTo: string | null;
   pendingCharge: PendingCharge | null;
-  /** The end of the last pass when none is active. Optional: shown as "expired" when the API sends it. */
-  lastExpiresAt?: string | null;
+  /** The end of the last pass when none is active and there was one. */
+  lastExpiredAt: string | null;
 }
 
 export type ChargeStatus = 'pending' | 'succeeded' | 'failed' | 'expired';
@@ -56,11 +59,10 @@ export interface Charge {
   failureCode: string | null;
   mpesaReceipt: string | null;
   createdAt: string;
-  paidAt?: string | null;
-  /** Whole KES refunded so far; optional until the API sends it. */
-  refundedKes?: number;
-  /** The pass this payment bought, when the API includes it. */
-  expiresAt?: string | null;
+  paidAt: string | null;
+  settledAt: string | null;
+  /** When a pending charge stops waiting for the phone; null once settled. Not the pass expiry. */
+  expiresAt: string | null;
 }
 
 export interface PurchaseResult {

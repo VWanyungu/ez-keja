@@ -81,7 +81,6 @@ export const enPass = {
   'pass.status.pending': 'Pending',
   'pass.status.failed': 'Failed',
   'pass.status.expired': 'No answer',
-  'pass.status.refunded': 'Refunded',
 
   // Locked
   'pass.lock.vacancies': 'Current vacancies',
@@ -182,7 +181,6 @@ export const swPass = {
   'pass.status.pending': 'Inasubiri',
   'pass.status.failed': 'Imeshindwa',
   'pass.status.expired': 'Hakuna jibu',
-  'pass.status.refunded': 'Imerudishwa',
 
   // Locked
   'pass.lock.vacancies': 'Nafasi zilizo wazi',

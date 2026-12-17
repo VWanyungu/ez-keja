@@ -21,13 +21,11 @@ function PassStage({ pass, returnTo }: { pass: MyPass; returnTo: string }) {
   const { t } = useLanguage();
   const { user } = useSession();
   const purchase = usePurchasePass();
-  // undefined: follow the server (a pending charge resumes after a reload). null: the buyer chose to try again.
-  const [chargeId, setChargeId] = useState<string | null | undefined>(undefined);
-  const [sentAt, setSentAt] = useState<number | null>(null);
+  // A payment still pending when the page opened is resumed (reload, second tab). Fixed at mount, so the
+  // outcome stays on screen after the server stops listing the charge as pending.
+  const [activeId, setActiveId] = useState<string | null>(() => pass.pendingCharge?.id ?? null);
+  const [startedAt, setStartedAt] = useState(() => (pass.pendingCharge ? Date.parse(pass.pendingCharge.createdAt) : Date.now()));
   const [timedOut, setTimedOut] = useState(false);
-  const [mountedAt] = useState(() => Date.now());
-
-  const activeId = chargeId === undefined ? (pass.pendingCharge?.id ?? null) : chargeId;
   const charge = useCharge(activeId);
   const onTimeout = useCallback(() => setTimedOut(true), []);
 
@@ -46,12 +44,13 @@ function PassStage({ pass, returnTo }: { pass: MyPass; returnTo: string }) {
   if (activeId !== null) {
     if (charge.isPending) return <LoadingState />;
     if (!charge.data) return <ErrorState onRetry={() => void charge.refetch()} />;
-    const { status, failureCode, mpesaReceipt, expiresAt } = charge.data;
-    if (status === 'succeeded') return <PassSuccess expiresAt={expiresAt ?? pass.current?.expiresAt} receipt={mpesaReceipt} returnTo={returnTo} />;
-    if (status === 'failed') return <PassFailure failureCode={failureCode} onRetry={() => setChargeId(null)} />;
+    const { status, failureCode, mpesaReceipt } = charge.data;
+    if (status === 'succeeded') return <PassSuccess expiresAt={pass.current?.expiresAt} receipt={mpesaReceipt} returnTo={returnTo} />;
+    if (status === 'failed') return <PassFailure failureCode={failureCode} onRetry={() => {
+          setTimedOut(false);
+          setActiveId(null);
+        }} />;
     if (status === 'expired' || timedOut) return <PassTimeout />;
-    const created = pass.pendingCharge?.createdAt ? Date.parse(pass.pendingCharge.createdAt) : Number.NaN;
-    const startedAt = sentAt ?? (Number.isNaN(created) ? mountedAt : created);
     return <PassWaiting amountKes={pass.price.amountKes} startedAt={startedAt} onTimeout={onTimeout} />;
   }
 
@@ -67,9 +66,9 @@ function PassStage({ pass, returnTo }: { pass: MyPass; returnTo: string }) {
       onSubmit={(msisdn) =>
         purchase.mutate(msisdn, {
           onSuccess: ({ chargeId: id }) => {
-            setSentAt(Date.now());
+            setStartedAt(Date.now());
             setTimedOut(false);
-            setChargeId(id);
+            setActiveId(id);
           },
         })
       }
