@@ -51,7 +51,7 @@ export default function BuildingVideosPage() {
       </ListerHero>
 
       <section className="px-4 pb-24 md:px-10 lg:px-20">
-        <div className="mx-auto grid max-w-[1280px] gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
+        <div className="mx-auto grid max-w-[1280px] gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
           <Reveal className="min-w-0">
             <Bezel innerClassName="flex flex-col gap-6 p-6 md:p-8">
               <SectionHeader title={t('videos.manage.listTitle')} />
@@ -81,7 +81,7 @@ export default function BuildingVideosPage() {
           </Reveal>
 
           {canEdit && (
-            <Reveal delay={120} className="order-first lg:order-none lg:sticky lg:top-28">
+            <Reveal delay={120} className="order-first xl:order-none xl:sticky xl:top-28">
               <UploadCard buildingId={buildingId} spaceTypes={units} used={used} />
             </Reveal>
           )}

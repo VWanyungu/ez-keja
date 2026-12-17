@@ -48,20 +48,22 @@ export function VideoRow({ video, unitName, canRemove, requireReason, removing, 
 
   return (
     <li className="flex flex-col gap-3 rounded-2xl bg-muted/60 p-3 sm:p-4">
-      <div className="flex items-start gap-3 sm:gap-4">
-        <div className="aspect-video w-24 shrink-0 overflow-hidden rounded-xl bg-muted sm:w-32">
-          {video.poster && <img src={video.poster.thumb} alt="" loading="lazy" className="size-full object-cover" />}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+        <div className="flex min-w-0 flex-1 items-start gap-3 sm:gap-4">
+          <div className="aspect-video w-24 shrink-0 overflow-hidden rounded-xl bg-muted sm:w-32">
+            {video.poster && <img src={video.poster.thumb} alt="" loading="lazy" className="size-full object-cover" />}
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h3 className="truncate text-[15px] font-medium leading-6">{title}</h3>
+            {meta.length > 0 && <p className="text-xs text-muted-foreground">{meta.join(' · ')}</p>}
+            <Pill tone={TONE[video.status]}>
+              {video.status === 'processing' && <span aria-hidden className="mr-1.5 size-1.5 animate-pulse rounded-full bg-current motion-reduce:animate-none" />}
+              {t(`videos.status.${video.status}`)}
+            </Pill>
+            {detail && <p className={cn('text-xs leading-5', video.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{detail}</p>}
+          </div>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h3 className="truncate text-[15px] font-medium leading-6">{title}</h3>
-          {meta.length > 0 && <p className="text-xs text-muted-foreground">{meta.join(' · ')}</p>}
-          <Pill tone={TONE[video.status]}>
-            {video.status === 'processing' && <span aria-hidden className="mr-1.5 size-1.5 animate-pulse rounded-full bg-current motion-reduce:animate-none" />}
-            {t(`videos.status.${video.status}`)}
-          </Pill>
-          {detail && <p className={cn('text-xs leading-5', video.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{detail}</p>}
-        </div>
-        <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {video.status === 'ready' && video.url && (
             <Button type="button" variant="ghost" aria-expanded={watching} onClick={() => setWatching((v) => !v)}>
               {watching ? t('videos.manage.hidePreview') : t('videos.manage.preview')}
