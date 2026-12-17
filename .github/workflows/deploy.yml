@@ -1,0 +1,85 @@
+name: Deploy
+
+# Production deploy: runs when a commit lands on `main` (git-workflow.md: localhost -> PR -> staging -> main), after
+# CI for that commit is green, and only once a reviewer approves the `production` GitHub Environment (Settings ->
+# Environments -> production -> required reviewers). Only one deploy runs at a time and a running one is never cancelled.
+#
+# Needs these in the `production` environment (none of them in the repo):
+#   secrets:   SSH_HOST, SSH_PORT, SSH_USER, SSH_KEY (a private key that can only log in as the app user),
+#              SSH_KNOWN_HOSTS (the server's host key line, so the connection is pinned, never trust-on-first-use)
+#   variables: VITE_API_URL (https://api.<domain>), VITE_FRONTEND_URL (https://<domain>)
+# The server side is deploy/deploy.sh; its first-time setup is deploy/SERVER_SETUP.md.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  BUN_VERSION: '1.4.2'
+
+jobs:
+  deploy:
+    name: Deploy to production
+    # CI must have passed for this exact commit, and it must be a push to main (not a PR run).
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      RELEASES_DIR: /var/www/azkeja/releases
+
+    steps:
+      - uses: actions/checkout@v5.0.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - uses: oven-sh/setup-bun@v2.1.3
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Build the frontend
+        working-directory: frontend
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_FRONTEND_URL: ${{ vars.VITE_FRONTEND_URL }}
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
+      - name: Prepare SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # The build goes to releases/<sha>; deploy.sh points the web root at it only after the new API is healthy.
+      - name: Copy the frontend build
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key -p $SSH_PORT -o StrictHostKeyChecking=yes" \
+            frontend/dist/ "$SSH_USER@$SSH_HOST:$RELEASES_DIR/$SHA/"
+
+      - name: Deploy the backend
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
+            "cd ~/khunt && deploy/deploy.sh $SHA"

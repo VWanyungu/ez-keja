@@ -33,7 +33,7 @@ module.exports = {
       instances: 1,
 
       autorestart: true,
-      max_memory_restart: '512M', // restart (gracefully, via SIGTERM) if the process grows past this
+      max_memory_restart: '768M', // restart (gracefully, via SIGTERM) if the process grows past this; 768M because sharp resizes photos in-process
       min_uptime: '10s', // a start that dies sooner than this counts as a crash...
       max_restarts: 10, // ...and after this many in a row PM2 stops and shows "errored"
       exp_backoff_restart_delay: 200,
@@ -45,7 +45,9 @@ module.exports = {
       merge_logs: true,
       out_file: path.join(logDir, 'khunt-api.out.log'),
       error_file: path.join(logDir, 'khunt-api.err.log'),
-      // Rotate with `pm2 install pm2-logrotate`; PM2 does not rotate by itself.
+      // Rotate with `pm2 install pm2-logrotate`; PM2 does not rotate by itself. After the first start run
+      // `pm2 startup systemd` (it prints one command to run as root) and `pm2 save`, so the API returns after a reboot.
+      // The cron jobs' logs (jobs.log, backup.log, healthcheck.log) are rotated by deploy/logrotate.khunt.example.
 
       env: { NODE_ENV: 'production' },
       env_staging: { NODE_ENV: 'staging' },
