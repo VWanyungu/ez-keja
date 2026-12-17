@@ -5,18 +5,18 @@ const range = (min: number, max: number, currencyCode = 'KES') => ({ currencyId:
 
 describe('formatRent', () => {
   it('shows a range, or one figure when min equals max', () => {
-    expect(formatRent({ ranges: [range(7000, 9500)], rentOnInterest: false })).toBe('KES 7,000 – 9,500');
-    expect(formatRent({ ranges: [range(18000, 18000)], rentOnInterest: false })).toBe('KES 18,000');
+    expect(formatRent({ ranges: [range(7000, 9500)] })).toBe('KES 7,000 – 9,500');
+    expect(formatRent({ ranges: [range(18000, 18000)] })).toBe('KES 18,000');
   });
 
   it('lists one range per currency', () => {
-    expect(formatRent({ ranges: [range(7000, 9500), range(100, 200, 'USD')], rentOnInterest: false })).toBe(
+    expect(formatRent({ ranges: [range(7000, 9500), range(100, 200, 'USD')] })).toBe(
       'KES 7,000 – 9,500 · USD 100 – 200',
     );
   });
 
-  it('is empty when the rent is on interest', () => {
-    expect(formatRent({ ranges: [], rentOnInterest: true })).toBe('');
+  it('is empty when there is no range', () => {
+    expect(formatRent({ ranges: [] })).toBe('');
   });
 });
 

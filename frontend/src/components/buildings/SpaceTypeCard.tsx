@@ -92,16 +92,12 @@ export function SpaceTypeCard({ spaceType, canCall, onCall }: SpaceTypeCardProps
           </div>
 
           <div className="shrink-0 text-right">
-            {spaceType.rentOnInterest || spaceType.rentAmount === null ? (
-              <p className="text-sm font-semibold text-foreground">{t('card.rentOnInterest')}</p>
-            ) : (
-              <p className="flex items-baseline justify-end gap-1">
-                <span className="text-base font-semibold tracking-tight tabular-nums text-foreground">
-                  {formatMoney(spaceType.currency.code, spaceType.rentAmount)}
-                </span>
-                <span className="text-xs text-muted-foreground">{t('card.perMonth')}</span>
-              </p>
-            )}
+            <p className="flex items-baseline justify-end gap-1">
+              <span className="text-base font-semibold tracking-tight tabular-nums text-foreground">
+                {formatMoney(spaceType.currency.code, spaceType.rentAmount)}
+              </span>
+              <span className="text-xs text-muted-foreground">{t('card.perMonth')}</span>
+            </p>
           </div>
         </div>
       </div>

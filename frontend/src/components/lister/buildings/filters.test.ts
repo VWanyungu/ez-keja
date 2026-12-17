@@ -7,7 +7,6 @@ const spaceType = (overrides: Partial<MyBuildingSpaceType> = {}): MyBuildingSpac
   name: 'Bedsitter',
   categoryId: 'c',
   sizeSqm: 20,
-  rentMode: 'fixed',
   rentAmount: 9000,
   currencyId: 'kes',
   depositAmount: 9000,

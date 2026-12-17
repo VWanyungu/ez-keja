@@ -55,33 +55,25 @@ export function toBuildingInput(values: BuildingFormValues): BuildingInput | nul
 }
 
 export function createSpaceTypeSchema(t: Translate) {
-  return z
-    .object({
-      name: z.string().trim().min(1, t('form.required')).max(100, t('lister.editor.error.spaceNameTooLong')),
-      categoryId: z.string().min(1, t('lister.editor.error.categoryRequired')),
-      sizeSqm: z.number(t('lister.editor.error.sizeInvalid')).positive(t('lister.editor.error.sizeInvalid')).max(MAX_SIZE_SQM, t('lister.editor.error.sizeInvalid')).nullable(),
-      rentMode: z.enum(['fixed', 'on_interest']),
-      rentAmount: z.number(t('lister.editor.error.rentRequired')).positive(t('lister.editor.error.rentRequired')).max(MAX_MONEY, t('lister.editor.error.rentRequired')).nullable(),
-      currencyId: z.string().min(1, t('lister.editor.error.currencyRequired')),
-      depositAmount: z.number(t('lister.editor.error.amountInvalid')).min(0, t('lister.editor.error.amountInvalid')).max(MAX_MONEY, t('lister.editor.error.amountInvalid')),
-      vacantCount: z.number(t('lister.editor.error.countInvalid')).int(t('lister.editor.error.countInvalid')).min(0, t('lister.editor.error.countInvalid')).max(MAX_VACANT_COUNT, t('lister.editor.error.countInvalid')),
-    })
-    .superRefine((v, ctx) => {
-      if (v.rentMode === 'fixed' && v.rentAmount === null) {
-        ctx.addIssue({ code: 'custom', path: ['rentAmount'], message: t('lister.editor.error.rentRequired') });
-      }
-    });
+  return z.object({
+    name: z.string().trim().min(1, t('form.required')).max(100, t('lister.editor.error.spaceNameTooLong')),
+    categoryId: z.string().min(1, t('lister.editor.error.categoryRequired')),
+    sizeSqm: z.number(t('lister.editor.error.sizeInvalid')).positive(t('lister.editor.error.sizeInvalid')).max(MAX_SIZE_SQM, t('lister.editor.error.sizeInvalid')).nullable(),
+    rentAmount: z.number(t('lister.editor.error.rentRequired')).positive(t('lister.editor.error.rentRequired')).max(MAX_MONEY, t('lister.editor.error.rentRequired')),
+    currencyId: z.string().min(1, t('lister.editor.error.currencyRequired')),
+    depositAmount: z.number(t('lister.editor.error.amountInvalid')).min(0, t('lister.editor.error.amountInvalid')).max(MAX_MONEY, t('lister.editor.error.amountInvalid')),
+    vacantCount: z.number(t('lister.editor.error.countInvalid')).int(t('lister.editor.error.countInvalid')).min(0, t('lister.editor.error.countInvalid')).max(MAX_VACANT_COUNT, t('lister.editor.error.countInvalid')),
+  });
 }
 
 export type SpaceTypeFormValues = z.infer<ReturnType<typeof createSpaceTypeSchema>>;
 
-/** Everything but the vacant count, which has its own endpoints once the space type exists. Rent on interest has no amount. */
+/** Everything but the vacant count, which has its own endpoints once the space type exists. */
 export function toSpaceTypeInput(values: SpaceTypeFormValues): SpaceTypeInput {
   return {
     name: values.name,
     categoryId: values.categoryId,
-    rentMode: values.rentMode,
-    rentAmount: values.rentMode === 'fixed' ? values.rentAmount : null,
+    rentAmount: values.rentAmount,
     currencyId: values.currencyId,
     depositAmount: values.depositAmount,
     sizeSqm: values.sizeSqm,

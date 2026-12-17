@@ -14,11 +14,10 @@ interface ListingPreviewProps {
   verified: boolean;
 }
 
-/** "KES 7,000 – 9,500", one range per currency; empty when no space type shows a rent. */
+/** "KES 7,000 – 9,500", one range per currency; empty when there is no space type yet. */
 function rentRange(spaceTypes: SpaceType[], currencyCodes: Record<string, string>): string {
   const byCurrency = new Map<string, number[]>();
   for (const s of spaceTypes) {
-    if (s.rentMode !== 'fixed' || s.rentAmount === null) continue;
     byCurrency.set(s.currencyId, [...(byCurrency.get(s.currencyId) ?? []), s.rentAmount]);
   }
   return [...byCurrency]

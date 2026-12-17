@@ -58,7 +58,6 @@ describe('space type schema', () => {
     name: 'Bedsitter A',
     categoryId: 'cat-1',
     sizeSqm: 24,
-    rentMode: 'fixed',
     rentAmount: 9500,
     currencyId: 'cur-1',
     depositAmount: 9500,
@@ -69,10 +68,10 @@ describe('space type schema', () => {
     expect(schema.safeParse(valid).success).toBe(true);
   });
 
-  it('needs a rent above zero when the rent is shown, and none when it is on interest', () => {
+  it('needs a rent above zero', () => {
     expect(schema.safeParse({ ...valid, rentAmount: null }).success).toBe(false);
+    expect(schema.safeParse({ ...valid, rentAmount: undefined }).success).toBe(false);
     expect(schema.safeParse({ ...valid, rentAmount: 0 }).success).toBe(false);
-    expect(schema.safeParse({ ...valid, rentMode: 'on_interest', rentAmount: null }).success).toBe(true);
   });
 
   it('rejects a negative deposit and a fractional vacant count, and lets the size stay empty', () => {
@@ -81,9 +80,9 @@ describe('space type schema', () => {
     expect(schema.safeParse({ ...valid, sizeSqm: null }).success).toBe(true);
   });
 
-  it('drops the rent amount on interest and leaves the vacant count out of the body', () => {
-    const body = toSpaceTypeInput({ ...valid, rentMode: 'on_interest' });
-    expect(body.rentAmount).toBeNull();
+  it('sends the rent and leaves the vacant count out of the body', () => {
+    const body = toSpaceTypeInput(valid);
+    expect(body.rentAmount).toBe(9500);
     expect(body).not.toHaveProperty('vacantCount');
   });
 });

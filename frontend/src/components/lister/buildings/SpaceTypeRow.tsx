@@ -73,7 +73,7 @@ export function SpaceTypeRow({ spaceType, buildingId, currencyCode, selected, on
       <div className={CELL}>
         <Caption>{t('lister.buildings.table.rentDeposit')}</Caption>
         <p className="text-[15px] font-medium leading-5 tabular-nums">
-          {spaceType.rentMode === 'fixed' && spaceType.rentAmount !== null ? money(spaceType.rentAmount) : t('lister.rent.onInterest')}
+          {money(spaceType.rentAmount)}
         </p>
         {spaceType.depositAmount > 0 && (
           <p className="mt-1 font-mono text-xs leading-4 text-muted-foreground tabular-nums">

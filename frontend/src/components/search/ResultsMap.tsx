@@ -176,7 +176,6 @@ export function ResultsMap({
     markersRef.current = [];
 
     const items = clusterBuildings(buildings, zoom);
-    const rentOnInterestLabel = t('card.rentOnInterest');
 
     for (const item of items) {
       if (item.kind === 'cluster') {
@@ -193,7 +192,7 @@ export function ResultsMap({
       } else {
         const b = item.building;
         const active = b.id === hoveredBuildingId || b.id === selectedId;
-        const el = buildPinElement(formatPinPrice(b, rentOnInterestLabel), active);
+        const el = buildPinElement(formatPinPrice(b), active);
         el.addEventListener('mouseenter', () => onHoverBuilding?.(b.id));
         el.addEventListener('mouseleave', () => onHoverBuilding?.(null));
         el.addEventListener('click', (e) => {
@@ -275,7 +274,7 @@ export function ResultsMap({
                 <span className="truncate">{selectedBuilding.area.name}</span>
               </p>
               <p className="mt-1 text-xs font-semibold text-primary dark:text-primary-bright">
-                {formatRent(selectedBuilding.rent) || t('card.rentOnInterest')}
+                {formatRent(selectedBuilding.rent)}
               </p>
             </div>
             <button

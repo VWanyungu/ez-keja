@@ -22,8 +22,8 @@ export interface BuildingCard {
   area: { id: string; name: string };
   location: { latitude: number; longitude: number };
   coverPhoto: PhotoUrls | null;
-  /** One range per currency; `rentOnInterest` is true when no Vacant type shows a rent. */
-  rent: { ranges: RentRange[]; rentOnInterest: boolean };
+  /** One range per currency over the Vacant space types. */
+  rent: { ranges: RentRange[] };
   management: { type: ManagementType; name: string | null; profileUserId: string | null };
   /** The lister's account and the building are separate indicators (FR-VER-005). */
   verification: { account: string; building: string };

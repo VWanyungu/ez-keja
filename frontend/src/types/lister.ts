@@ -3,7 +3,6 @@
 
 export type BuildingStatus = 'draft' | 'pending' | 'published' | 'suspended' | 'withdrawn';
 export type ManagementType = 'agent' | 'landlord';
-export type RentMode = 'fixed' | 'on_interest';
 /** `not_applicable` is a Fully let space type: it has no freshness to speak of. */
 export type Freshness = 'fresh' | 'may_be_outdated' | 'not_applicable';
 export type VerificationStatus = 'unverified' | 'pending' | 'verified' | 'rejected' | 'revoked';
@@ -19,8 +18,7 @@ export interface MyBuildingSpaceType {
   name: string;
   categoryId: string;
   sizeSqm: number | null;
-  rentMode: RentMode;
-  rentAmount: number | null;
+  rentAmount: number;
   currencyId: string;
   depositAmount: number;
   vacantCount: number;
@@ -54,9 +52,8 @@ export interface SpaceType {
   name: string;
   categoryId: string;
   sizeSqm: number | null;
-  rentMode: RentMode;
   currencyId: string;
-  rentAmount: number | null;
+  rentAmount: number;
   depositAmount: number;
   vacantCount: number;
   lastConfirmedAt: string;

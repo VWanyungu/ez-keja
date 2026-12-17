@@ -221,19 +221,17 @@ export default function BuildingDetailPage() {
                 />
               )}
 
-              <DetailPill
-                icon={
-                  <svg viewBox="0 0 20 20" fill="none" className="size-5">
-                    <rect x="2.8" y="4.8" width="14.4" height="10.4" rx="2" stroke="currentColor" strokeWidth="1.4" />
-                    <circle cx="10" cy="10" r="2.1" stroke="currentColor" strokeWidth="1.4" />
-                  </svg>
-                }
-                text={
-                  starting
-                    ? t('building.startingFrom', { amount: formatMoney(starting.currencyCode, starting.amount) })
-                    : t('card.rentOnInterest')
-                }
-              />
+              {starting && (
+                <DetailPill
+                  icon={
+                    <svg viewBox="0 0 20 20" fill="none" className="size-5">
+                      <rect x="2.8" y="4.8" width="14.4" height="10.4" rx="2" stroke="currentColor" strokeWidth="1.4" />
+                      <circle cx="10" cy="10" r="2.1" stroke="currentColor" strokeWidth="1.4" />
+                    </svg>
+                  }
+                  text={t('building.startingFrom', { amount: formatMoney(starting.currencyCode, starting.amount) })}
+                />
+              )}
             </div>
           </div>
 

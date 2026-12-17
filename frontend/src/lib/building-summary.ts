@@ -39,12 +39,12 @@ export function startingRentLabel(spaceTypes: readonly PublicSpaceType[]): {
   currencyCode: string;
   amount: number;
 } | null {
-  const vacantFixed = spaceTypes.filter((s) => !s.fullyLet && !s.rentOnInterest && s.rentAmount !== null);
-  if (vacantFixed.length === 0) return null;
-  const kes = vacantFixed.filter((s) => s.currency.code === 'KES');
-  const pool = kes.length > 0 ? kes : vacantFixed;
-  const min = pool.reduce((best, cur) => (cur.rentAmount! < best.rentAmount! ? cur : best));
-  return { currencyCode: min.currency.code, amount: min.rentAmount! };
+  const vacant = spaceTypes.filter((s) => !s.fullyLet);
+  if (vacant.length === 0) return null;
+  const kes = vacant.filter((s) => s.currency.code === 'KES');
+  const pool = kes.length > 0 ? kes : vacant;
+  const min = pool.reduce((best, cur) => (cur.rentAmount < best.rentAmount ? cur : best));
+  return { currencyCode: min.currency.code, amount: min.rentAmount };
 }
 
 export function formatMoney(currencyCode: string, amount: number): string {

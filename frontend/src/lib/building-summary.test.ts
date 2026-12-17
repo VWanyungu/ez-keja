@@ -15,7 +15,6 @@ function makeSpaceType(overrides: Partial<PublicSpaceType> = {}): PublicSpaceTyp
     category: { id: 'cat-1', code: 'bedsitter', nameEn: 'Bedsitter', nameSw: 'Bedsitter' },
     sizeSqm: 26,
     currency: { id: 'cur-kes', code: 'KES' },
-    rentOnInterest: false,
     rentAmount: 7500,
     depositAmount: 7500,
     vacantCount: 2,
@@ -29,10 +28,9 @@ function makeSpaceType(overrides: Partial<PublicSpaceType> = {}): PublicSpaceTyp
 }
 
 describe('startingRentLabel', () => {
-  it('picks the lowest vacant KES rent and ignores fully-let or on-interest types', () => {
+  it('picks the lowest vacant KES rent and ignores fully-let types', () => {
     const types = [
       makeSpaceType({ id: 'let', rentAmount: 3000, vacantCount: 0, fullyLet: true }),
-      makeSpaceType({ id: 'ask', rentAmount: null, rentOnInterest: true }),
       makeSpaceType({ id: 'usd', currency: { id: 'usd', code: 'USD' }, rentAmount: 50 }),
       makeSpaceType({ id: 'kes-hi', rentAmount: 12000 }),
       makeSpaceType({ id: 'kes-lo', rentAmount: 7000 }),
@@ -40,8 +38,8 @@ describe('startingRentLabel', () => {
     expect(startingRentLabel(types)).toEqual({ currencyCode: 'KES', amount: 7000 });
   });
 
-  it('returns null when no vacant fixed-rent space type exists', () => {
-    expect(startingRentLabel([makeSpaceType({ rentOnInterest: true, rentAmount: null })])).toBeNull();
+  it('returns null when every space type is Fully let', () => {
+    expect(startingRentLabel([makeSpaceType({ vacantCount: 0, fullyLet: true })])).toBeNull();
   });
 });
 
