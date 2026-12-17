@@ -1241,7 +1241,7 @@ Point-in-time freshness cannot be reconstructed cheaply from current state, so a
 
 Constraints: a unique **expression index** `ux_snapshots_key` on `(snapshot_date, metric_code, COALESCE(area_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(category_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(management_type, ''))`. Weekly history is filterable by area, category and management type (FR-RPT-001); the lister filter applies to live metrics only (ASM-15, review R-19). Foreign-key indexes: `ix_snapshots_area_id`, `ix_snapshots_category_id`.
 
-### 5.8 Release 2 [REQ SRS §6.12 to §6.19; decisions D-34 to D-41; designs in `Documentation/architecture/release2/`]
+### 5.8 Release 2 [REQ SRS §6.12 to §6.22; decisions D-34 to D-41; designs in `Documentation/architecture/release2/`]
 
 Built in 18 migrations (`20261219080029` to `20261219180061`, in the order of `release2/00-reconciliation.md` §4.1). They add 27 tables, two views and three triggers (T9 to T11; T2 also covers five more tables), and change ten existing tables (§5.1 to §5.6 carry a "Release 2" note where a table changed). Conventions are unchanged: `app_uuidv7()` keys, `timestamptz`, text plus named `CHECK`, `RESTRICT` foreign keys, every foreign key indexed, no application `DELETE` (status columns instead). Two differences from the rest of the schema:
 
@@ -1349,7 +1349,7 @@ Capacity of the Azkeja agents (`profiles.agent_type = 'agent'`, checked by the s
 ##### `assisted_search_terms` append-only
 Versioned terms. A hunter must send the `termsId` they were shown; a newer version answers 409 `TERMS_OUTDATED`.
 
-Columns: `id`, `version` (text, **UQ** `ux_terms_version`, 1 to 40), `price_kes`, `refund_kes` (integers), `max_viewings` (smallint, 1 to 20), `window_days` (smallint, 1 to 60), `body_en`, `body_sw` (text), `effective_at` (`now()`), `published_by` (FK → `auth_users(id)`, null), `created_at`. `ck_ast_amounts`: `price_kes > 0 AND refund_kes > 0 AND refund_kes < price_kes`. Indexes `ix_ast_published_by`, `ix_ast_effective`.
+Columns: `id`, `version` (text, **UQ** `ux_terms_version`, 1 to 40), `price_kes`, `refund_kes` (integers), `max_viewings` (smallint, 1 to 20), `window_days` (smallint, 1 to 60), `body_en`, `body_sw` (text), `effective_at` (`now()`), `published_by` (FK → `auth_users(id)`, null), `created_at`. `ck_ast_amounts`: `price_kes > 0 AND refund_kes > 0 AND refund_kes < price_kes`. Indexes `ix_ast_published_by`, `ix_ast_effective`. Seed `09_release2_money_settings.ts` inserts version `2026-12` (KES 1,500, refund KES 1,000, 3 viewings, 7 days, English and Kiswahili text); an Admin publishes later versions.
 
 ##### `assisted_searches`
 | Column | Type | Null | Default | Rules / notes |
