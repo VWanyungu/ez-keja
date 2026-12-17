@@ -7,6 +7,7 @@ import { outdatedSql } from '../../lib/freshness.js';
 import { generateUuidV7 } from '../../lib/uuid.js';
 import { expireViewings } from './expire-viewings.js';
 import { sendReminders } from './reminders.js';
+import { grantListerRole } from '../auth/test-support.js';
 
 setDefaultTimeout(60_000);
 
@@ -58,11 +59,12 @@ async function register(email: string, role: 'client' | 'landlord' | 'agent'): P
     email,
     password: 'password123',
     displayName: email.split('@')[0],
-    role,
     privacyNoticeAccepted: true,
   });
   expect(res.status).toBe(201);
-  return { id: res.body.data.user.id, token: res.body.data.tokens.accessToken };
+  const account = { id: res.body.data.user.id as string, token: res.body.data.tokens.accessToken as string };
+  if (role !== 'client') await grantListerRole(account.id, role);
+  return account;
 }
 
 async function loginAdmin(): Promise<Account> {

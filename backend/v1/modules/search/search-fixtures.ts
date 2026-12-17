@@ -13,6 +13,7 @@ import { closeAuthPool } from '../../lib/auth.js';
 import { setCloudinaryClient } from '../../lib/cloudinary.js';
 import { generateUuidV7 } from '../../lib/uuid.js';
 import { createFakeCloudinary } from '../files/fake-cloudinary.js';
+import { grantListerRole } from '../auth/test-support.js';
 
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are asserted field by field
 export type Body = any;
@@ -73,11 +74,11 @@ export async function register(
     email,
     password: 'password123',
     displayName: email.split('@')[0],
-    role,
     privacyNoticeAccepted: true,
   });
   expect(res.status).toBe(201);
   const account = { id: res.body.data.user.id as string, token: res.body.data.tokens.accessToken as string };
+  if (role !== 'client') await grantListerRole(account.id, role);
   if (phone) await db('profiles').where({ user_id: account.id }).update({ phone });
   return account;
 }

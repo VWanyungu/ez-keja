@@ -21,6 +21,27 @@ bun run dev              # http://localhost:3000, /health answers without the ap
 
 All API routes except `/health` and Better Auth's `/api/auth/*` need the header `api-v: v1`.
 
+## Accounts: who can register
+
+Public `POST /auth/register` creates **hunters** (role `client`) only; sending `role` or `agentType` is a
+`400 ROLE_NOT_ALLOWED`. Landlords, agents, caretakers and admins are onboarded by an admin through invites
+(`admin_invites`, which now carry the account `role`: `landlord`, `agent`, `caretaker` or `admin`):
+
+1. An admin (session or bearer token with the `admin` role) calls `POST /admin/invites` with
+   `{ "email", "displayName", "role", "expiresInHours"? }` (default 72 h, max 168 h). The invitee gets an
+   e-mail with a link to `FRONTEND_URL/accept-invite/<token>`; the response also returns the token, as a
+   fallback if the mail fails. `GET /admin/invites` lists invites, `POST /admin/invites/:id/revoke` withdraws a
+   pending one.
+2. The invitee's page calls `GET /auth/admin-invites/:token` (e-mail, name, role, current privacy notice), then
+   `POST /auth/admin-invites/accept` with `{ token, password, displayName?, phone?, language, privacyNoticeAccepted: true }`.
+   That creates the account with the invited role, records consent, marks the invite used, and signs the
+   person in (session cookie, access token, `khunt_refresh` cookie).
+3. Landlord gets roles `client` + `landlord`; agent and caretaker get `client` + `agent` with agent type
+   `agent` or `caretaker`; admin gets `admin`. Invites are single use, expire, can be revoked, store only a
+   SHA-256 of the token, and every create, revoke and accept is in `audit_log`.
+
+Accounts that already exist can still be given a role with `POST /admin/users/:id/roles`.
+
 ## Configuration
 
 Every variable the code reads is in `.envExample` with a comment (a test fails if one is missing).

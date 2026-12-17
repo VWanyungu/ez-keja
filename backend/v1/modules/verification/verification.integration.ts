@@ -7,6 +7,7 @@ import { setCloudinaryClient } from '../../lib/cloudinary.js';
 import { mailTestAddress } from '../../lib/mail-test-address.js';
 import { generateUuidV7 } from '../../lib/uuid.js';
 import { PDF_BYTES, createFakeCloudinary } from '../files/fake-cloudinary.js';
+import { grantListerRole } from '../auth/test-support.js';
 
 const fake = createFakeCloudinary();
 let server: Server;
@@ -63,11 +64,11 @@ async function register(role: 'client' | 'landlord' | 'agent', phone?: string): 
     email,
     password: 'password123',
     displayName: `User ${emailSeq}`,
-    role,
     privacyNoticeAccepted: true,
   });
   expect(res.status).toBe(201);
   const account = { id: res.body.data.user.id as string, token: res.body.data.tokens.accessToken as string };
+  if (role !== 'client') await grantListerRole(account.id, role);
   if (phone) await db('profiles').where({ user_id: account.id }).update({ phone });
   return account;
 }

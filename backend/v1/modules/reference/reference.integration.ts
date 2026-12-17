@@ -56,7 +56,6 @@ describe('Reference data & settings (PostgreSQL integration)', () => {
         email: 'ref-client@example.com',
         password: 'password123',
         displayName: 'Ref Client',
-        role: 'client',
         privacyNoticeAccepted: true,
       }),
     });

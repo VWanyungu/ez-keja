@@ -4,6 +4,7 @@ import { createApp } from '../../../app.js';
 import db, { closeDb } from '../../db/knex.js';
 import { closeAuthPool } from '../../lib/auth.js';
 import { generateUuidV7 } from '../../lib/uuid.js';
+import { grantListerRole } from '../auth/test-support.js';
 
 let server: Server;
 let baseUrl: string;
@@ -53,11 +54,12 @@ async function register(email: string, role: 'client' | 'landlord' | 'agent'): P
     email,
     password: 'password123',
     displayName: email.split('@')[0],
-    role,
     privacyNoticeAccepted: true,
   });
   expect(res.status).toBe(201);
-  return { id: res.body.data.user.id, token: res.body.data.tokens.accessToken };
+  const account = { id: res.body.data.user.id as string, token: res.body.data.tokens.accessToken as string };
+  if (role !== 'client') await grantListerRole(account.id, role);
+  return account;
 }
 
 async function loginAdmin(): Promise<Account> {

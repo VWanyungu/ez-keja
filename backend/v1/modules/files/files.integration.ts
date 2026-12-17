@@ -7,6 +7,7 @@ import { setCloudinaryClient } from '../../lib/cloudinary.js';
 import { generateUuidV7 } from '../../lib/uuid.js';
 import { JPEG_BYTES, PDF_BYTES, PNG_BYTES, createFakeCloudinary } from './fake-cloudinary.js';
 import { purgeFiles } from './purge.js';
+import { grantListerRole } from '../auth/test-support.js';
 
 const fake = createFakeCloudinary();
 let server: Server;
@@ -42,12 +43,12 @@ async function register(email: string, role: 'client' | 'landlord') {
       email,
       password: 'password123',
       displayName: email.split('@')[0],
-      role,
       privacyNoticeAccepted: true,
     }),
   });
   expect(res.status).toBe(201);
   const body = await json<{ data: { user: { id: string }; tokens: { accessToken: string } } }>(res);
+  if (role !== 'client') await grantListerRole(body.data.user.id, role);
   return { id: body.data.user.id, token: body.data.tokens.accessToken };
 }
 
