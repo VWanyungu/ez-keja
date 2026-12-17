@@ -40,6 +40,10 @@ export const enVideos = {
   'videos.status.removed': 'Removed',
   'videos.status.processingHint': 'This page updates by itself. Processing takes a few minutes.',
   'videos.status.failedDefault': 'The video could not be processed. Remove it and upload a new one.',
+  'videos.fail.too_large': 'The file was too large. Remove it and upload a smaller one.',
+  'videos.fail.unsupported_type': 'The file was not an MP4 or MOV video. Remove it and upload a new one.',
+  'videos.fail.too_long': 'The video was too long. Trim it, then upload it again.',
+  'videos.fail.unreadable': 'The video could not be read. Remove it and upload a new one.',
 
   // Upload form
   'videos.upload.title': 'Add a video',
@@ -113,6 +117,10 @@ export const swVideos = {
   'videos.status.removed': 'Imeondolewa',
   'videos.status.processingHint': 'Ukurasa huu hujisasisha wenyewe. Maandalizi huchukua dakika chache.',
   'videos.status.failedDefault': 'Video haikuweza kuandaliwa. Iondoe kisha pakia mpya.',
+  'videos.fail.too_large': 'Faili ilikuwa kubwa mno. Iondoe kisha pakia ndogo zaidi.',
+  'videos.fail.unsupported_type': 'Faili haikuwa video ya MP4 au MOV. Iondoe kisha pakia mpya.',
+  'videos.fail.too_long': 'Video ilikuwa ndefu mno. Ifupishe kisha ipakie tena.',
+  'videos.fail.unreadable': 'Video haikuweza kusomwa. Iondoe kisha pakia mpya.',
 
   // Upload form
   'videos.upload.title': 'Ongeza video',

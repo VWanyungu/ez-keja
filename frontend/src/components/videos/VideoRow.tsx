@@ -4,12 +4,24 @@ import { Pill, type PillProps } from '@/components/lister/Pill';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLanguage } from '@/hooks/use-language';
+import type { MessageKey } from '@/i18n/messages';
 import { cn } from '@/lib/utils';
 import type { ManagedVideo, VideoStatus } from '@/types/videos';
 import { formatDuration, formatFilmed } from './file-checks';
 import { VideoPlayer } from './VideoPlayer';
 
 const TONE: Record<VideoStatus, NonNullable<PillProps['tone']>> = { uploading: 'neutral', processing: 'amber', ready: 'teal', failed: 'red', removed: 'neutral' };
+
+const FAIL_KEYS = {
+  too_large: 'videos.fail.too_large',
+  unsupported_type: 'videos.fail.unsupported_type',
+  too_long: 'videos.fail.too_long',
+  unreadable: 'videos.fail.unreadable',
+} as const satisfies Record<string, MessageKey>;
+
+/** The backend stores a code; anything else it adds later falls back to the generic sentence. */
+const failText = (code: string | null, t: (key: MessageKey) => string) =>
+  t(code && code in FAIL_KEYS ? FAIL_KEYS[code as keyof typeof FAIL_KEYS] : 'videos.status.failedDefault');
 
 interface VideoRowProps {
   video: ManagedVideo;
@@ -32,7 +44,7 @@ export function VideoRow({ video, unitName, canRemove, requireReason, removing, 
   const title = video.title?.trim() || t('videos.untitled');
   const filmed = formatFilmed(video.recordedAt, language);
   const meta = [video.durationSeconds != null && formatDuration(video.durationSeconds), unitName && t('videos.manage.unit', { name: unitName }), filmed && t('videos.filmed', { date: filmed })].filter(Boolean);
-  const detail = video.status === 'failed' ? (video.failReason ?? t('videos.status.failedDefault')) : video.status === 'processing' ? t('videos.status.processingHint') : null;
+  const detail = video.status === 'failed' ? failText(video.failReason, t) : video.status === 'processing' ? t('videos.status.processingHint') : null;
 
   return (
     <li className="flex flex-col gap-3 rounded-2xl bg-muted/60 p-3 sm:p-4">

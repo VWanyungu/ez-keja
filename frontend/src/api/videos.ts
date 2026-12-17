@@ -18,7 +18,7 @@ export const createVideo = (buildingId: string, input: CreateVideoInput) =>
 /** Tells the API the bytes are in storage; it checks them, then processes (202 `processing`, or `ready` in dev). */
 export const completeVideo = (videoId: string) => api<ManagedVideo>(`/videos/${videoId}/complete`, json('POST'));
 
-export const removeVideo = (videoId: string, reason: string) => api<void>(`/videos/${videoId}`, json('DELETE', { reason }));
+export const removeVideo = (videoId: string, reason: string) => api<{ id: string; removedAt: string }>(`/videos/${videoId}`, json('DELETE', { reason }));
 
 /**
  * Sends the file straight to storage with the ticket's method, headers or form fields, reporting progress (0 to 1).
@@ -39,7 +39,7 @@ export function putToTicket(ticket: UploadTicket, file: File, onProgress: (fract
 
     if (ticket.method === 'POST') {
       const form = new FormData();
-      for (const [name, value] of Object.entries(ticket.fields ?? {})) form.append(name, value);
+      for (const [name, value] of Object.entries(ticket.fields ?? {})) form.append(name, String(value));
       form.append('file', file); // storage providers expect the file field last
       xhr.send(form);
     } else {

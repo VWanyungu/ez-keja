@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ListerHero } from '@/components/lister/ListerHero';
 import { Bezel } from '@/components/lister/Bezel';
@@ -14,6 +15,8 @@ import { useSession } from '@/hooks/queries/use-session';
 import { useManagedVideos, useRemoveVideo } from '@/hooks/queries/use-videos';
 import { useLanguage } from '@/hooks/use-language';
 
+const STALE_UPLOAD_MS = 60 * 60 * 1000;
+
 /**
  * `/lister/buildings/:buildingId/videos`. Agents and Admins add and remove tours; a landlord only watches them (BR9).
  * The API enforces the same rule, this page only spares the others a form that would be refused.
@@ -25,11 +28,15 @@ export default function BuildingVideosPage() {
   const building = useBuildingDetail(buildingId);
   const videos = useManagedVideos(buildingId);
   const remove = useRemoveVideo(buildingId);
+  const [now] = useState(() => Date.now());
 
   const isAdmin = user?.roles.includes('admin') ?? false;
-  const canEdit = isAdmin || (user?.roles.includes('agent') ?? false);
+  // Mirrors the API (BR9): Admins and agents upload, caretakers and landlords only watch. `agentType` comes with GET /me.
+  const agentType = (user as { agentType?: string | null } | null)?.agentType;
+  const canEdit = isAdmin || (user?.roles.includes('agent') === true && agentType === 'agent');
   const units = building.data?.spaceTypes.filter((s) => s.removedAt === null) ?? [];
-  const used = videos.data?.filter((v) => v.status !== 'failed' && v.status !== 'removed').length ?? 0;
+  // What the API counts toward the cap: an upload nobody finished within the hour no longer does.
+  const used = videos.data?.filter((v) => ['processing', 'ready'].includes(v.status) || (v.status === 'uploading' && now - Date.parse(v.createdAt) < STALE_UPLOAD_MS)).length ?? 0;
 
   return (
     <>

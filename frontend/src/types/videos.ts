@@ -22,7 +22,7 @@ export interface ManagedVideo {
   title: string | null;
   spaceTypeId: string | null;
   status: VideoStatus;
-  /** Why it is `failed` (a sentence for the uploader), else null. */
+  /** Why it is `failed`, as a code (too_large, unsupported_type, too_long, unreadable, transcode_failed, poster_failed, processing_failed), else null. */
   failReason: string | null;
   durationSeconds: number | null;
   recordedAt: string | null;
@@ -38,7 +38,9 @@ export interface UploadTicket {
   method: 'PUT' | 'POST';
   url: string;
   headers?: Record<string, string>;
-  fields?: Record<string, string>;
+  fields?: Record<string, string | number>;
+  expiresAt?: string;
+  maxBytes?: number;
 }
 
 export interface CreateVideoResult {
