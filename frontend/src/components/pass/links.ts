@@ -5,7 +5,12 @@ import type { PassFeature } from '@/types/pass';
  * control characters (a tab or newline is stripped by URL parsers, which turns `/\t/host` into `//host`). Else `fallback`.
  */
 export function safeReturnTo(value: string | null | undefined, fallback = '/'): string {
-  return value && /^\/(?![/\\])[^\\\u0000-\u001f\u007f]*$/.test(value) ? value : fallback;
+  if (!value || !value.startsWith('/') || value.startsWith('//')) return fallback;
+  for (const ch of value) {
+    const code = ch.charCodeAt(0);
+    if (ch === '\\' || code < 0x20 || code === 0x7f) return fallback;
+  }
+  return value;
 }
 
 export function passPath(returnTo?: string, feature?: PassFeature): string {
