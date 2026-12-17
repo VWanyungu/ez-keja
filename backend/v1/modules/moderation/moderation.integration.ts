@@ -129,7 +129,7 @@ async function newBuilding(o: { name: string; maintainers: Account[]; contact?: 
   if (o.contact) await db('buildings').where({ id: b.id }).update({ contact_user_id: o.contact.id });
   const [st] = await db('space_types')
     .insert({
-      building_id: b.id, name: 'Studio', category_id: categoryId, rent_mode: 'fixed', rent_amount: 15000, currency_id: currencyId,
+      building_id: b.id, name: 'Studio', category_id: categoryId, rent_amount: 15000, currency_id: currencyId,
       deposit_amount: 15000, vacant_count: 2, created_by: lister.id,
     })
     .returning('id');

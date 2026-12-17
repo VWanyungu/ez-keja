@@ -19,10 +19,10 @@ export interface UpdatedCursor {
   t: string;
   id: string;
 }
-/** Rent sort: the building's lowest Vacant rent as `numeric` text, or null when it has none. */
+/** Rent sort: the building's lowest Vacant rent as `numeric` text. */
 export interface RentCursor {
   kind: 'rent';
-  r: string | null;
+  r: string;
   id: string;
 }
 export type SearchCursor = UpdatedCursor | RentCursor;
@@ -42,7 +42,6 @@ export interface SearchFilters {
   currencyId: string | null;
   rentMin: number | null;
   rentMax: number | null;
-  includeRentOnInterest: boolean;
   management: ManagementType | null;
   verifiedOnly: boolean;
   sort: SearchSort;
@@ -52,7 +51,7 @@ export interface SearchFilters {
 
 const ALLOWED_QUERY = [
   'areaId', 'q', 'lat', 'lng', 'radiusKm', 'categoryId', 'currencyId', 'rentMin', 'rentMax',
-  'includeRentOnInterest', 'management', 'verifiedOnly', 'sort', 'limit', 'cursor',
+  'management', 'verifiedOnly', 'sort', 'limit', 'cursor',
 ] as const;
 
 const NUMBER_TEXT = /^-?\d+(\.\d+)?$/;
@@ -94,9 +93,8 @@ export const encodeRentCursor = (cursor: Omit<RentCursor, 'kind'>): string =>
 function decodeRentCursor(value: string): RentCursor {
   try {
     const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as { r?: unknown; id?: unknown };
-    const rentOk = parsed.r === null || (typeof parsed.r === 'string' && RENT_TEXT.test(parsed.r));
-    if (rentOk && typeof parsed.id === 'string' && isUuid(parsed.id)) {
-      return { kind: 'rent', r: parsed.r as string | null, id: parsed.id };
+    if (typeof parsed.r === 'string' && RENT_TEXT.test(parsed.r) && typeof parsed.id === 'string' && isUuid(parsed.id)) {
+      return { kind: 'rent', r: parsed.r, id: parsed.id };
     }
   } catch {
     // fall through to the 400 below
@@ -134,8 +132,7 @@ export function parseSearchQuery(query: Record<string, unknown>): SearchFilters 
   const currencyId = uuid(query.currencyId, 'currencyId');
   const rentMin = number(query.rentMin, 'rentMin', 0, MAX_RENT);
   const rentMax = number(query.rentMax, 'rentMax', 0, MAX_RENT);
-  const includeRentOnInterest = flag(query.includeRentOnInterest, 'includeRentOnInterest');
-  if (!currencyId && (rentMin !== null || rentMax !== null || includeRentOnInterest)) {
+  if (!currencyId && (rentMin !== null || rentMax !== null)) {
     throw badRequest('Rent filters need "currencyId": rent is compared in one currency.', {
       code: 'CURRENCY_REQUIRED',
     });
@@ -183,7 +180,6 @@ export function parseSearchQuery(query: Record<string, unknown>): SearchFilters 
     currencyId,
     rentMin,
     rentMax,
-    includeRentOnInterest,
     management: (managementText as ManagementType | undefined) ?? null,
     verifiedOnly: flag(query.verifiedOnly, 'verifiedOnly'),
     sort,

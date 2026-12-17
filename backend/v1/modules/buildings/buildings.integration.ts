@@ -135,7 +135,6 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
   const spaceTypeBody = (name: string, extra: Record<string, unknown> = {}) => ({
     name,
     categoryId,
-    rentMode: 'fixed',
     rentAmount: 15000,
     currencyId,
     depositAmount: 15000,
@@ -459,13 +458,12 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
       id = await createBuilding(landlord.token);
     });
 
-    it('creates fixed and on-interest space types, each with a deposit, and logs a created event', async () => {
+    it('creates space types, each with a rent and a deposit, and logs a created event', async () => {
       const res = await call('POST', `/buildings/${id}/space-types`, landlord.token, spaceTypeBody('Bedsitter · Type A', { sizeSqm: 18.5 }));
       expect(res.status).toBe(201);
       typeId = res.body.data.id;
       expect(res.body.data).toMatchObject({
         name: 'Bedsitter · Type A',
-        rentMode: 'fixed',
         rentAmount: 15000,
         depositAmount: 15000,
         sizeSqm: 18.5,
@@ -481,9 +479,9 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
         source: 'maintainer',
       });
 
-      const open = await call('POST', `/buildings/${id}/space-types`, landlord.token, spaceTypeBody('Office 1', { rentMode: 'on_interest', rentAmount: undefined, depositAmount: 0, vacantCount: 0 }));
+      const open = await call('POST', `/buildings/${id}/space-types`, landlord.token, spaceTypeBody('Office 1', { depositAmount: 0, vacantCount: 0 }));
       expect(open.status).toBe(201);
-      expect(open.body.data).toMatchObject({ rentMode: 'on_interest', rentAmount: null, depositAmount: 0, vacantCount: 0 });
+      expect(open.body.data).toMatchObject({ rentAmount: 15000, depositAmount: 0, vacantCount: 0 });
     });
 
     it('refuses bad input and names the field', async () => {
@@ -491,7 +489,9 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
       expect((await bad({ depositAmount: undefined })).status).toBe(400);
       expect((await bad({ depositAmount: -1 })).status).toBe(400);
       expect((await bad({ rentAmount: 0 })).status).toBe(400);
-      expect((await bad({ rentMode: 'on_interest' })).status).toBe(400);
+      expect((await bad({ rentAmount: undefined })).status).toBe(400);
+      expect((await bad({ rentAmount: null })).status).toBe(400);
+      expect((await bad({ rentMode: 'fixed' })).status).toBe(400);
       expect((await bad({ vacantCount: -1 })).status).toBe(400);
       expect((await bad({ vacantCount: 1.5 })).status).toBe(400);
       expect((await bad({ sizeSqm: 0 })).status).toBe(400);
@@ -530,14 +530,12 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
       expect(count.body.code).toBe('COUNT_NOT_EDITABLE');
     });
 
-    it('moves between rent modes by the rules and refuses a clashing rename', async () => {
-      const toInterest = await call('PATCH', `/space-types/${typeId}`, landlord.token, { version: 2, rentMode: 'on_interest' });
-      expect(toInterest.body.data).toMatchObject({ rentMode: 'on_interest', rentAmount: null, version: 3 });
-      expect((await call('PATCH', `/space-types/${typeId}`, landlord.token, { version: 3, rentMode: 'fixed' })).body.code).toBe('RENT_INVALID');
-      const toFixed = await call('PATCH', `/space-types/${typeId}`, landlord.token, { version: 3, rentMode: 'fixed', rentAmount: 9000 });
-      expect(toFixed.body.data).toMatchObject({ rentMode: 'fixed', rentAmount: 9000, version: 4 });
+    it('changes the rent, refuses to clear it, and refuses a clashing rename', async () => {
+      const rent = await call('PATCH', `/space-types/${typeId}`, landlord.token, { version: 2, rentAmount: 9000 });
+      expect(rent.body.data).toMatchObject({ rentAmount: 9000, version: 3 });
+      expect((await call('PATCH', `/space-types/${typeId}`, landlord.token, { version: 3, rentAmount: null })).status).toBe(400);
 
-      const clash = await call('PATCH', `/space-types/${typeId}`, landlord.token, { version: 4, name: 'office 1' });
+      const clash = await call('PATCH', `/space-types/${typeId}`, landlord.token, { version: 3, name: 'office 1' });
       expect(clash.status).toBe(409);
       expect(clash.body.code).toBe('NAME_TAKEN');
     });
@@ -837,7 +835,7 @@ describe('Catalogue: buildings and space types (PostgreSQL integration)', () => 
           name: 'Type A',
           vacantCount: 3,
           daysSinceConfirmed: 5,
-          rentMode: expect.any(String),
+          rentAmount: expect.any(Number),
           currencyId: expect.any(String),
           depositAmount: expect.any(Number),
         }),

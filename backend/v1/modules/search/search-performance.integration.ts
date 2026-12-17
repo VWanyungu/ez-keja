@@ -42,9 +42,9 @@ beforeAll(async () => {
     [lister.id, lister.id, `${PREFIX} %`],
   );
   await db.raw(
-    `INSERT INTO space_types (building_id, name, category_id, rent_mode, currency_id, rent_amount, deposit_amount,
+    `INSERT INTO space_types (building_id, name, category_id, currency_id, rent_amount, deposit_amount,
                              vacant_count, last_confirmed_at, created_by)
-     SELECT b.id, 'T' || g, CASE WHEN g % 2 = 0 THEN ?::uuid ELSE ?::uuid END, 'fixed',
+     SELECT b.id, 'T' || g, CASE WHEN g % 2 = 0 THEN ?::uuid ELSE ?::uuid END,
             CASE WHEN g % 3 = 0 THEN ?::uuid ELSE ?::uuid END, 5000 + (abs(hashtext(b.id::text || g)) % 60) * 500, 10000,
             abs(hashtext(g || b.id::text)) % 4, now() - (random() * 20) * interval '1 day', ?::uuid
      FROM buildings b
@@ -104,7 +104,7 @@ describe('Search performance (NFR-PRF-01)', () => {
     expect(plain.indexes.has('ix_space_types_building_vacant')).toBe(true);
     expect(plain.executionMs).toBeLessThan(500);
 
-    const filtered = await explain({ areaId, categoryId: ref.categoryA, currencyId: ref.kes, rentMin: '6000', rentMax: '30000', includeRentOnInterest: 'true', sort: 'rent_asc' });
+    const filtered = await explain({ areaId, categoryId: ref.categoryA, currencyId: ref.kes, rentMin: '6000', rentMax: '30000', sort: 'rent_asc' });
     console.log(`[perf] QP-01 with category, rent and rent sort: execution ${filtered.executionMs.toFixed(1)} ms`);
     expect(filtered.indexes.has('ix_space_types_building_vacant')).toBe(true);
     expect(filtered.executionMs).toBeLessThan(500);

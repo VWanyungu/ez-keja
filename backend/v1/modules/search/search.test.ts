@@ -21,16 +21,16 @@ const refused = (query: Record<string, string>) => {
 
 describe('parseSearchQuery', () => {
   it('defaults to newest update first with 20 per page', () => {
-    expect(parseSearchQuery({})).toMatchObject({ sort: 'updated', limit: 20, includeRentOnInterest: false, verifiedOnly: false, cursor: null });
+    expect(parseSearchQuery({})).toMatchObject({ sort: 'updated', limit: 20, verifiedOnly: false, cursor: null });
   });
 
   it('reads every filter', () => {
     const f = parseSearchQuery({
       areaId: AREA, categoryId: AREA, currencyId: CURRENCY, rentMin: '7000', rentMax: '9500.50',
-      includeRentOnInterest: 'true', management: 'agent', verifiedOnly: 'true', sort: 'rent_desc', limit: '5',
+      management: 'agent', verifiedOnly: 'true', sort: 'rent_desc', limit: '5',
     });
     expect(f).toMatchObject({
-      areaId: AREA, currencyId: CURRENCY, rentMin: 7000, rentMax: 9500.5, includeRentOnInterest: true,
+      areaId: AREA, currencyId: CURRENCY, rentMin: 7000, rentMax: 9500.5,
       management: 'agent', verifiedOnly: true, sort: 'rent_desc', limit: 5,
     });
     expect(parseSearchQuery({ lat: '-1.28', lng: '36.8', radiusKm: '2.5' }).radius).toEqual({ lat: -1.28, lng: 36.8, radiusKm: 2.5 });
@@ -51,7 +51,7 @@ describe('parseSearchQuery', () => {
 
   it('refuses rent filters without a currency, area plus radius, and a partial radius', () => {
     expect(refused({ rentMin: '1' })?.code).toBe('CURRENCY_REQUIRED');
-    expect(refused({ includeRentOnInterest: 'true' })?.code).toBe('CURRENCY_REQUIRED');
+    expect(refused({ rentMax: '1' })?.code).toBe('CURRENCY_REQUIRED');
     expect(refused({ areaId: AREA, lat: '1', lng: '1', radiusKm: '1' })?.code).toBe('AREA_OR_RADIUS');
     expect(refused({ lat: '1', radiusKm: '1' })?.code).toBe('RADIUS_INCOMPLETE');
   });
@@ -69,7 +69,7 @@ describe('parseSearchQuery', () => {
     expect(parseSearchQuery({ cursor: updated }).cursor).toEqual({ kind: 'updated', t: '2026-11-20 10:00:00.123456+00', id: BUILDING });
     const rent = encodeRentCursor({ r: '7000.00', id: BUILDING });
     expect(parseSearchQuery({ currencyId: CURRENCY, sort: 'rent_asc', cursor: rent }).cursor).toEqual({ kind: 'rent', r: '7000.00', id: BUILDING });
-    expect(parseSearchQuery({ currencyId: CURRENCY, sort: 'rent_asc', cursor: encodeRentCursor({ r: null, id: BUILDING }) }).cursor).toMatchObject({ r: null });
+    expect(refused({ currencyId: CURRENCY, sort: 'rent_asc', cursor: Buffer.from(JSON.stringify({ r: null, id: BUILDING })).toString('base64url') })?.status).toBe(400);
     expect(refused({ currencyId: CURRENCY, sort: 'rent_asc', cursor: updated })?.status).toBe(400);
     expect(refused({ cursor: rent })?.status).toBe(400);
   });
@@ -90,11 +90,12 @@ describe('buildSearchQuery (QP-01)', () => {
 
   it('binds in the order the placeholders appear, whatever filters are on', () => {
     const { sql, bindings } = buildSearchQuery(
-      filters({ areaId: AREA, categoryId: 'cat', currencyId: 'cur', rentMin: 1, rentMax: 2, includeRentOnInterest: true, management: 'agent', limit: 7, cursor: { kind: 'updated', t: 'T', id: 'I' } }),
+      filters({ areaId: AREA, categoryId: 'cat', currencyId: 'cur', rentMin: 1, rentMax: 2, management: 'agent', limit: 7, cursor: { kind: 'updated', t: 'T', id: 'I' } }),
     );
     expect(sql.match(/\?/g)!.length).toBe(bindings.length);
     expect(bindings).toEqual(['cat', 'cur', 1, 2, AREA, 'agent', 'T', 'I', 8]);
-    expect(sql).toContain(`s.rent_mode = 'on_interest'`);
+    expect(sql).toContain('s.rent_amount >= ?');
+    expect(sql).toContain('s.rent_amount <= ?');
   });
 
   it('matches the text on building or area name, escaped, between the other filters and the cursor', () => {
@@ -102,13 +103,6 @@ describe('buildSearchQuery (QP-01)', () => {
     expect(sql).toContain(`b.name ILIKE ? ESCAPE '\\' OR a.name ILIKE ? ESCAPE '\\'`);
     expect(sql.match(/\?/g)!.length).toBe(bindings.length);
     expect(bindings).toEqual([AREA, '%50\\%\\_off%', '%50\\%\\_off%', 'T', 'I', 21]);
-  });
-
-  it('counts an on-interest type only when included, and always repeats the literal fixed mode', () => {
-    const base = { currencyId: CURRENCY, rentMin: 1, rentMax: 2 };
-    expect(buildSearchQuery(filters(base)).sql).not.toContain('on_interest');
-    expect(buildSearchQuery(filters({ ...base, includeRentOnInterest: true })).sql).toContain('on_interest');
-    expect(buildSearchQuery(filters(base)).sql).toContain(`s.rent_mode = 'fixed' AND s.rent_amount >= ?`);
   });
 
   it('uses a bounding box and then the exact haversine for a radius', () => {
@@ -120,11 +114,11 @@ describe('buildSearchQuery (QP-01)', () => {
     expect(latHigh! - latLow!).toBeCloseTo((2 * 2) / 111.32, 5);
   });
 
-  it('orders by lowest rent with the id as tie-break and Rent on interest last', () => {
+  it('orders by lowest rent with the id as tie-break', () => {
     const asc = buildSearchQuery(filters({ currencyId: CURRENCY, sort: 'rent_asc' })).sql;
     const desc = buildSearchQuery(filters({ currencyId: CURRENCY, sort: 'rent_desc' })).sql;
-    expect(asc).toContain('ORDER BY u.min_rent ASC NULLS LAST, b.id DESC');
-    expect(desc).toContain('ORDER BY u.min_rent DESC NULLS LAST, b.id DESC');
+    expect(asc).toContain('ORDER BY u.min_rent ASC, b.id DESC');
+    expect(desc).toContain('ORDER BY u.min_rent DESC, b.id DESC');
   });
 
   it('builds a count query with all filter bindings and no cursor, order or limit', () => {
@@ -138,8 +132,8 @@ describe('buildSearchQuery (QP-01)', () => {
   });
 });
 
-describe('summariseRent (FR-SRC-005, OQ-53)', () => {
-  const group = (code: string, min: string | null, max: string | null) => ({ currency_id: code, currency_code: code, min_rent: min, max_rent: max });
+describe('summariseRent (FR-SRC-005)', () => {
+  const group = (code: string, min: string, max: string) => ({ currency_id: code, currency_code: code, min_rent: min, max_rent: max });
 
   it('gives one range per currency', () => {
     expect(summariseRent([group('USD', '50.00', '50.00'), group('KES', '7000.00', '9500.00')])).toEqual({
@@ -147,13 +141,7 @@ describe('summariseRent (FR-SRC-005, OQ-53)', () => {
         { currencyId: 'KES', currencyCode: 'KES', min: 7000, max: 9500 },
         { currencyId: 'USD', currencyCode: 'USD', min: 50, max: 50 },
       ],
-      rentOnInterest: false,
     });
-  });
-
-  it('says "Rent on interest" when no Vacant space type shows a rent, and ignores an on-interest-only currency otherwise', () => {
-    expect(summariseRent([group('KES', null, null)])).toEqual({ ranges: [], rentOnInterest: true });
-    expect(summariseRent([group('KES', '1.00', '2.00'), group('USD', null, null)]).ranges).toHaveLength(1);
   });
 });
 

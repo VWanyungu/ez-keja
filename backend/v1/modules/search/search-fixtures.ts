@@ -95,7 +95,6 @@ export interface SeedType {
   name?: string;
   categoryId: string;
   currencyId: string;
-  rentMode?: 'fixed' | 'on_interest';
   rentAmount?: number;
   deposit?: number;
   vacant: number;
@@ -188,16 +187,14 @@ export async function seedBuilding(b: SeedBuilding): Promise<{ id: string; typeI
 
   const typeIds: string[] = [];
   for (const [index, t] of (b.types ?? []).entries()) {
-    const fixed = (t.rentMode ?? 'fixed') === 'fixed';
     const [st] = await db('space_types')
       .insert({
         building_id: id,
         name: t.name ?? `Type ${index + 1}`,
         category_id: t.categoryId,
         size_sqm: t.sizeSqm ?? null,
-        rent_mode: fixed ? 'fixed' : 'on_interest',
         currency_id: t.currencyId,
-        rent_amount: fixed ? (t.rentAmount ?? 10000) : null,
+        rent_amount: t.rentAmount ?? 10000,
         deposit_amount: t.deposit ?? 10000,
         vacant_count: t.vacant,
         last_confirmed_at: t.confirmedAt ? db.raw('?::timestamptz', [t.confirmedAt]) : db.fn.now(),

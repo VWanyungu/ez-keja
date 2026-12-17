@@ -47,8 +47,7 @@ export interface PublicSpaceTypeFields {
   /** Null when no size was recorded. */
   sizeSqm: number | null;
   currency: { id: string; code: string };
-  rentOnInterest: boolean;
-  rentAmount: number | null;
+  rentAmount: number;
   depositAmount: number;
   vacantCount: number;
   fullyLet: boolean;
@@ -96,8 +95,7 @@ interface SpaceTypeRow {
   id: string;
   name: string;
   size_sqm: string | null;
-  rent_mode: 'fixed' | 'on_interest';
-  rent_amount: string | null;
+  rent_amount: string;
   deposit_amount: string;
   vacant_count: number;
   category_id: string;
@@ -113,7 +111,7 @@ interface SpaceTypeRow {
 
 /** Needs `space_types s`, `space_categories cat` and `currencies cu` joined. */
 const SPACE_TYPE_SELECT_SQL = `
-  s.id, s.name, s.size_sqm, s.rent_mode, s.rent_amount, s.deposit_amount, s.vacant_count,
+  s.id, s.name, s.size_sqm, s.rent_amount, s.deposit_amount, s.vacant_count,
   cat.id AS category_id, cat.code AS category_code, cat.name_en AS category_name_en, cat.name_sw AS category_name_sw,
   cu.id AS currency_id, cu.code AS currency_code,
   ${isoMicros('s.last_confirmed_at')} AS last_confirmed_at,
@@ -137,8 +135,7 @@ function toSpaceTypeFields(row: SpaceTypeRow): PublicSpaceTypeFields {
     },
     sizeSqm: toNumber(row.size_sqm),
     currency: { id: row.currency_id, code: row.currency_code },
-    rentOnInterest: row.rent_mode === 'on_interest',
-    rentAmount: toNumber(row.rent_amount),
+    rentAmount: Number(row.rent_amount),
     depositAmount: Number(row.deposit_amount),
     vacantCount: row.vacant_count,
     fullyLet,
