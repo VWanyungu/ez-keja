@@ -12,6 +12,7 @@ const UnitDetailPage = lazy(() => import('@/pages/UnitDetailPage'));
 const ServicesPage = lazy(() => import('@/pages/ServicesPage'));
 const LoginPage = lazy(() => import('@/pages/LoginPage'));
 const RegisterPage = lazy(() => import('@/pages/RegisterPage'));
+const AcceptInvitePage = lazy(() => import('@/pages/AcceptInvitePage'));
 const AccountPage = lazy(() => import('@/pages/AccountPage'));
 const MyBuildingsPage = lazy(() => import('@/pages/MyBuildingsPage'));
 const BuildingEditorPage = lazy(() => import('@/pages/BuildingEditorPage'));
@@ -33,6 +34,7 @@ export function AppRoutes() {
         <Route element={<GuestRoute />}>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/accept-invite/:token" element={<AcceptInvitePage />} />
         </Route>
         <Route element={<ProtectedRoute />}>
           <Route path="/account" element={<AccountPage />} />
