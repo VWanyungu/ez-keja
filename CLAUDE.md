@@ -22,8 +22,8 @@ This repository follows Synergetic's engineering standards. They live in the **`
 
 - **Frontend:** React + TypeScript + Vite, Tailwind + shadcn/ui, TanStack Query (`useQuery` / `useMutation`), React Router with `ProtectedRoute`, react-hook-form + zod, Sonner, Bun
 - **Backend:** Node + Express + TypeScript, Knex migrations
-- **Auth:** Better Auth · **Files:** SharePoint · **DB:** PostgreSQL (or MySQL)
-- **Hosting:** VPS / DirectAdmin (HostPinnacle), PM2 · **CI/CD:** GitHub Actions
+- **Auth:** Better Auth · **Files:** Cloudinary / R2, not SharePoint (owner decision below) · **DB:** PostgreSQL (or MySQL)
+- **Hosting:** VPS (production: Contabo, nginx behind Cloudflare; standards default: DirectAdmin / HostPinnacle), PM2 · **CI/CD:** GitHub Actions
 - **Monitoring:** Uptime Kuma, Prometheus, Grafana → Discord / MS Teams · **DNS:** Cloudflare
 - **Branches:** `feature/123-short-description` · **Commits:** `feat(scope): description`
 
@@ -48,7 +48,10 @@ backups and deployment are in [`backend/README.md`](backend/README.md). The sche
   the in-app notification list stays. No SMS or WhatsApp: `notification_deliveries.channel` accepts only `email`.
 - **Release 2 is built now** (decided 2026-12-17), including advertising, reviews, alerts, video tours, the House Hunter
   Pass and assisted search. Designs are in `Documentation/architecture/release2/`. The pass gate sits behind
-  `PASS_REQUIRED`, which defaults to off (release 1 is free). Who owns which file, migration and notification code is
+  `PASS_REQUIRED`, which defaults to off (release 1 is free). Assisted search is behind `ASSISTED_SEARCH_ENABLED`
+  (also off) until legal advice on the Estate Agents Act is received. Advertising is no longer on hold; ad sales and
+  billing stay offline, and refunds and earnings payouts are recorded only (paid by hand). What is built, switched
+  off and not yet verified: `Documentation/release2-status.md`. Who owns which file, migration and notification code is
   `Documentation/architecture/release2/00-reconciliation.md`.
 - **No "Rent on interest":** every space type has a fixed rent. **No self-registration for listers:** an admin onboards
   landlords, agents and caretakers by invitation; only hunters (role `client`) register themselves. **No geotagging**
@@ -61,5 +64,9 @@ backups and deployment are in [`backend/README.md`](backend/README.md). The sche
   test database; integration tests run on a throwaway `khunt_test_<timestamp>` database created by `scripts/run-integration-tests.ts`.
 - Run tests with `bun run test` and `bun run test:integration`, not a bare `bun test`: the scripts blank the mail
   provider keys so no test can send real e-mail. See `backend/README.md`.
+- Cron jobs live in `backend/jobs/` and are scheduled in `deploy/crontab.example`; production deploys run
+  `bun run preflight` before the API reloads (`backend/README.md`, `deploy/SERVER_SETUP.md`). In dev and tests payments,
+  storage, video and mail are fake; `PAYMENTS_PROVIDER=daraja` and `STORAGE_DRIVER=r2` are real and need their keys.
+- Every `*.integration.ts` under `backend/v1/` is picked up by `bun run test:integration` automatically.
 - Per-process state (commute cache, Maps counter, rate limiter) and the two connection pools per process are why
   the API runs as one PM2 instance; read "Per-process state and PM2" in `backend/README.md` before changing that.
