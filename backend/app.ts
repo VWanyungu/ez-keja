@@ -9,6 +9,7 @@ import { HttpError } from './v1/lib/http-error.js';
 import { parseTrustProxy, resolveCorsOrigin } from './v1/lib/http-config.js';
 import healthRoutes from './v1/modules/health/routes.js';
 import paymentsCallbackRoutes from './v1/modules/payments/callback-routes.js';
+import { createBannerClickRouter } from './v1/modules/ads/click-routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -27,6 +28,8 @@ export function createApp(): Express {
   app.use('/health', healthRoutes);
   // Safaricom cannot send the api-v header, so the Daraja callback (POST /:secret) sits beside /health.
   app.use('/payments/mpesa/callback', paymentsCallbackRoutes);
+  // A banner is a plain link in a page, so its click cannot send the api-v header either.
+  app.use('/ads/banners', createBannerClickRouter());
   app.use(checkVersion());
 
   const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {

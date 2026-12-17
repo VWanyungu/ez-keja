@@ -185,16 +185,16 @@ describe('banners, featured placements and metrics (PostgreSQL integration)', ()
       expect((await metric('campaign_id', only)).impressions).toBe(25);
     });
 
-    it('redirects a click with no-referrer and no-store, counts it, and refuses a campaign that is not showing', async () => {
+    it('redirects a click (no api-v header needed) with no-referrer and no-store, counts it, and refuses a campaign that is not showing', async () => {
       const id = await campaign('building_detail', { destinationUrl: 'https://click.example/x?y=1' });
-      const res = await fetch(`${(await clickBase())}/ads/banners/${id}/click`, { redirect: 'manual', headers: { 'api-v': 'v1' } });
+      const res = await fetch(`${(await clickBase())}/ads/banners/${id}/click`, { redirect: 'manual' });
       expect(res.status).toBe(302);
       expect(res.headers.get('location')).toBe('https://click.example/x?y=1');
       expect(res.headers.get('referrer-policy')).toBe('no-referrer');
       expect(res.headers.get('cache-control')).toBe('no-store');
       expect((await metric('campaign_id', id)).clicks).toBe(1);
       await post(`/admin/ads/campaigns/${id}/pause`, { reason: 'x' });
-      const gone = await fetch(`${(await clickBase())}/ads/banners/${id}/click`, { redirect: 'manual', headers: { 'api-v': 'v1' } });
+      const gone = await fetch(`${(await clickBase())}/ads/banners/${id}/click`, { redirect: 'manual' });
       expect(gone.status).toBe(404);
       expect((await metric('campaign_id', id)).clicks).toBe(1);
     });
