@@ -15,6 +15,7 @@
     "seed": "bun run node_modules/knex/bin/cli.js seed:run --knexfile knexfile.ts",
     "seed:dev-catalogue": "SEED_DEV_CATALOGUE=1 bun run node_modules/knex/bin/cli.js seed:run --knexfile knexfile.ts --specific=07_dev_catalogue.ts",
     "seed:dev-services": "SEED_DEV_SERVICES=1 bun run node_modules/knex/bin/cli.js seed:run --knexfile knexfile.ts --specific=08_dev_services.ts",
+    "preflight": "bun scripts/preflight.ts",
     "test": "bun run scripts/run-unit-tests.ts",
     "test:integration": "NODE_ENV=development bun run scripts/run-integration-tests.ts"
   },
