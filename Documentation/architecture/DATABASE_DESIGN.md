@@ -7,7 +7,7 @@
 | Target DBMS | PostgreSQL 14 or later, accessed only through Knex (`pg` client already configured in `backend/knexfile.ts`) |
 | Status | **Draft for review and approval. Nothing in this document has been implemented.** No tables, migrations or application code were created or changed. |
 | Date | 2026-11-25 |
-| Revision | v1.5 (2026-12-18): release 2 schema added (§5.8) and the existing tables it changed updated (`files`, `availability_events`, `buildings`, `viewing_requests`, `reports`, `notifications`, `banner_slots`, `ad_campaigns`, `ad_daily_metrics`, `settings`); the release 2 tables are implemented and the migrations apply and round-trip. v1.4: UUIDv7 surrogate keys on every table, including reference and junction tables (§15.5). v1.3 applied the re-review of v1.2 (§15.6); v1.2 applied your answers to Q-D1, Q-D2, Q-D3, Q-D5, Q-D11; v1.1 applied the first independent review (§15) |
+| Revision | v1.5: release 2 schema added (§5.8) and the existing tables it changed updated (`files`, `availability_events`, `buildings`, `viewing_requests`, `reports`, `notifications`, `banner_slots`, `ad_campaigns`, `ad_daily_metrics`, `settings`); the release 2 tables are implemented and the migrations apply and round-trip. v1.4: UUIDv7 surrogate keys on every table, including reference and junction tables (§15.5). v1.3 applied the re-review of v1.2 (§15.6); v1.2 applied your answers to Q-D1, Q-D2, Q-D3, Q-D5, Q-D11; v1.1 applied the first independent review (§15) |
 
 **Tags used throughout**
 
@@ -1243,7 +1243,7 @@ Constraints: a unique **expression index** `ux_snapshots_key` on `(snapshot_date
 
 ### 5.8 Release 2 [REQ SRS §6.12 to §6.19; decisions D-34 to D-41; designs in `Documentation/architecture/release2/`]
 
-Built on 2026-12-17 and 2026-12-18 in 18 migrations (`20261219080029` to `20261219180061`, in the order of `release2/00-reconciliation.md` §4.1). They add 27 tables, two views and five triggers, and change ten existing tables (§5.1 to §5.6 carry a "Release 2" note where a table changed). Conventions are unchanged: `app_uuidv7()` keys, `timestamptz`, text plus named `CHECK`, `RESTRICT` foreign keys, every foreign key indexed, no application `DELETE` (status columns instead). Two differences from the rest of the schema:
+Built in 18 migrations (`20261219080029` to `20261219180061`, in the order of `release2/00-reconciliation.md` §4.1). They add 27 tables, two views and three triggers (T9 to T11; T2 also covers five more tables), and change ten existing tables (§5.1 to §5.6 carry a "Release 2" note where a table changed). Conventions are unchanged: `app_uuidv7()` keys, `timestamptz`, text plus named `CHECK`, `RESTRICT` foreign keys, every foreign key indexed, no application `DELETE` (status columns instead). Two differences from the rest of the schema:
 
 - **Money is whole KES in `integer` columns** (`*_kes`), not `numeric(14,2)`. Daraja takes whole shillings only, and every release 2 price, refund and pay rate is a whole number (DD-09).
 - **The notification check was widened once**, in `20261219080029` (`ck_notif_event` is now `^N-[0-9]{2}$`, N-01 to N-99). No other migration touches it. Codes by area are in `release2/00-reconciliation.md` §3 (N-20 to N-24 payments, N-30 to N-44 assisted search and earnings, N-50 to N-53 engagement, N-70 storage).
@@ -1707,7 +1707,7 @@ The full column-level constraints and every index are in §5 next to their table
 | Partial `UNIQUE` | 10 | Open report (2), pending verification (2), approved verification (2), one Cover, live space-type name, ad metric per day (2) |
 | Plain `UNIQUE` | about 14 | `auth_users.email`, `areas.slug` and lower name, category and slot codes, `files(public_id)`, `photos.file_id`, `reminder_log` cycle, `consent_records`, `notification_deliveries` channel, `metric_snapshots` key |
 
-Release 2 adds roughly 27 primary keys, 40 foreign keys (all indexed), 20 partial unique indexes and 60 checks; the exact objects are listed per table in §5.8 and are verified by the schema guard (`v1/db/schema-guards.integration.ts`, nine accepted unindexed foreign keys, unchanged) and the migration round trip.
+Release 2 adds 27 primary keys and their foreign keys (all indexed), partial unique indexes and checks; the exact objects are listed per table in §5.8 and are verified by the schema guard (`v1/db/schema-guards.integration.ts`, nine accepted unindexed foreign keys, unchanged) and the migration round trip.
 
 ### 7.2 Database functions, triggers and the view
 
