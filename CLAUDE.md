@@ -35,16 +35,24 @@ backups and deployment are in [`backend/README.md`](backend/README.md). The sche
 
 **Owner decisions that override the standards' defaults** (do not re-propose the defaults):
 
-- **Files: Cloudinary, not SharePoint.** Uploads go server-side as the raw request body (no multipart): type
-  from Content-Type, checked against magic bytes, then a signed request to Cloudinary. Keys are
-  `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`. Tests use a fake client, never the real service.
+- **Files: Cloudinary in dev and staging, Cloudflare R2 in production, never SharePoint.** Uploads go server-side as the
+  raw request body (no multipart): type from Content-Type, checked against magic bytes, then a signed request to the
+  storage provider (`STORAGE_DRIVER=cloudinary|r2`, see `Documentation/architecture/release2/04-storage-video-prod.md`).
+  Cloudinary keys are `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`. Tests use a fake client, never the real service.
+- **Dev keeps what we have; production follows the Azkeja BRD** (decided 2026-12-17): Contabo VPS, Cloudflare R2, M-Pesa Daraja.
+  Dev and tests use fake providers.
 - **Auth: Better Auth is kept, plus first-party access and refresh tokens.** The refresh token is delivered only
   as an httpOnly `khunt_refresh` cookie (`Path=/auth`, `SameSite=Lax`, `Secure` in production), never in a JSON body.
 - **Notifications: e-mail only** (Gmail in staging, Usesendy in production), plus the in-app list. No SMS.
 - **No in-app messaging between users** (decided 2026-12-17). A client contacts a lister by viewing request or by phone;
   the in-app notification list stays. No SMS or WhatsApp: `notification_deliveries.channel` accepts only `email`.
-- **Advertising is on hold** (Release 2). Write no ad endpoints.
-- **Phone numbers are shown to logged-in users only** (BR-009).
+- **Release 2 is built now** (decided 2026-12-17), including advertising, reviews, alerts, video tours, the House Hunter
+  Pass and assisted search. Designs are in `Documentation/architecture/release2/`. The pass gate sits behind
+  `PASS_REQUIRED`, which defaults to off (release 1 is free).
+- **No "Rent on interest":** every space type has a fixed rent. **No self-registration for listers:** an admin onboards
+  landlords, agents and caretakers by invitation; only hunters (role `client`) register themselves. **No geotagging**
+  of verification photos for now.
+- **Phone numbers are shown to logged-in users only** (BR-009); once `PASS_REQUIRED` is on, a pass is needed as well.
 
 **Working notes**
 
