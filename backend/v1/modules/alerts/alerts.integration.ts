@@ -270,7 +270,7 @@ describe('vacancy alerts (PostgreSQL integration)', () => {
       await createAlert(h);
       const b = await building();
       await vacate(b.typeIds[0]!);
-      await db.raw("UPDATE vacancy_signals SET created_at = now() - interval '7 hours' WHERE space_type_id = ?", [b.typeIds[0]]);
+      await db.raw("UPDATE vacancy_signals SET created_at = now() - interval '7 hours' WHERE space_type_id = ?", [b.typeIds[0]!]);
       const run = await dispatchVacancyAlerts();
       expect(run.stale).toBeGreaterThanOrEqual(1);
       expect(await alertNotifs(h.id)).toHaveLength(0);
@@ -287,7 +287,7 @@ describe('vacancy alerts (PostgreSQL integration)', () => {
       await vacate(b.typeIds[0]!);
       await dispatchVacancyAlerts();
       expect(await alertNotifs(h.id)).toHaveLength(1);
-      await db.raw("UPDATE vacancy_alert_log SET created_at = now() - interval '25 hours' WHERE space_type_id = ?", [b.typeIds[0]]);
+      await db.raw("UPDATE vacancy_alert_log SET created_at = now() - interval '25 hours' WHERE space_type_id = ?", [b.typeIds[0]!]);
       await call('POST', `/space-types/${b.typeIds[0]}/fully-let`, landlord.token);
       await vacate(b.typeIds[0]!);
       await dispatchVacancyAlerts();
