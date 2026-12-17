@@ -68,7 +68,7 @@ function InviteForm({ token, invite }: { token: string; invite: InvitePreview })
             type="tel"
             autoComplete="tel"
             placeholder="+254 7XX XXX XXX"
-            hint={t('auth.phoneAlertsOnly')}
+            hint={t('auth.phoneUse')}
             error={errors.phone?.message}
             {...register('phone')}
           />

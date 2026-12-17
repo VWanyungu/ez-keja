@@ -74,7 +74,7 @@ export function ProfileCard({ me }: { me: Me }) {
           <Field label={t('auth.field.email')} hint={t('account.emailLocked')}>
             {(id) => <Input id={id} type="email" value={me.email} readOnly className={`${FIELD} text-muted-foreground`} />}
           </Field>
-          <Field label={t('auth.field.phone')} hint={t('auth.phoneAlertsOnly')} error={errors.phone?.message}>
+          <Field label={t('auth.field.phone')} hint={t('auth.phoneUse')} error={errors.phone?.message}>
             {(id) => (
               <Input
                 id={id}
