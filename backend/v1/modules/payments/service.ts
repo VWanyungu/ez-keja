@@ -18,6 +18,14 @@ const LAZY_MIN_AGE_S = 20;
 const LAZY_MIN_GAP_S = 15;
 const INITIATION_GRACE_S = 120;
 
+// Registered once per process (the API, or the cron job): a test may then replace one purpose's handler without it being undone.
+let purposesRegistered = false;
+export function ensureRegistered(): void {
+  if (purposesRegistered) return;
+  purposesRegistered = true;
+  registerAllPurposes();
+}
+
 // ---- provider holder --------------------------------------------------------------------------
 
 let provider: PaymentProvider | null = null;
@@ -102,7 +110,7 @@ async function adminAlert(code: string, dedupeKey: string, payload: Record<strin
 // ---- createCharge -----------------------------------------------------------------------------
 
 export async function createCharge(input: Parameters<PaymentsPort['createCharge']>[0]): Promise<{ chargeId: string; status: 'pending' }> {
-  registerAllPurposes();
+  ensureRegistered();
   if (!Number.isInteger(input.amountKes) || input.amountKes < 1 || input.amountKes > MAX_AMOUNT_KES) {
     throw badRequest(`Amount must be a whole number of shillings from 1 to ${MAX_AMOUNT_KES}.`, { code: 'INVALID_AMOUNT' });
   }
@@ -145,7 +153,7 @@ export async function createCharge(input: Parameters<PaymentsPort['createCharge'
         await trx('payment_charges').where({ id: chargeId, status: 'pending' }).update({ status: 'failed', failure_code: 'provider_rejected', failure_desc: err.message.slice(0, 300) });
         await recordEvent(trx, { chargeId, kind: 'initiate', outcome: 'rejected', payload: { code: err.code, message: err.message } });
       });
-      throw new HttpError(502, 'The payment provider refused the request. Please try again.', { code: 'PAYMENT_PROVIDER_ERROR' });
+      throw new HttpError(502, 'The payment provider refused the request. Please try again.', { code: 'PAYMENT_PROVIDER_ERROR', expose: true });
     }
     // Unconfirmed (timeout, 5xx): the prompt may have reached the phone. Stay pending; the sweeper fails it after the grace period.
     await recordEvent(db, { chargeId, kind: 'initiate', outcome: 'rejected', payload: { unconfirmed: true, message: err instanceof Error ? err.message : String(err) } });
@@ -173,7 +181,7 @@ export async function settleSucceeded(
   info: { receipt: string | null; paidAt: Date | null },
   ctx: EventCtx,
 ): Promise<SettleOutcome> {
-  registerAllPurposes();
+  ensureRegistered();
   try {
     return await db.transaction(async (trx) => {
       const charge = (await trx('payment_charges').where({ id: chargeId }).forUpdate().first()) as ChargeRecord | undefined;
@@ -263,7 +271,7 @@ export async function expireCharge(chargeId: string): Promise<boolean> {
  * MPESA_VERIFY_WITH_QUERY=0) an STK Query that agrees. Never throws for a decided event: the route answers 200 either way.
  */
 export async function handlePaymentCallback(body: unknown, ctx: { ip: string | null }): Promise<'ignored' | SettleOutcome | 'pending'> {
-  registerAllPurposes();
+  ensureRegistered();
   const p = getProvider();
   const parsed = p.parseCallback(body);
   if (!parsed) {
@@ -331,7 +339,7 @@ export interface SweepResult {
 
 /** The settle-payments job body (design 01 section 4). Safe on two instances: rows are claimed with SKIP LOCKED and a stamp. */
 export async function sweepPendingCharges(env: Env = process.env): Promise<SweepResult> {
-  registerAllPurposes();
+  ensureRegistered();
   const ttl = pendingTtlSeconds(env);
   const result: SweepResult = { queried: 0, settled: 0, failed: 0, expired: 0, unconfirmed: 0 };
 
@@ -402,7 +410,7 @@ const dueForLazyQuery = (c: ChargeRecord): boolean => {
 
 /** The payer's own charge (anyone else's id is a 404). Queries lazily so the UI never depends on cron. */
 export async function getOwnCharge(userId: string, chargeId: string): Promise<ChargeView> {
-  registerAllPurposes();
+  ensureRegistered();
   let charge = (await db('payment_charges').where({ id: chargeId, user_id: userId }).first()) as ChargeRecord | undefined;
   if (!charge) throw notFound('Payment not found.', { code: 'CHARGE_NOT_FOUND' });
   if (dueForLazyQuery(charge)) charge = (await syncCharge(chargeId)) ?? charge;
@@ -422,7 +430,7 @@ export async function recordRefund(
   input: { chargeId: string; amountKes: number; reason: string },
   ctx?: { actorUserId: string; trx?: Knex.Transaction },
 ): Promise<string> {
-  registerAllPurposes();
+  ensureRegistered();
   if (!ctx?.actorUserId) throw new Error('A refund needs the acting user (ctx.actorUserId).');
   const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
   if (reason.length < 3 || reason.length > 500) throw badRequest('Give a reason of 3 to 500 characters.', { code: 'INVALID_REASON' });

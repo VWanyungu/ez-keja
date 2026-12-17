@@ -7,8 +7,8 @@ import { parseUuidParam } from '../files/schemas.js';
 import { getChargeDetail, listCharges, paymentsSummary, requeryCharge } from './admin.js';
 import { listReconciliationRuns, reconcileStatement } from './reconcile.js';
 import { parseAdminChargesQuery, parsePayoutBody, parseRefundBody, parseStatementBody, parseSummaryQuery } from './schemas.js';
-import { getOwnCharge, installPaymentsPort, markRefundPaidOut, recordRefund, toChargeView, type ChargeRecord } from './service.js';
-import { registerAllPurposes } from './register-purposes.js';
+import { ensureRegistered, getOwnCharge, installPaymentsPort, markRefundPaidOut, recordRefund, toChargeView, type ChargeRecord } from './service.js';
+
 
 export interface PaymentsRouterDeps {
   requireAuth?: RequestHandler;
@@ -21,7 +21,7 @@ export interface PaymentsRouterDeps {
  */
 export function createPaymentsRouter(deps: PaymentsRouterDeps = {}): Router {
   installPaymentsPort();
-  registerAllPurposes();
+  ensureRegistered();
   const router = express.Router();
   const auth = deps.requireAuth ?? requireSession();
   const admin = requireRole('admin');
