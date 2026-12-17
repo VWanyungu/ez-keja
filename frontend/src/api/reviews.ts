@@ -1,7 +1,6 @@
 import type {
   AdminReviewsPage,
   ReportReason,
-  Review,
   ReviewEligibility,
   ReviewInput,
   ReviewsPage,
@@ -19,7 +18,7 @@ export const getBuildingReviews = (buildingId: string, cursor?: string) =>
 export const getReviewEligibility = (buildingId: string) => api<ReviewEligibility>(`/buildings/${buildingId}/reviews/eligibility`);
 
 /** Creates or edits the signed-in user's review of the building (one per building). */
-export const saveReview = (buildingId: string, input: ReviewInput) => api<Review>(`/buildings/${buildingId}/reviews`, json('PUT', input));
+export const saveReview = (buildingId: string, input: ReviewInput) => api<{ id: string }>(`/buildings/${buildingId}/reviews`, json('PUT', input));
 
 export const withdrawReview = (buildingId: string) => api<{ id: string }>(`/buildings/${buildingId}/reviews/mine`, json('DELETE'));
 

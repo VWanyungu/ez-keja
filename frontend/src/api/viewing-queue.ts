@@ -3,6 +3,7 @@ import type {
   QueueEntry,
   QueuePosition,
   SessionInput,
+  SessionQueue,
   ViewingSession,
   ViewingSlot,
   ViewingSummary,
@@ -63,10 +64,7 @@ export const cancelSession = (sessionId: string, reason?: string) =>
 export const setViewingPriority = (buildingId: string, priorityForBookings: boolean) =>
   api<{ priorityForBookings: boolean }>(`/buildings/${buildingId}/viewing-settings`, json('PUT', { priorityForBookings }));
 
-export const getSessionQueue = async (sessionId: string): Promise<QueueEntry[]> => {
-  const result = await api<QueueEntry[] | { entries: QueueEntry[] }>(`/viewing-sessions/${sessionId}/queue`);
-  return Array.isArray(result) ? result : result.entries;
-};
+export const getSessionQueue = (sessionId: string) => api<SessionQueue>(`/viewing-sessions/${sessionId}/queue`);
 
 export const addWalkIn = (sessionId: string, input: { label: string; spaceTypeId?: string }) =>
   api<QueueEntry>(`/viewing-sessions/${sessionId}/walk-ins`, json('POST', input));

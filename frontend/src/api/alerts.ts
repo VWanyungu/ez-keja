@@ -10,11 +10,11 @@ export const listAlerts = () => api<VacancyAlert[]>('/alerts');
 
 export const createAlert = (input: AlertInput) => api<VacancyAlert>('/alerts', json('POST', input));
 
-export const updateAlert = (id: string, patch: { isActive?: boolean; criteria?: AlertInput }) =>
-  api<VacancyAlert>(`/alerts/${id}`, json('PATCH', patch));
+/** Pausing never needs a pass; switching an alert back on does (403 PASS_REQUIRED while the pass switch is on). */
+export const setAlertActive = (id: string, isActive: boolean) => api<VacancyAlert>(`/alerts/${id}`, json('PATCH', { isActive }));
 
 export const deleteAlert = (id: string) => api<{ id: string }>(`/alerts/${id}`, json('DELETE'));
 
 /** Public: the e-mail link carries the alert id and its signed token. Idempotent. */
 export const unsubscribeAlert = (alertId: string, token: string) =>
-  api<{ alertId: string }>('/alerts/unsubscribe', json('POST', { alertId, token }));
+  api<{ unsubscribed: true }>('/alerts/unsubscribe', json('POST', { alertId, token }));

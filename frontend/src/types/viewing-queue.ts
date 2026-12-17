@@ -13,6 +13,8 @@ export interface ViewingSession {
   /** Copied from the building's priority flag when the session was created, so a later change cannot reorder people already waiting. */
   priorityEnabled: boolean;
   status: SessionStatus;
+  cancelledAt: string | null;
+  createdAt: string;
 }
 
 export interface ViewingSlot {
@@ -24,7 +26,11 @@ export type QueueEntryStatus = 'waiting' | 'called' | 'viewed' | 'no_show' | 'ca
 
 /** What a hunter sees of their own place: a position and a count, never other names. */
 export interface QueuePosition {
-  status: QueueEntryStatus;
+  /** A queue status for a booking in a session; the request's own status (e.g. `accepted`) when it has no queue entry. */
+  status: string;
+  /** Null when the viewing is not a session booking: then there is no queue and no card. */
+  sessionId: string | null;
+  slotStart: string | null;
   /** 1 for the next to be called; null once called, viewed or cancelled. */
   position: number | null;
   ahead: number | null;
@@ -32,11 +38,13 @@ export interface QueuePosition {
   priority: boolean;
 }
 
-/** One row of the maintainer's live queue. `label` is the hunter's first name or the walk-in label, never a phone number. */
+/** One row of the maintainer's live queue. */
 export interface QueueEntry {
   id: string;
   kind: 'booking' | 'walk_in';
-  label: string;
+  /** The hunter's display name (first word) or the walk-in label; never a phone number or e-mail. */
+  name: string;
+  viewingId: string | null;
   spaceTypeName: string | null;
   status: QueueEntryStatus;
   class: 'priority' | 'standard';
@@ -84,7 +92,17 @@ export interface BookableSpaceType {
   vacantCount: number;
 }
 
-/** `POST /viewing-sessions/:id/bookings`: the booking is a viewing request, already accepted. Only its id is relied on. */
+/** `POST /viewing-sessions/:id/bookings`: the booking is a viewing request, already accepted, with the hunter's place in the queue. */
 export interface BookingResult {
-  id: string;
+  viewingId: string;
+  sessionId: string;
+  status: 'accepted';
+  slotStart: string;
+  queue: QueuePosition;
+}
+
+/** `GET /viewing-sessions/:id/queue` */
+export interface SessionQueue {
+  session: ViewingSession;
+  entries: QueueEntry[];
 }

@@ -1,4 +1,4 @@
-// Contract: 03-engagement-advertising.md, sections 2.3, 3.3 and 4.
+// Mirrors backend/v1/modules/reviews (service.ts, summary.ts, schemas.ts).
 
 export type RatingStar = 1 | 2 | 3 | 4 | 5;
 
@@ -17,12 +17,10 @@ export interface Review {
   rating: RatingStar;
   body: string | null;
   /** The first word of the author's display name. */
-  authorName: string;
+  author: string;
+  /** True once the author edited it; the UI shows "edited". */
+  edited: boolean;
   createdAt: string;
-  /** Set when the author edited it; the UI shows "edited". */
-  editedAt: string | null;
-  /** True for the signed-in reader's own review. */
-  mine?: boolean;
 }
 
 export interface ReviewsPage {
@@ -35,7 +33,9 @@ export type NotEligibleReason = 'NO_COMPLETED_VIEWING' | 'OWN_BUILDING' | 'ACCOU
 
 export interface ReviewEligibility {
   canReview: boolean;
-  reason?: NotEligibleReason;
+  reason: NotEligibleReason | null;
+  /** The reader's own published review, if any (so the form says "update"). */
+  reviewId: string | null;
 }
 
 export interface ReviewInput {
@@ -43,22 +43,24 @@ export interface ReviewInput {
   body?: string;
 }
 
-export const REPORT_REASONS = ['abusive', 'fake', 'personal_info', 'spam', 'other'] as const;
+export const REVIEW_BODY_MIN = 10;
+export const REVIEW_BODY_MAX = 2000;
+
+export const REPORT_REASONS = ['abusive', 'fake', 'personal_info', 'inaccurate', 'suspicious'] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
 export type ReviewStatus = 'published' | 'hidden' | 'withdrawn';
 
-/** A row of the admin queue, most reported first. */
+/** A row of the admin queue, reviews with open reports first. */
 export interface AdminReview {
   id: string;
   building: { id: string; name: string };
-  authorName: string;
+  author: { id: string; displayName: string };
   rating: RatingStar;
   body: string | null;
   status: ReviewStatus;
   hiddenReason: string | null;
-  openReportCount: number;
-  reportReasons: ReportReason[];
+  openReports: number;
   createdAt: string;
 }
 

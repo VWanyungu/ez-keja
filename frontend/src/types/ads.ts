@@ -1,4 +1,4 @@
-// Contract: 03-engagement-advertising.md, sections 2.4, 3.4 and 4. The server sets the label of every paid item.
+// Mirrors backend/v1/modules/ads (service.ts views, schemas.ts, metrics.ts). The server sets the label of every paid item.
 
 /** Every paid item carries one; the UI maps it to English or Kiswahili text and refuses to show a paid item without it. */
 export type PaidLabel = 'featured' | 'sponsored';
@@ -23,29 +23,35 @@ export interface AdBase {
   status: AdStatus;
   startsOn: string | null;
   endsOn: string | null;
+  createdAt: string;
+}
+
+/** Campaigns and placements carry the offline billing fields; providers do not. */
+export interface AdBilling {
   billingReference: string | null;
   notes: string | null;
   /** The reason given when it was paused or ended. */
   statusReason: string | null;
-  /** True when the run ends within 7 days. */
-  endingSoon?: boolean;
 }
 
-export interface AdCampaign extends AdBase {
+export interface AdCampaign extends AdBase, AdBilling {
   slotId: string;
+  slotCode: BannerSlotCode;
   advertiserName: string;
+  imageFileId: string | null;
   imageUrl: string | null;
   destinationUrl: string | null;
   language: AdLanguage;
   monthlyPriceKes: number;
 }
 
-export interface AdPlacement extends AdBase {
+export interface AdPlacement extends AdBase, AdBilling {
   buildingId: string | null;
+  buildingName: string | null;
   providerId: string | null;
-  /** The building's or provider's name, for the list. */
-  subjectName: string | null;
+  providerName: string | null;
   areaId: string;
+  areaName: string;
   priceKesPerMonth: number;
   freeUntil: string | null;
 }
@@ -56,6 +62,7 @@ export interface AdProvider extends AdBase {
   description: string | null;
   phone: string;
   languages: Array<'en' | 'sw'>;
+  /** Add-only: the API cannot remove an area from a provider. */
   areaIds: string[];
 }
 
@@ -69,11 +76,14 @@ export interface AdSlot {
   isActive: boolean;
 }
 
+/** Lists are capped at 200 newest-first rows, not paged. */
+export interface AdList<T> {
+  items: T[];
+}
+
 export interface AdListFilters {
   status?: AdStatus;
   area?: string;
-  from?: string;
-  to?: string;
 }
 
 export type AdLifecycle = 'activate' | 'pause' | 'resume' | 'end';
@@ -81,25 +91,37 @@ export type AdLifecycle = 'activate' | 'pause' | 'resume' | 'end';
 export interface AdImage {
   fileId: string;
   url: string;
+  widthPx: number | null;
+  heightPx: number | null;
 }
 
+export type AdReportType = 'campaign' | 'placement' | 'provider';
+
 export interface AdReportRow {
-  date: string;
+  id: string;
+  name: string;
+  status: string;
   impressions: number;
   clicks: number;
   phoneTaps: number;
+  /** Clicks per impression as a percent with two decimals; null when nothing was shown. */
+  ctrPercent: number | null;
 }
 
 export interface AdReport {
+  type: AdReportType;
+  from: string;
+  to: string;
   rows: AdReportRow[];
   totals: { impressions: number; clicks: number; phoneTaps: number };
 }
 
 export interface AdReportQuery {
-  type: 'campaign' | 'featured_building' | 'featured_provider' | 'provider';
+  type: AdReportType;
+  /** One subject; left out for every subject of the type. */
   id?: string;
-  from: string;
-  to: string;
+  from?: string;
+  to?: string;
 }
 
 export type AdEventKind = 'click' | 'phone_tap';
