@@ -28,25 +28,27 @@ export default function HomePage() {
 
   return (
     <>
-      <section className="relative flex min-h-[640px] flex-col gap-7 overflow-hidden px-4 pb-24 pt-40 md:px-10 md:pt-[168px] lg:px-20">
+      <section className="relative min-h-[640px] overflow-hidden px-4 pb-24 pt-40 md:px-10 md:pt-[168px] lg:px-20">
         <div aria-hidden className="absolute inset-0">
           <img src={heroUrl} alt="" className="size-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-r from-background/95 via-background/60 via-[42%] to-transparent to-[82%]" />
           {/* In dark mode the header text is light, so the bright sky needs a scrim behind it. */}
           <div className="absolute inset-x-0 top-0 hidden h-48 bg-gradient-to-b from-background/80 to-transparent dark:block" />
         </div>
-        <h1 className="relative max-w-[680px] text-5xl font-semibold leading-[1.04] tracking-[-0.03em] md:text-[64px]">
-          {t('hero.title')}
-        </h1>
-        <p className="relative max-w-[500px] text-[17px] leading-[26px] text-muted-foreground">{t('hero.body')}</p>
-        <Button asChild size="lg" className="relative w-fit">
-          <Link to="/search">
-            {t('hero.cta')}
-            <ButtonIcon>
-              <img src={arrowUpRightUrl} alt="" className="size-4" />
-            </ButtonIcon>
-          </Link>
-        </Button>
+        <div className="relative mx-auto flex w-full max-w-[1280px] flex-col gap-7">
+          <h1 className="relative max-w-[680px] text-5xl font-semibold leading-[1.04] tracking-[-0.03em] md:text-[64px]">
+            {t('hero.title')}
+          </h1>
+          <p className="relative max-w-[500px] text-[17px] leading-[26px] text-muted-foreground">{t('hero.body')}</p>
+          <Button asChild size="lg" className="relative w-fit">
+            <Link to="/search">
+              {t('hero.cta')}
+              <ButtonIcon>
+                <img src={arrowUpRightUrl} alt="" className="size-4" />
+              </ButtonIcon>
+            </Link>
+          </Button>
+        </div>
       </section>
 
       {/* Zero height, with the panel pulled up by half of its own height: centred on the seam whatever its size. */}

@@ -10,7 +10,7 @@ export function LanguageSwitch() {
 
   return (
     <div role="group" aria-label={t('language.label')} className="flex items-center gap-2">
-      <img src={globeUrl} alt="" className="size-3.5 dark:invert" />
+      <img src={globeUrl} alt="" className="size-3.5 invert" />
       {LANGUAGES.map((code, index) => (
         <Fragment key={code}>
           {index > 0 && <span aria-hidden className="text-subtle">·</span>}

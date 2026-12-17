@@ -5,7 +5,6 @@ export const enLister = {
   'lister.nav.verification': 'Verification',
   'lister.nav.account': 'My account',
   'lister.nav.help': 'Help',
-  'lister.nav.add': 'Add a building',
   'lister.nav.main': 'Lister',
 
   'lister.badge.verified': 'Verified',
@@ -38,7 +37,6 @@ export const swLister = {
   'lister.nav.verification': 'Uthibitisho',
   'lister.nav.account': 'Akaunti yangu',
   'lister.nav.help': 'Msaada',
-  'lister.nav.add': 'Ongeza jengo',
   'lister.badge.verified': 'Imethibitishwa',
   'lister.badge.pending': 'Inasubiri uthibitisho',
   'lister.badge.outdated': 'Huenda imepitwa na wakati',

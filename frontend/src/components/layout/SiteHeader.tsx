@@ -5,7 +5,6 @@ import { UserAvatar } from '@/components/shared/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { useSession } from '@/hooks/queries/use-session';
 import { useLanguage } from '@/hooks/use-language';
-import { useScrolled } from '@/hooks/use-scrolled';
 import type { MessageKey } from '@/i18n/messages';
 import { LISTER_ROLES } from '@/lib/lister';
 import { cn } from '@/lib/utils';
@@ -22,15 +21,16 @@ const LISTER_LINKS: { label: MessageKey; to: string }[] = [
   { label: 'lister.nav.account', to: '/account' },
 ];
 
-/**
- * Two parts: a utility strip that scrolls away with the page, and a floating glass bar that
- * sticks. The bar takes 50px (strip) of top margin plus its own 58px of height in the flow, which
- * AppLayout pulls back with a negative margin so each page can start at the very top.
- */
+// The bar is teal, so the page's ink colours are re-pointed to white inside it: the shared language and theme controls then read correctly without changes.
+const BAR_VARS = '[--foreground:0_0%_100%] [--muted-foreground:0_0%_82%] [--subtle-foreground:0_0%_82%] [--ring:0_0%_100%]';
+const LINK = 'transition-colors duration-500 ease-fluid hover:text-foreground';
+// A white button on the teal bar, squarer than the pill used on the page.
+const CTA = 'rounded-lg border-0 bg-white text-primary shadow-none hover:bg-white/90';
+
+/** A flat full-width bar fixed to the top. AppLayout pulls the page up by its 64px height so each page can start at the very top. */
 export function SiteHeader() {
   const { pathname } = useLocation();
   const { t } = useLanguage();
-  const scrolled = useScrolled();
   const { user, isPending } = useSession();
   // "Find a rental" is the section both the home page and the search results belong to.
   const isActive = (to: string) => (to === '/search' ? pathname === '/' || pathname.startsWith('/search') : pathname.startsWith(to));
@@ -40,78 +40,58 @@ export function SiteHeader() {
   const links = inLister ? LISTER_LINKS : LINKS;
 
   return (
-    <>
-      <div className="absolute inset-x-4 top-3 z-20 mx-auto flex max-w-[1280px] items-center justify-between px-4 py-1 text-xs font-medium tracking-[0.01em] md:inset-x-10 md:px-7">
-        <div className="flex gap-6">
-          <Link to="/" className={cn('transition-colors duration-500 ease-fluid hover:text-primary', inLister && 'text-muted-foreground')}>
+    <header className={cn('sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-white/15 bg-primary px-4 text-foreground md:px-10 lg:px-[max(5rem,calc((100%-1280px)/2))]', BAR_VARS)}>
+      <div className="flex items-center gap-10">
+        <Link to="/" className="text-lg font-semibold tracking-tight">
+          KHunt
+        </Link>
+        <nav aria-label={t('nav.main')} className="hidden items-center gap-7 text-sm font-medium md:flex">
+          {links.map(({ label, to }) => (
+            <Link key={to} to={to} className={cn(LINK, isActive(to) ? 'text-foreground' : 'text-muted-foreground')}>
+              {t(label)}
+            </Link>
+          ))}
+        </nav>
+      </div>
+      <div className="flex items-center gap-4 md:gap-5">
+        <div className="hidden items-center gap-5 border-r border-white/20 pr-5 text-xs font-medium lg:flex">
+          <Link to="/" className={cn(LINK, inLister && 'text-muted-foreground')}>
             {t('nav.forRenters')}
           </Link>
           {isLister ? (
-            <Link to="/lister/buildings" className={cn('transition-colors duration-500 ease-fluid hover:text-primary', !inLister && 'text-muted-foreground')}>
+            <Link to="/lister/buildings" className={cn(LINK, !inLister && 'text-muted-foreground')}>
               {t('nav.forListers')}
             </Link>
           ) : (
             <span className="text-muted-foreground">{t('nav.forListers')}</span>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 text-xs font-medium">
           <LanguageSwitch />
           <ThemeToggle />
         </div>
-      </div>
-
-      <header
-        className={cn(
-          'sticky top-3 z-30 mx-auto mt-[50px] flex h-[58px] w-[calc(100%-2rem)] max-w-[1280px] items-center justify-between rounded-full border px-5 backdrop-blur-xl transition-[background-color,box-shadow] duration-700 ease-fluid md:w-[calc(100%-5rem)] md:px-7',
-          scrolled
-            ? 'border-white/70 bg-background/80 shadow-float dark:border-white/10'
-            : 'border-white/70 bg-white/20 shadow-panel dark:border-white/10 dark:bg-black/20',
-        )}
-      >
-        <div className="flex items-center gap-10">
-          <Link to="/" className="text-lg font-semibold tracking-tight">
-            KHunt
+        {user ? (
+          <Link
+            to="/account"
+            aria-label={t('nav.account')}
+            className="rounded-full transition-transform duration-500 ease-fluid hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
+          >
+            <UserAvatar name={user.displayName} className="size-10 text-base" />
           </Link>
-          <nav aria-label={t('nav.main')} className="hidden items-center gap-7 text-sm font-medium md:flex">
-            {links.map(({ label, to }) => (
-              <Link
-                key={to}
-                to={to}
-                className={cn('transition-colors duration-500 ease-fluid hover:text-primary', isActive(to) ? 'text-primary' : 'text-foreground')}
-              >
-                {t(label)}
+        ) : (
+          // Nothing while the session is still loading, so a signed-in visitor never sees these flash.
+          !isPending && (
+            <>
+              <Link to="/login" className={cn(LINK, 'text-sm font-medium text-muted-foreground')}>
+                {t('nav.login')}
               </Link>
-            ))}
-          </nav>
-        </div>
-        <div className="flex items-center gap-5">
-          {user && inLister ? (
-            <Button asChild variant="solid">
-              <Link to="/lister/buildings/new">{t('lister.nav.add')}</Link>
-            </Button>
-          ) : user ? (
-            <Link
-              to="/account"
-              aria-label={t('nav.account')}
-              className="rounded-full transition-transform duration-500 ease-fluid hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
-            >
-              <UserAvatar name={user.displayName} className="size-10 text-base" />
-            </Link>
-          ) : (
-            // Nothing while the session is still loading, so a signed-in visitor never sees these flash.
-            !isPending && (
-              <>
-                <Link to="/login" className="text-sm font-medium transition-colors duration-500 ease-fluid hover:text-primary">
-                  {t('nav.login')}
-                </Link>
-                <Button asChild>
-                  <Link to="/register">{t('nav.register')}</Link>
-                </Button>
-              </>
-            )
-          )}
-        </div>
-      </header>
-    </>
+              <Button asChild variant="solid" className={CTA}>
+                <Link to="/register">{t('nav.register')}</Link>
+              </Button>
+            </>
+          )
+        )}
+      </div>
+    </header>
   );
 }
