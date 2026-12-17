@@ -191,3 +191,59 @@ B1 to B4 are one agent (P3). The foundation already registered the router export
 6. Must a featured building be Verified? Recommended: no.
 7. Alert limits: 5 alerts, 3 e-mails a day, 24 h cooldown per unit (recommended).
 8. Is "impression = served" acceptable for advertiser reports, or do you need viewport counts?
+
+---
+
+## 9. Implementation notes (Agent P3, branch `feature/release2-engagement`)
+
+Everything in sections 2 to 4 is built, with the differences below. Migrations `20261219150051` to `20261219150054` apply and round-trip (down four, up four) on a private database. Seeds: `10_engagement_settings.ts`, `11_banner_slots.ts`. Templates N-50 to N-53 are in `templates-engagement.ts` (N-52 also names a `provider` subject).
+
+### 9.1 Phase B wiring note (for the integrator and for P1, who own search, public pages and the frontend)
+
+None of the files below were edited by P3. These are the calls to add.
+
+1. **Search, page 1 only** (`modules/search`): call `pickFeaturedBuildings({ areaId, matchBuildings })` from `modules/ads/featured.ts` when there is no cursor. `areaId` is the search area, or `null` for a radius search or no area. `matchBuildings(ids)` is P1's own search run with an extra `b.id = ANY(ids)` and every filter of the request; it returns the cards of the ids that match. The function adds `label: 'featured'`, keeps at most `featured_max_per_search` (3), picks the fewest impressions today and counts an impression for each card returned. Put the result in the response as `featured: BuildingCard[]`. Do not touch `items`, `total`, order or cursors. **A featured card must be built exactly like an ordinary card for the same viewer**: for a free viewer once `PASS_REQUIRED` is on it carries no vacancy data, so a featured placement is never a way round the pass. P1 re-runs its search-invariance and no-leak tests after wiring. (A search integration test for invariance exists in `ads.integration.ts`; it only proves the functions do not change search.)
+2. **Ratings on cards**: one call per page of ids, `ratingSummaries(buildingIds)` from `modules/reviews/summary.ts`. It returns a `Map<buildingId, { average, count }>`; a building with no reviews is absent, use `?? { average: null, count: 0 }`. `average` is `null` under `review_min_for_average` (3) reviews. One grouped read, no cache table, no rating sort. The public building page can use `ratingDistribution(buildingId)` (average, count, distribution 1 to 5) or `GET /buildings/:id/reviews`, which carries the same summary.
+3. **Services page** (`modules/public-pages/service.ts`, `listPublicServices`): after the providers are read, call `applyFeaturedProviders(providers, { areaId, categoryOf })`. It returns the same providers with `featured` and `label` (`'featured'` or `null`), featured first inside each category (the categories keep the order the caller put them in), rotated daily by `md5(id || nairobi date)`, with an impression counted for each featured provider shown. With `areaId` only that area's placements count. Replace `CURRENT_DATE` in that query by the Nairobi date (`(now() AT TIME ZONE 'Africa/Nairobi')::date`) as the design says.
+4. **Banners**: the frontend calls `GET /ads/banners?slot=home_top|search_inline|building_detail&language=en|sw`; no server wiring. `search_inline` is placed once per page after card 3 by the frontend, never as a card.
+5. **Click tracking**: the frontend sends `POST /ads/events` `{kind: 'click' | 'phone_tap', type: 'featured_building' | 'featured_provider', id}` when a featured card is opened or a featured provider's phone button is used. Banner clicks go through `GET /ads/banners/:id/click` (a plain link with `rel="sponsored"`).
+6. `engagementPrivacyHook` is already in `PRIVACY_HOOKS`, the three cron lines already exist, and `v1/index.ts` already mounts the four routers. No closed file needs a change from P3.
+
+### 9.2 What differs from the design, and decisions taken
+
+- **Viewing queue.** `requestViewing` and `accept-counter` call `requireEntitlement(userId, 'viewing', { buildingId })` (maintainers pass). A booking is a `viewing_requests` row made `accepted` at once (`session_id` set) with a waiting queue entry. It cannot be accepted, countered or declined (409 `SESSION_BOOKING`), only cancelled. Queue state is derived on read: a waiting booking whose request is no longer `accepted` (for example `closeSpaceTypeDemand` cancelled it) counts as cancelled, so that module needed no change. Defaults sit in `settings`: grace 15 min, priority streak 3, no-show limit 3 in 14 days for a block, 3 upcoming bookings, reminder 3 h before. Booking closes 60 min before the slot and opens up to 30 days ahead. A walk-in may be added while the session is open and before it ends plus the grace; `call` needs the person to have arrived; walk-in labels reject phone-like and e-mail-like text. `jobs/viewing-maintenance.ts` sends the reminder once and marks no-shows, both idempotent.
+- **Alerts.** Creating and resuming need the `vacancies` entitlement (edit, pause, delete never do). Delete is a soft delete. The unsubscribe token is a stateless `HMAC-SHA256(auth secret, 'alert:' + id)`. Dispatch writes one N-50 digest per user per run (up to 10 units) with its log rows in one transaction; the 3-per-Nairobi-day cap counts N-50 notifications. `notifications/deliver.ts` re-checks the pass at delivery and abandons with `pass_inactive`.
+- **Reviews.** Posting is not pass-gated. Eligibility reasons are returned in the order `OWN_BUILDING`, `REVIEW_HIDDEN`, `ACCOUNT_TOO_NEW`, `NO_COMPLETED_VIEWING`. An author already published keeps editing after 90 days; a new or re-posted review needs a viewing inside 90 days. The 3-per-day limit counts `review.save` audit rows (429 `REVIEW_RATE_LIMIT`). Hiding a review closes its open reports as `actioned`. A report on a review shows up in `/admin/reports` with `target.type: 'review'` and the review text; `modules/reports` was extended for that (reasons, `review_id`). Review report reasons: `abusive, fake, personal_info, inaccurate, suspicious`.
+- **Ads.** `/admin/ads/*` lists are capped (default 100, max 200, newest first), not keyset-paged. A bad status change is 409 `AD_STATE` (the design only names `AD_NOT_EDITABLE`). An active row may only change its end date, notes, billing text and prices (a renewal is an audited `endsOn` change); pause, end and renewal values are in the audit row, billing text is not. A placement is refused on overlap with another active or paused placement of the same subject and area. Eligibility is `status = 'active'` and the Nairobi date inside the window; `jobs/expire-ads.ts` ends expired rows (`status_reason = 'expired'`, system audit row) and sends N-52 to the Admins seven days ahead, once per row and end date.
+- **Impressions.** Counted when served (owner decision). Banner serve, featured pick and featured provider order each add one.
+- **Provider areas are add-only.** `PATCH /admin/ads/providers/:id` can add `areaIds` but not remove them: the delete policy forbids a new `DELETE` in application code, and `provider_areas` has no status column. To stop serving an area, end the provider or its placement. A later migration could add `removed_at`.
+- `service_providers` had no admin CRUD before; `GET/POST/PATCH /admin/ads/providers` and the four actions are new.
+
+### 9.3 Erasure and export policy (reconciliation section 10)
+
+`engagementPrivacyHook` in `modules/alerts/privacy.ts`:
+
+| Data | On erasure |
+|---|---|
+| Vacancy alerts | Switched off, soft-deleted, and every criterion cleared (area, point, radius, rent, currency, category). The unsubscribe token is stateless, so nothing remains. |
+| Upcoming booked viewing slots | Cancelled (reason `client`) so the slot and queue place are freed. Past requests stay (protected table), already anonymised through the profile. |
+| Reviews | Kept as published, with rating and text. The author is already shown as the first word of the anonymised display name ("Deleted"). Averages therefore do not move; an Admin can still hide a review that names a third party. |
+| Walk-in queue labels | Not linked to any account (a first name typed by the maintainer), so there is nothing to erase. They hold no phone number or e-mail (rejected on input). |
+| Banner and featured metrics | Contain no user or IP column (BR-024); nothing to erase. |
+
+The export section `engagement` lists the person's alerts, reviews and booked viewings with their queue status.
+
+### 9.4 Assumptions
+
+- The owner's accepted defaults are used as written (completed viewing required, not pass-gated; agents and Admin only for "landlord agrees"; banners rotate; 3 free months set per placement; featured building need not be verified; 5 alerts, 3 e-mails a day, 24 h cooldown; served impressions).
+- Both "agreed time passed" and "within 90 days" for reviews use `COALESCE(counter_for, requested_for)`.
+- `accepted` plus no `no_show` queue entry is enough to count as a completed viewing; nothing marks a viewing "attended" outside the queue, so a hunter who viewed outside a session and was never marked is still eligible once the agreed time passes.
+- The alert matcher compares rent against `space_types.rent_amount` in the alert's currency; an alert without a currency matches any rent.
+
+### 9.5 Not done
+
+- Frontend (section 7) and the phase B wiring in 9.1.
+- Lister replies and review photos (out of scope in 3.3).
+- Viewport-based impression counts (open question 8: served counts used).
+- Removing a provider area (see 9.2).
+- Lister-facing screens for the queue and alert unsubscribe pages: API only.

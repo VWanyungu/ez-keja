@@ -452,4 +452,49 @@ describe('Viewing requests, Fully let and reports (PostgreSQL integration)', () 
       expect(fresh.body.data.id).not.toBe(id);
     });
   });
+  // ---- House Hunter Pass gate on viewing requests (release 2): off, free and pass modes ----------------------
+
+  describe.each(['off', 'free', 'pass'] as const)('pass gate on viewing requests, %s mode', (mode) => {
+    it('gates POST /space-types/:id/viewings and accept-counter, never a maintainer or a viewing already made', async () => {
+      const previous = process.env.PASS_REQUIRED;
+      try {
+        const hunter = await register(email(`gate-${mode}`), 'client');
+        if (mode === 'pass') {
+          await db('passes').insert({ user_id: hunter.id, source: 'admin_grant', granted_by: admin.id, starts_at: db.raw("now() - interval '1 day'"), expires_at: db.raw("now() + interval '13 days'") });
+        }
+        const b = await publishedBuilding();
+        // A counter-proposed viewing made while the switch is off, so accept-counter can be tried in every mode.
+        process.env.PASS_REQUIRED = '';
+        const made = await call('POST', `/space-types/${b.typeIds[0]}/viewings`, hunter.token, { requestedFor: hoursAhead(48) });
+        expect(made.status).toBe(201);
+        const id = made.body.data.id as string;
+        await call('POST', `/viewings/${id}/counter`, landlord.token, { proposedFor: hoursAhead(72) });
+
+        process.env.PASS_REQUIRED = mode === 'off' ? '' : '1';
+        const request = await call('POST', `/space-types/${b.typeIds[0]}/viewings`, hunter.token, { requestedFor: hoursAhead(50) });
+        const accept = await call('POST', `/viewings/${id}/accept-counter`, hunter.token);
+        if (mode === 'free') {
+          expect(request.status).toBe(403);
+          expect(request.body.code).toBe('PASS_REQUIRED');
+          expect(accept.status).toBe(403);
+          expect(accept.body.code).toBe('PASS_REQUIRED');
+          expect((await db('viewing_requests').where({ id }).first()).status).toBe('counter_proposed');
+          // cancelling and listing are never gated: a lapsed pass does not cancel or hide a viewing
+          expect((await call('GET', '/viewings', hunter.token)).status).toBe(200);
+          expect((await call('POST', `/viewings/${id}/cancel`, hunter.token)).status).toBe(200);
+          // a Guest is asked to log in, a maintainer of the building passes
+          expect((await call('POST', `/space-types/${b.typeIds[0]}/viewings`, null, { requestedFor: hoursAhead(50) })).status).toBe(401);
+          const own = await call('POST', `/space-types/${b.typeIds[0]}/viewings`, landlord.token, { requestedFor: hoursAhead(50) });
+          expect(own.body.code).toBe('OWN_BUILDING'); // past the gate, refused for its own reason
+        } else {
+          expect(request.status).toBe(201);
+          expect(accept.status).toBe(200);
+          expect(accept.body.data.status).toBe('accepted');
+        }
+      } finally {
+        if (previous === undefined) delete process.env.PASS_REQUIRED;
+        else process.env.PASS_REQUIRED = previous;
+      }
+    });
+  });
 });

@@ -2,8 +2,11 @@ import { badRequest } from '../../lib/http-error.js';
 import { parseKeysetQuery, type KeysetQuery } from '../../lib/keyset.js';
 import { asRecord, parseOptionalText, rejectUnknownFields } from '../../lib/validation.js';
 
+/** Reasons for a building or space type report (release 1). */
 export const REPORT_REASONS = ['unavailable', 'inaccurate', 'suspicious'] as const;
-export type ReportReason = (typeof REPORT_REASONS)[number];
+/** Added with building reviews (release 2, migration 20261219150053): a review report may use any of these. */
+export const REVIEW_REPORT_REASONS = ['abusive', 'fake', 'personal_info', 'inaccurate', 'suspicious'] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number] | (typeof REVIEW_REPORT_REASONS)[number];
 export const REPORT_STATUSES = ['open', 'actioned', 'dismissed'] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];
 

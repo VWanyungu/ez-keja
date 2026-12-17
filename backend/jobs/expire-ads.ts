@@ -1,3 +1,12 @@
-// Release 2 foundation stub (owner: Agent P3). It only logs, so the cron line in deploy/crontab.example
-// never fails before the job exists. Replace the body; keep the file name and the JSON log line.
-console.log(JSON.stringify({ job: 'expire-ads', status: 'not implemented' }));
+import { closeDb } from '../v1/db/knex.js';
+import { expireAds } from '../v1/modules/ads/expire.js';
+
+// Daily 00:10 from cron (deploy/crontab.example). Ends rows past their end date and warns the Admins 7 days before an end.
+try {
+  console.log(JSON.stringify({ job: 'expire-ads', ...(await expireAds()) }));
+} catch (err) {
+  console.error('expire-ads failed', err);
+  process.exitCode = 1;
+} finally {
+  await closeDb();
+}
