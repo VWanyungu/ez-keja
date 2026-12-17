@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { loginPath } from '@/components/pass/links';
 import { Bezel } from '@/components/lister/Bezel';
 import { RatingSummary } from '@/components/reviews/RatingSummary';
 import { ReviewForm } from '@/components/reviews/ReviewForm';
@@ -26,6 +27,7 @@ export interface BuildingReviewsProps {
  */
 export function BuildingReviews({ buildingId, className }: BuildingReviewsProps) {
   const { t } = useLanguage();
+  const { pathname, search } = useLocation();
   const { user } = useSession();
   const reviews = useBuildingReviews(buildingId);
   const eligibility = useReviewEligibility(buildingId, Boolean(user));
@@ -43,7 +45,7 @@ export function BuildingReviews({ buildingId, className }: BuildingReviewsProps)
     write = (
       <p className="text-[15px] leading-6 text-muted-foreground">
         {t('reviews.write.guest')}{' '}
-        <Link to="/login" className="font-medium text-accent-foreground hover:underline">
+        <Link to={loginPath(`${pathname}${search}`)} className="font-medium text-accent-foreground hover:underline">
           {t('nav.login')}
         </Link>
       </p>

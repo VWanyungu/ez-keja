@@ -40,7 +40,7 @@ describe('BookViewingPanel', () => {
   it('asks a guest to log in and does not load sessions', async () => {
     vi.mocked(getSession).mockResolvedValue(null);
     renderWithProviders(<BookViewingPanel buildingId="b1" spaceTypes={TYPES} />);
-    expect(await screen.findByRole('link', { name: 'Log in to book' })).toHaveAttribute('href', '/login');
+    expect(await screen.findByRole('link', { name: 'Log in to book' })).toHaveAttribute('href', '/login?returnTo=%2F'); // back to the page the guest was on
     expect(listBuildingSessions).not.toHaveBeenCalled();
   });
 

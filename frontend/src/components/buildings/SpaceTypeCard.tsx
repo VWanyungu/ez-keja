@@ -1,19 +1,27 @@
 import { Link } from 'react-router-dom';
+import { LockIcon } from '@/components/pass/icons';
+import { Locked } from '@/components/shared/Locked';
 import { useLanguage } from '@/hooks/use-language';
 import { formatMoney } from '@/lib/building-summary';
 import { categoryName, formatUpdated } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { PublicSpaceType } from '@/types/building';
+import type { Access } from '@/types/pass';
 
 interface SpaceTypeCardProps {
   spaceType: PublicSpaceType;
   canCall: boolean;
+  /** The `access` of the page the card sits on: tells a locked vacancy count or contact from one that is simply absent. */
+  access?: Access;
   onCall: (spaceType: PublicSpaceType) => void;
 }
 
-export function SpaceTypeCard({ spaceType, canCall, onCall }: SpaceTypeCardProps) {
+export function SpaceTypeCard({ spaceType, canCall, access, onCall }: SpaceTypeCardProps) {
   const { language, t } = useLanguage();
-  const updatedText = spaceType.fullyLet ? '' : formatUpdated(spaceType.lastConfirmedAt);
+  // The vacancy keys are omitted for a viewer without the pass: absent means locked, never zero.
+  const vacancyLocked = spaceType.vacantCount === undefined;
+  const contactLocked = !canCall && access?.contact === false;
+  const updatedText = spaceType.fullyLet ? '' : formatUpdated(spaceType.lastConfirmedAt ?? null);
 
   return (
     <article className="flex flex-col gap-2.5">
@@ -47,6 +55,11 @@ export function SpaceTypeCard({ spaceType, canCall, onCall }: SpaceTypeCardProps
             </svg>
           </button>
         )}
+        {contactLocked && (
+          <div className="flex w-[88px] shrink-0 items-center justify-center rounded-[32px] bg-muted px-2">
+            <Locked feature="contact" access={access} variant="link" className="flex-col gap-0.5 text-center text-[11px] leading-3" />
+          </div>
+        )}
       </div>
 
       {/* Middle photo */}
@@ -77,13 +90,17 @@ export function SpaceTypeCard({ spaceType, canCall, onCall }: SpaceTypeCardProps
       {/* Bottom row: vacancy counter + info bar */}
       <div className="flex h-[68px] items-stretch gap-2.5">
         <div className="flex w-16 shrink-0 items-center justify-center rounded-[32px] bg-muted text-2xl font-semibold tracking-tight tabular-nums text-foreground">
-          {spaceType.vacantCount}
+          {vacancyLocked ? <LockIcon className="size-5 text-muted-foreground" /> : spaceType.vacantCount}
         </div>
         <div className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-[34px] bg-muted px-4">
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-foreground">
-              {spaceType.fullyLet ? t('building.fullyLet') : t('building.vacantNow', { count: spaceType.vacantCount })}
-            </p>
+            {vacancyLocked ? (
+              <Locked feature="vacancies" access={access} variant="chip" />
+            ) : (
+              <p className="truncate text-sm font-medium text-foreground">
+                {spaceType.fullyLet ? t('building.fullyLet') : t('building.vacantNow', { count: spaceType.vacantCount ?? 0 })}
+              </p>
+            )}
             {updatedText && (
               <p className={cn('truncate font-mono text-xs', spaceType.outdated ? 'text-orange' : 'text-muted-foreground')}>
                 {updatedText}

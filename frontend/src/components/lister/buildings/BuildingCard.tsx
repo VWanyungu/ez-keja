@@ -78,6 +78,13 @@ export function BuildingCard({ building, areaName, currencyCode, selected, onSel
               </ButtonIcon>
             </Link>
           </Button>
+          {/* Release 2 pages of one building: the lister's viewing queue and its video tours. */}
+          <Button asChild variant="soft" size="lg" className="pr-5">
+            <Link to={`${editPath}/viewing-sessions`}>{t('viewingQueue.sessions.title')}</Link>
+          </Button>
+          <Button asChild variant="soft" size="lg" className="pr-5">
+            <Link to={`${editPath}/videos`}>{t('videos.manage.title')}</Link>
+          </Button>
           <button
             type="button"
             aria-expanded={open}

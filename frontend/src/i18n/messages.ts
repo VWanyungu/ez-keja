@@ -2,6 +2,7 @@ import { enAds, swAds } from './ads';
 import { enAlerts, swAlerts } from './alerts';
 import { enAssistedSearch, swAssistedSearch } from './assisted-search';
 import { enEarnings, swEarnings } from './earnings';
+import { enIntegration, swIntegration } from './integration';
 import { enLister, swLister } from './lister';
 import { enListerBuildings, swListerBuildings } from './lister-buildings';
 import { enListerEditor, swListerEditor } from './lister-editor';
@@ -224,7 +225,7 @@ export const en = {
   'auth.field.name': 'Full name',
   'auth.field.email': 'Email',
   'auth.field.phone': 'Phone number',
-  'auth.phoneAlertsOnly': 'We only use your phone number for alerts.',
+  'auth.phoneUse': 'We use your phone number to pay with M-Pesa when a pass is needed. Logged-in users can see a building contact’s number. All notices are sent by e-mail.',
   'auth.field.password': 'Password',
   'auth.field.language': 'Preferred language',
   'auth.placeholder.name': 'Your full name',
@@ -314,6 +315,7 @@ export const en = {
   ...enReviews,
   ...enAds,
   ...enVideos,
+  ...enIntegration,
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -516,7 +518,8 @@ export const sw: Partial<Record<MessageKey, string>> = {
   'auth.field.name': 'Jina kamili',
   'auth.field.email': 'Barua pepe',
   'auth.field.phone': 'Namba ya simu',
-  'auth.phoneAlertsOnly': 'Tunatumia namba yako ya simu kwa arifa tu.',
+  // UNREVIEWED Kiswahili: written by the developer, not yet checked by a native speaker.
+  'auth.phoneUse': 'Tunatumia namba yako ya simu kulipa kwa M-Pesa pasi inapohitajika. Watumiaji walioingia wanaweza kuona namba ya mwasiliani wa jengo. Arifa zote hutumwa kwa barua pepe.',
   'auth.field.password': 'Nenosiri',
   'auth.field.language': 'Lugha unayopendelea',
   'auth.placeholder.name': 'Jina lako kamili',
@@ -600,6 +603,7 @@ export const sw: Partial<Record<MessageKey, string>> = {
   ...swReviews,
   ...swAds,
   ...swVideos,
+  ...swIntegration,
 };
 
 export const messages: Record<Language, Partial<Record<MessageKey, string>>> = { en, sw };

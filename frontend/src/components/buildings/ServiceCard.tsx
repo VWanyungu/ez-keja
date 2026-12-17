@@ -1,3 +1,5 @@
+import { FeaturedBadge } from '@/components/ads/FeaturedBadge';
+import { useAdEvent } from '@/hooks/queries/use-ads';
 import { useLanguage } from '@/hooks/use-language';
 import type { PublicServiceProvider } from '@/types/building';
 
@@ -23,11 +25,14 @@ const iconProps = {
 /** No box: a large logo with the business name under it, then phone and a website link in small type. */
 export function ServiceCard({ provider }: { provider: PublicServiceProvider }) {
   const { t } = useLanguage();
+  const adEvent = useAdEvent();
   const websiteHref = safeHttpUrl(provider.websiteUrl);
 
   return (
     <article className="flex min-h-[200px] flex-col items-center justify-between gap-4 text-center">
       <div className="flex flex-1 flex-col items-center justify-center gap-3">
+        {/* A paid placement always carries the server's label. */}
+        <FeaturedBadge label={provider.label} />
         {provider.logo && (
           <img
             src={provider.logo.medium}
@@ -52,6 +57,9 @@ export function ServiceCard({ provider }: { provider: PublicServiceProvider }) {
           href={`tel:${provider.phone}`}
           aria-label={t('services.call', { phone: provider.phone })}
           title={provider.phone}
+          onClick={() => {
+            if (provider.label === 'featured') adEvent.mutate({ kind: 'phone_tap', type: 'featured_provider', id: provider.id });
+          }}
           className={iconLink}
         >
           <svg {...iconProps}>

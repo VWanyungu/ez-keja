@@ -65,6 +65,9 @@ describe('collectBuildingPhotos', () => {
         makeSpaceType({ id: 'st-1', name: 'Type A', photo: { thumb: 't/st', medium: 'm/st', full: 'f/st' } }),
       ],
       contact: null,
+      rating: { average: null, count: 0, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } },
+      videos: [],
+      access: { vacancies: true, contact: true, viewing: true, lockedReason: null },
     };
     expect(collectBuildingPhotos(building).map((p) => p.label)).toEqual(['cover', 'grounds', 'surroundings', 'space']);
   });

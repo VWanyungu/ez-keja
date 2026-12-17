@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { AuthShell } from '@/components/auth/AuthShell';
 import { FormField } from '@/components/shared/FormField';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { useLanguage } from '@/hooks/use-language';
 
 export default function LoginPage() {
   const { t } = useLanguage();
+  const { search } = useLocation();
   const { mutate, isPending } = useLogin();
   // Two fields, so plain state is enough; the API is the judge of the credentials.
   const [email, setEmail] = useState('');
@@ -20,7 +21,7 @@ export default function LoginPage() {
       footer={
         <>
           {t('login.noAccount')}
-          <Link to="/register" className="text-sm font-medium text-accent-foreground hover:underline">
+          <Link to={`/register${search}`} className="text-sm font-medium text-accent-foreground hover:underline">
             {t('nav.register')}
           </Link>
         </>

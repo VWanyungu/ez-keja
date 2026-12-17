@@ -31,6 +31,9 @@ export function filtersFromParams(params: URLSearchParams): SearchFilters {
 
   if (params.get('verifiedOnly') === 'true') filters.verifiedOnly = true;
 
+  // Only the opt-out is kept: the default (vacant buildings) needs no parameter, and a free viewer must never send `true`.
+  if (params.get('vacantOnly') === 'false') filters.vacantOnly = false;
+
   const sort = params.get('sort');
   if (sort && sort !== 'updated' && (SEARCH_SORTS as readonly string[]).includes(sort)) {
     filters.sort = sort as SearchSort;
@@ -48,6 +51,7 @@ export function filtersToParams(filters: SearchFilters): URLSearchParams {
   if (filters.maxRent) params.set('maxRent', String(filters.maxRent));
   if (filters.management) params.set('management', filters.management);
   if (filters.verifiedOnly) params.set('verifiedOnly', 'true');
+  if (filters.vacantOnly === false) params.set('vacantOnly', 'false');
   if (filters.sort && filters.sort !== 'updated') params.set('sort', filters.sort);
   return params;
 }

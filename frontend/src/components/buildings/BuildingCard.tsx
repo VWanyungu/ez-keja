@@ -2,13 +2,20 @@ import { Link } from 'react-router-dom';
 import clockUrl from '@/assets/icons/clock.svg';
 import pinUrl from '@/assets/icons/pin.svg';
 import sealUrl from '@/assets/icons/seal.svg';
+import { RatingSummary } from '@/components/reviews/RatingSummary';
+import { Locked } from '@/components/shared/Locked';
+import { useAdEvent } from '@/hooks/queries/use-ads';
 import { useLanguage } from '@/hooks/use-language';
-import { formatRent } from '@/lib/format';
+import { rememberFeatured } from '@/lib/featured';
+import { formatRent, formatUpdated } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import type { Access } from '@/types/pass';
 import type { BuildingCard as BuildingCardData } from '@/types/search';
 
 interface BuildingCardProps {
   building: BuildingCardData;
+  /** The `access` block of the payload the card came from. Without it a card with no vacancy data just shows none. */
+  access?: Access;
   className?: string;
 }
 
@@ -49,14 +56,31 @@ export function Glyph({ src, label, className, wrapperClassName }: GlyphProps) {
   );
 }
 
-export function BuildingCard({ building, className }: BuildingCardProps) {
-  const { id, name, area, coverPhoto, rent, verification, outdated } = building;
+export function BuildingCard({ building, access, className }: BuildingCardProps) {
+  const { id, name, area, coverPhoto, rent, verification, outdated, rating, hasVacancy, latestUpdate } = building;
   const { t } = useLanguage();
+  const adEvent = useAdEvent();
   const price = formatRent(rent);
+  const updated = formatUpdated(latestUpdate ?? null);
+  // The vacancy keys are omitted for a free viewer: absent means locked, never "none".
+  const vacancy =
+    hasVacancy === undefined ? (
+      <Locked feature="vacancies" access={access} variant="chip" />
+    ) : (
+      <span className="flex flex-wrap items-center gap-x-1.5">
+        <span className="font-medium text-foreground sm:text-white">{t(hasVacancy ? 'card.vacantNow' : 'card.fullyLet')}</span>
+        {updated && <span className={outdated ? 'text-orange' : 'text-muted-foreground sm:text-white/80'}>· {updated}</span>}
+      </span>
+    );
 
   return (
     <Link
       to={`/buildings/${id}`}
+      onClick={() => {
+        if (building.label !== 'featured') return;
+        rememberFeatured(id);
+        adEvent.mutate({ kind: 'click', type: 'featured_building', id });
+      }}
       className={cn(
         // Mobile: edge-to-edge flat card (no border/radius) with full-bleed image above text; sm+ switches to the rounded photo overlay card.
         'relative -mx-4 flex flex-col overflow-hidden bg-card text-foreground transition-shadow duration-500 ease-fluid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:mx-0 sm:h-[460px] sm:justify-end sm:rounded-2xl sm:bg-foreground sm:px-5 sm:pb-6 sm:pt-5 sm:text-white sm:shadow-float sm:ring-1 sm:ring-transparent sm:hover:ring-primary sm:dark:hover:ring-white',
@@ -116,6 +140,10 @@ export function BuildingCard({ building, className }: BuildingCardProps) {
             <img src={pinUrl} alt="" className="size-3.5 opacity-75 invert dark:invert-0 sm:opacity-100 sm:invert-0" />
             {area.name}
           </span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] leading-5 sm:[&_.text-muted-foreground]:text-white/85">
+            <RatingSummary summary={rating} compact className="text-[13px]" />
+            {vacancy}
+          </div>
         </div>
       </div>
     </Link>

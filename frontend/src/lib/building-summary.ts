@@ -64,10 +64,11 @@ export function formatDistance(meters: number): string {
   return `${(meters / 1000).toFixed(1)} km`;
 }
 
-/** Pick up to three featured providers, preferring distinct categories so Promoted shows variety. */
+/** Pick up to three providers for Promoted, paid placements first, then distinct categories so it shows variety. */
 export function selectPromotedProviders(
-  items: readonly PublicServiceProvider[],
+  allItems: readonly PublicServiceProvider[],
 ): PublicServiceProvider[] {
+  const items = [...allItems.filter((p) => p.featured), ...allItems.filter((p) => !p.featured)];
   const picked: PublicServiceProvider[] = [];
   const seenCategories = new Set<string>();
   for (const item of items) {

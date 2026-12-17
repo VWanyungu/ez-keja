@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { AuthShell } from '@/components/auth/AuthShell';
 import { ConsentField } from '@/components/auth/ConsentField';
 import { LanguageField } from '@/components/auth/LanguageField';
@@ -13,6 +13,7 @@ import { createRegisterSchema, normalizePhone, type RegisterValues } from '@/sch
 
 export default function RegisterPage() {
   const { language, t } = useLanguage();
+  const { search } = useLocation();
   const { mutate, isPending } = useRegister();
   const resolver = useMemo(() => zodResolver(createRegisterSchema(t)), [t]);
   const {
@@ -43,7 +44,7 @@ export default function RegisterPage() {
       footer={
         <>
           {t('register.haveAccount')}
-          <Link to="/login" className="text-sm font-medium text-accent-foreground hover:underline">
+          <Link to={`/login${search}`} className="text-sm font-medium text-accent-foreground hover:underline">
             {t('nav.login')}
           </Link>
         </>
@@ -71,7 +72,7 @@ export default function RegisterPage() {
             type="tel"
             autoComplete="tel"
             placeholder="+254 7XX XXX XXX"
-            hint={t('auth.phoneAlertsOnly')}
+            hint={t('auth.phoneUse')}
             error={errors.phone?.message}
             {...register('phone')}
           />

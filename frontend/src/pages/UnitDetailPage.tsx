@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '@/api/client';
+import { BannerSlot } from '@/components/ads/BannerSlot';
 import { BuildingCommuteCard } from '@/components/buildings/BuildingCommuteCard';
 import { BuildingContactDialog, BuildingGalleryModal } from '@/components/buildings/BuildingMediaModals';
 import { DetailPill } from '@/components/buildings/DetailPill';
@@ -11,14 +12,17 @@ import { Breadcrumb } from '@/components/shared/Breadcrumb';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { LoadingState } from '@/components/shared/LoadingState';
+import { Locked } from '@/components/shared/Locked';
 import { Reveal } from '@/components/shared/Reveal';
 import { Button } from '@/components/ui/button';
-import { usePublicBuilding, usePublicSpaceType, useRecordContactEvent } from '@/hooks/queries/use-building-detail';
+import { VideoTours } from '@/components/videos/VideoTours';
+import { BookViewingPanel } from '@/components/viewing/BookViewingPanel';
+import { usePublicBuilding, usePublicSpaceType } from '@/hooks/queries/use-building-detail';
+import { useContactCall } from '@/hooks/use-contact-call';
 import { useLanguage } from '@/hooks/use-language';
 import { useShare } from '@/hooks/use-share';
 import type { GalleryPhoto } from '@/lib/building-summary';
 import { categoryName, formatUpdated } from '@/lib/format';
-import type { PublicSpaceType } from '@/types/building';
 
 const icon = (children: React.ReactNode) => (
   <svg viewBox="0 0 20 20" fill="none" className="size-5">
@@ -33,11 +37,10 @@ export default function UnitDetailPage() {
   const unitQuery = usePublicSpaceType(spaceTypeId);
   // The building (cached when the visitor came from its page) gives the sibling spaces and the map pin.
   const buildingQuery = usePublicBuilding(unitQuery.data?.building.id);
-  const contactMutation = useRecordContactEvent(unitQuery.data?.building.id ?? '');
+  const contact = useContactCall(unitQuery.data?.building.id ?? '');
   const { share, copied } = useShare();
 
   const [galleryStart, setGalleryStart] = useState<number | null>(null);
-  const [contactTarget, setContactTarget] = useState<Pick<PublicSpaceType, 'id' | 'name'> | null>(null);
 
   if (unitQuery.isPending) return <LoadingState fullPage />;
 
@@ -68,15 +71,13 @@ export default function UnitDetailPage() {
   const unit = unitQuery.data;
   const building = buildingQuery.data;
   const photos: GalleryPhoto[] = unit.photos.map((p) => ({ id: p.id, label: 'space', urls: p.urls }));
-  const updated = unit.fullyLet ? '' : formatUpdated(unit.lastConfirmedAt);
+  const updated = unit.fullyLet ? '' : formatUpdated(unit.lastConfirmedAt ?? null);
+  const { access } = unit;
+  // Omitted without `access.vacancies`; absent means locked, never zero.
+  const vacancyLocked = unit.vacantCount === undefined;
   const managementLabel =
     unit.management.type === 'agent' ? t('building.agentManaged') : t('building.landlordManaged');
   const others = building?.spaceTypes.filter((st) => st.id !== unit.id) ?? [];
-
-  const handleCall = (target: Pick<PublicSpaceType, 'id' | 'name'>) => {
-    setContactTarget(target);
-    contactMutation.mutate(target.id);
-  };
 
   return (
     <>
@@ -105,7 +106,7 @@ export default function UnitDetailPage() {
               <UnitPriceCard
                 unit={unit}
                 copied={copied}
-                onCall={() => handleCall(unit)}
+                onCall={() => contact.call(unit, unit.contact)}
                 onShare={() => share(unit.name)}
               />
             </Reveal>
@@ -144,8 +145,35 @@ export default function UnitDetailPage() {
 
               <DetailPill
                 icon={icon(<path d="m5 10.5 3.2 3.2L15 6.8" {...stroke} strokeLinecap="round" strokeLinejoin="round" />)}
-                text={unit.fullyLet ? t('building.fullyLet') : t('building.vacantNow', { count: unit.vacantCount })}
+                text={
+                  vacancyLocked ? (
+                    <Locked feature="vacancies" access={access} variant="chip" />
+                  ) : unit.fullyLet ? (
+                    t('building.fullyLet')
+                  ) : (
+                    t('building.vacantNow', { count: unit.vacantCount ?? 0 })
+                  )
+                }
               />
+
+              {vacancyLocked && (
+                <DetailPill
+                  icon={icon(
+                    <>
+                      <circle cx="10" cy="10" r="6.8" {...stroke} />
+                      <path d="M10 6.2V10l2.5 1.5" {...stroke} strokeLinecap="round" />
+                    </>,
+                  )}
+                  text={
+                    <>
+                      <span className="font-semibold">{t('building.lastVerified')}</span>
+                      <span className="mt-1 block">
+                        <Locked feature="vacancies" access={access} variant="chip" />
+                      </span>
+                    </>
+                  }
+                />
+              )}
 
               {updated && (
                 <DetailPill
@@ -204,6 +232,25 @@ export default function UnitDetailPage() {
         </div>
       </section>
 
+      <section className="px-4 py-10 md:px-10 lg:px-20">
+        <div className="mx-auto flex max-w-[1280px] flex-col gap-10">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16">
+            <Locked feature="viewing" access={access} variant="panel">
+              <BookViewingPanel
+                buildingId={unit.building.id}
+                spaceTypeId={unit.id}
+                spaceTypes={
+                  building
+                    ? building.spaceTypes.map((st) => ({ id: st.id, name: st.name, vacantCount: st.vacantCount ?? 0 }))
+                    : [{ id: unit.id, name: unit.name, vacantCount: unit.vacantCount ?? 0 }]
+                }
+              />
+            </Locked>
+          </div>
+          <VideoTours buildingId={unit.building.id} unitId={unit.id} videos={unit.videos} />
+        </div>
+      </section>
+
       {/* Siblings in the same building */}
       {others.length > 0 && (
         <section className="px-4 pb-16 pt-10 md:px-10 lg:px-20">
@@ -213,7 +260,13 @@ export default function UnitDetailPage() {
             </h2>
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
               {others.map((st) => (
-                <SpaceTypeCard key={st.id} spaceType={st} canCall={Boolean(building?.contact)} onCall={handleCall} />
+                <SpaceTypeCard
+                  key={st.id}
+                  spaceType={st}
+                  canCall={Boolean(building?.contact)}
+                  access={access}
+                  onCall={(target) => contact.call(target, building?.contact ?? null)}
+                />
               ))}
             </div>
           </div>
@@ -230,12 +283,14 @@ export default function UnitDetailPage() {
         />
       )}
 
-      {contactTarget && (
+      <BannerSlot slot="building_detail" className="mx-auto w-full max-w-[1280px] px-4 pb-10 md:px-10 lg:px-20" />
+
+      {contact.target && (
         <BuildingContactDialog
           open
           contact={unit.contact ?? building?.contact ?? null}
-          spaceTypeName={contactTarget.name}
-          onClose={() => setContactTarget(null)}
+          spaceTypeName={contact.target.name}
+          onClose={contact.close}
         />
       )}
     </>

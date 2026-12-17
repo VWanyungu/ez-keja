@@ -50,4 +50,11 @@ export const swLister = {
   'lister.confirmedDay': 'Imethibitishwa siku 1 iliyopita',
   'lister.confirmedDays': 'Imethibitishwa siku {count} zilizopita',
   'lister.deposit': 'Amana {amount}',
+  // UNREVIEWED Kiswahili: these six had no translation (they fell back to English); written by the developer, not yet checked by a native speaker.
+  'lister.nav.main': 'Mwenye jengo',
+  'lister.stepper.decrease': 'Moja pungufu wazi',
+  'lister.stepper.increase': 'Moja zaidi wazi',
+  'lister.photoAlt': 'Picha ya {name}',
+  'lister.bulk.skipped': 'Aina {count} za nafasi zilibadilishwa wakati huo na zimeachwa kama zilivyo.',
+  'lister.verification.submitted': 'Imewasilishwa kwa ukaguzi',
 } as const;

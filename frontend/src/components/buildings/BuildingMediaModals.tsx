@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import closeUrl from '@/assets/icons/close.svg';
+import { loginPath } from '@/components/pass/links';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
@@ -207,6 +208,7 @@ interface ContactDialogProps {
 
 export function BuildingContactDialog({ open, contact, spaceTypeName, onClose }: ContactDialogProps) {
   const { t } = useLanguage();
+  const { pathname, search } = useLocation();
   useModalEffects(open, onClose);
 
   if (!open || !contact) return null;
@@ -252,7 +254,7 @@ export function BuildingContactDialog({ open, contact, spaceTypeName, onClose }:
             <div className="flex flex-col gap-4 rounded-2xl bg-muted p-4">
               <p className="text-sm text-muted-foreground">{t('building.loginForPhone')}</p>
               <Button asChild className="w-fit">
-                <Link to="/login">{t('building.goToLogin')}</Link>
+                <Link to={loginPath(`${pathname}${search}`)}>{t('building.goToLogin')}</Link>
               </Button>
             </div>
           )}

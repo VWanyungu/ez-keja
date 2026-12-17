@@ -17,6 +17,9 @@ interface VisitFormProps {
   onRecorded: (result: VisitResult) => void;
 }
 
+// Staff always see vacancy facts, so the key is present; the type allows its absence for free viewers of the public page.
+const vacant = (s: PublicSpaceType) => s.vacantCount ?? 0;
+
 /**
  * One row per space type, as the visit must confirm every one (the API refuses an incomplete visit). The photo goes
  * first; its server time is the visit's stamp. No time and no location are sent.
@@ -25,14 +28,14 @@ export function VisitForm({ buildingId, spaceTypes, onRecorded }: VisitFormProps
   const { t } = useLanguage();
   const record = useRecordVisit();
   const [photo, setPhoto] = useState<VisitPhoto | null>(null);
-  const [counts, setCounts] = useState<Record<string, number>>(() => Object.fromEntries(spaceTypes.map((s) => [s.id, s.vacantCount])));
+  const [counts, setCounts] = useState<Record<string, number>>(() => Object.fromEntries(spaceTypes.map((s) => [s.id, vacant(s)])));
   const [note, setNote] = useState('');
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!photo) return;
     record.mutate(
-      { buildingId, photoFileId: photo.fileId, counts: spaceTypes.map((s) => ({ spaceTypeId: s.id, vacantCount: counts[s.id] ?? s.vacantCount })), ...(note.trim() && { note: note.trim() }) },
+      { buildingId, photoFileId: photo.fileId, counts: spaceTypes.map((s) => ({ spaceTypeId: s.id, vacantCount: counts[s.id] ?? vacant(s) })), ...(note.trim() && { note: note.trim() }) },
       {
         onSuccess: onRecorded,
         // A photo the API turned down (too old, used already) has to be taken again.
@@ -62,9 +65,9 @@ export function VisitForm({ buildingId, spaceTypes, onRecorded }: VisitFormProps
             <li key={s.id} role="group" aria-label={s.name} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl bg-muted px-5 py-4">
               <span className="flex min-w-0 flex-col">
                 <span className="font-medium">{s.name}</span>
-                <span className="text-sm text-muted-foreground">{t('visits.record.was', { count: s.vacantCount })}</span>
+                <span className="text-sm text-muted-foreground">{t('visits.record.was', { count: vacant(s) })}</span>
               </span>
-              <VacantStepper value={counts[s.id] ?? s.vacantCount} onChange={(value) => setCounts((c) => ({ ...c, [s.id]: value }))} className="[&_button]:bg-card" />
+              <VacantStepper value={counts[s.id] ?? vacant(s)} onChange={(value) => setCounts((c) => ({ ...c, [s.id]: value }))} className="[&_button]:bg-card" />
             </li>
           ))}
         </ul>

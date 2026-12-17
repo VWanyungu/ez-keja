@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
+import { loginPath } from '@/components/pass/links';
 import { LanguageSwitch } from '@/components/layout/LanguageSwitch';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { UserAvatar } from '@/components/shared/UserAvatar';
@@ -7,7 +8,9 @@ import { useSession } from '@/hooks/queries/use-session';
 import { useLanguage } from '@/hooks/use-language';
 import type { MessageKey } from '@/i18n/messages';
 import { LISTER_ROLES } from '@/lib/lister';
+import { roleLinks } from '@/lib/nav-links';
 import { cn } from '@/lib/utils';
+import type { MeWithAgentType } from '@/types/visits';
 
 const LINKS: { label: MessageKey; to: string }[] = [
   { label: 'nav.findRental', to: '/search' },
@@ -29,7 +32,7 @@ const CTA = 'rounded-lg border-0 bg-white text-primary shadow-none hover:bg-whit
 
 /** A flat full-width bar fixed to the top. AppLayout pulls the page up by its 64px height so each page can start at the very top. */
 export function SiteHeader() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const { t } = useLanguage();
   const { user, isPending } = useSession();
   // "Find a rental" is the section both the home page and the search results belong to.
@@ -38,6 +41,8 @@ export function SiteHeader() {
   // A lister's "My account" is part of the lister area, so it keeps the lister navigation.
   const inLister = pathname.startsWith('/lister') || (pathname === '/account' && isLister);
   const links = inLister ? LISTER_LINKS : LINKS;
+  // The first two pages of the person's role (hunter: pass and viewings; agent and admin: their queue and earnings); the account page lists them all.
+  const roleNav = !inLister && user ? roleLinks(user as MeWithAgentType).slice(0, 2) : [];
 
   return (
     <header className={cn('sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-white/15 bg-primary px-4 text-foreground md:px-10 lg:px-[max(5rem,calc((100%-1280px)/2))]', BAR_VARS)}>
@@ -48,6 +53,11 @@ export function SiteHeader() {
         <nav aria-label={t('nav.main')} className="hidden items-center gap-7 text-sm font-medium md:flex">
           {links.map(({ label, to }) => (
             <Link key={to} to={to} className={cn(LINK, isActive(to) ? 'text-foreground' : 'text-muted-foreground')}>
+              {t(label)}
+            </Link>
+          ))}
+          {roleNav.map(({ label, to }) => (
+            <Link key={to} to={to} className={cn(LINK, 'hidden lg:inline', isActive(to) ? 'text-foreground' : 'text-muted-foreground')}>
               {t(label)}
             </Link>
           ))}
@@ -82,7 +92,7 @@ export function SiteHeader() {
           // Nothing while the session is still loading, so a signed-in visitor never sees these flash.
           !isPending && (
             <>
-              <Link to="/login" className={cn(LINK, 'text-sm font-medium text-muted-foreground')}>
+              <Link to={loginPath(`${pathname}${search}`)} className={cn(LINK, 'text-sm font-medium text-muted-foreground')}>
                 {t('nav.login')}
               </Link>
               <Button asChild variant="solid" className={CTA}>
