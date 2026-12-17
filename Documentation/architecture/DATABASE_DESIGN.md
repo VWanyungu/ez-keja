@@ -24,14 +24,14 @@
 
 ### 1.1 What this design delivers
 
-A relational model of **38 tables** in five groups, designed from the SRS business needs and not copied from the SRS's §9 table. The SRS lists 20 entity groups; this design keeps all of them, splits four that mix concerns (user and profile, verification case, enquiry and message, notification), and adds 14 tables that the SRS requirements imply but §9 does not list (for example `files`, `reminder_log`, `consent_records`, `settings`, and three further Better Auth tables). §14 gives the reason for every change.
+A relational model of **36 tables** in five groups, designed from the SRS business needs and not copied from the SRS's §9 table. The SRS lists 20 entity groups; this design keeps all of them, splits three that mix concerns (user and profile, verification case, notification), and adds 14 tables that the SRS requirements imply but §9 does not list (for example `files`, `reminder_log`, `consent_records`, `settings`, and three further Better Auth tables). §14 gives the reason for every change.
 
 | Group | Tables |
 |---|---|
 | Identity and access | `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications` (owned by Better Auth), `profiles`, `user_roles`, `privacy_notice_versions`, `consent_records`, `data_subject_requests` |
 | Reference data | `areas`, `currencies`, `space_categories`, `service_categories`, `banner_slots`, `settings` |
 | Catalogue and freshness | `buildings`, `building_maintainers`, `space_types`, `photos`, `files`, `availability_events`, `followups`, `reminder_log`, `verification_cases`, `verification_evidence` |
-| Engagement | `enquiries`, `enquiry_messages`, `viewing_requests`, `reports`, `contact_events`, `notifications`, `notification_deliveries` |
+| Engagement | `viewing_requests`, `reports`, `contact_events`, `notifications`, `notification_deliveries` |
 | Advertising, audit, metrics | `service_providers`, `provider_areas`, `ad_campaigns`, `ad_daily_metrics`, `audit_log`, `metric_snapshots` |
 
 ### 1.2 Headline design decisions
@@ -44,7 +44,7 @@ A relational model of **38 tables** in five groups, designed from the SRS busine
 | DD-04 | History is kept by **append-only tables** (`availability_events`, `audit_log`, `consent_records`) with database-level protection against update and delete. | FR-AVL-008, NFR-AUD-01, BR-021. |
 | DD-05 | Nothing in the catalogue is physically deleted. Buildings end as `withdrawn`, space types and photos get `removed_at`, users are **anonymised in place**, reference data gets `is_active`. | BR-021, FR-PRV-002 (confirmed by you, see §1.3). |
 | DD-06 | Cross-table business rules that must never be broken are enforced in the database by a few small triggers (§8, L2). Everything else uses declarative constraints (L1) or the service layer inside a transaction (L3). | Avoids heavy trigger logic while protecting the rules that matter most (publish gate, immutable history, verification state). |
-| DD-07 | **No row-level security in Release 1.** Authorisation is enforced in the Express service layer; the database adds guard triggers (§10.2). An RLS option for the enquiry tables is documented in §10.4. | One pooled connection serves all users; RLS would need a per-request `SET LOCAL` and adds risk without a second line of defence being asked for in the SRS. Confirmed by you (Q-D1). |
+| DD-07 | **No row-level security in Release 1.** Authorisation is enforced in the Express service layer; the database adds guard triggers (§10.2). An RLS option for `viewing_requests` is documented in §10.4. | One pooled connection serves all users; RLS would need a per-request `SET LOCAL` and adds risk without a second line of defence being asked for in the SRS. Confirmed by you (Q-D1). |
 | DD-08 | **No multi-tenancy.** `areas` are search geography, not tenants. | Single organisation, single country (SRS §2). |
 
 ### 1.3 Decisions you already made (from the clarifying questions)
@@ -53,12 +53,11 @@ A relational model of **38 tables** in five groups, designed from the SRS busine
 |---|---|---|
 | Geo search | Plain latitude/longitude (no PostGIS) | `buildings.latitude`, `longitude` as `numeric(9,6)`; radius search by bounding box plus haversine; PostGIS is a later upgrade path (§11.3). |
 | User roles | **Multiple roles per user** | `user_roles` junction table instead of a single role column. A person can be Landlord and Agent, or Admin sub-roles can be added later (OQ-23). |
-| Enquiry scope | One thread per client and space type | `enquiries` is keyed by `(client, space_type)` with a partial unique index while open (BR-032). |
 | Erasure | Anonymise in place | Rows and foreign keys survive; personal fields are blanked and `erased_at` is set (§10.6). |
 
 ### 1.4 What needs your decision before implementation
 
-Twelve items are in §13.2. **Five are answered (v1.2):** Q-D1 (no RLS), Q-D2 (UUIDv7 ids), Q-D3 (contact is a maintainer's phone), Q-D5 (registered lister required) and Q-D11 (single database user). The other seven have defaults and none blocks implementation; the most consequential are Q-D4 (Vacant-only freshness for the building's latest update) and Q-D10 (what happens to an erased user's messages).
+Twelve items are in §13.2. **Five are answered (v1.2):** Q-D1 (no RLS), Q-D2 (UUIDv7 ids), Q-D3 (contact is a maintainer's phone), Q-D5 (registered lister required) and Q-D11 (single database user). The other seven have defaults and none blocks implementation; the most consequential are Q-D4 (Vacant-only freshness for the building's latest update). Q-D9, Q-D10 and Q-D12 fell away when in-app messaging was removed on 2026-12-17.
 
 ---
 
@@ -80,7 +79,6 @@ Twelve items are in §13.2. **Five are answered (v1.2):** Q-D1 (no RLS), Q-D2 (U
 | E10 | Availability event | FR-AVL-008 | Space type, actor, staff flag, type, old and new count, time | System | Append-only |
 | E11 | Follow-up | FR-ADM-002 | Space type, staff, outcome, note | Admin | Created |
 | E12 | Reminder | BR-010, FR-AVL-006 | Which reminder was sent for which freshness cycle | System | Created |
-| E13 | Enquiry and message | FR-ENQ-001, -005 | Space type, client, status, messages, first response time | Participants | New → Responded → Closed |
 | E14 | Viewing request | FR-ENQ-002 | Space type, client, requested time, counter time, status | Participants | Requested → Accepted / Declined / Counter-proposed → Cancelled |
 | E15 | Report | FR-AVL-010, FR-ADM-005 | Target (building or space type), client, reason, comment, resolution | Client; Admin resolves | Open → Actioned / Dismissed |
 | E16 | Contact event | FR-ENQ-004 | Building, space type, time, user if logged in | System | Created |
@@ -101,9 +99,9 @@ Excluded by decision: individual units (D-19), amenities, floors, features, "wha
 
 - User 1:N Buildings as lister; M:N Users ↔ Buildings through maintainers.
 - Area 1:N Buildings; M:N Providers ↔ Areas.
-- Building 1:N Space types; Space type 1:N Photos, Availability events, Follow-ups, Enquiries, Viewing requests.
+- Building 1:N Space types; Space type 1:N Photos, Availability events, Follow-ups, Viewing requests.
 - Building 1:N Photos (cover, grounds, surroundings), Contact events.
-- Enquiry 1:N Messages. Notification 1:N Deliveries.
+- Notification 1:N Deliveries.
 - Verification case N:1 Account **or** Building (exclusive). Report N:1 Building **or** Space type (exclusive).
 - Campaign N:1 Banner slot. Ad metric N:1 Campaign **or** Provider (exclusive).
 
@@ -138,10 +136,9 @@ C = create, R = read, U = update, D = delete (logical, never physical unless sta
 | Verify building (FR-VER-003/004/007) | `verification_cases`, `verification_evidence`, `buildings` | case, evidence | queue | case, building status (trigger) | none |
 | Publish (FR-VER-008, BR-018) | `buildings`, `space_types`, `photos`, `settings`, `profiles` | audit | counts for gate | status, `published_at`, `last_confirmed_at` | none |
 | Search and view (FR-SRC-*) | `buildings`, `space_types`, `photos`, `files`, `areas`, `profiles`, `service_providers`, `ad_campaigns` | `ad_daily_metrics` upsert | all | none | none |
-| Confirm or change count (FR-AVL-001/003/004) | `space_types`, `availability_events`, `enquiries`, `viewing_requests`, `notifications` | event, notifications | space type | count, `last_confirmed_at`, closes enquiries and viewings at 0 | none |
+| Confirm or change count (FR-AVL-001/003/004) | `space_types`, `availability_events`, `viewing_requests`, `notifications` | event, notifications | space type | count, `last_confirmed_at`, cancels future viewings at 0 | none |
 | Reminders (FR-AVL-006, BR-010) | `space_types`, `reminder_log`, `notifications`, `notification_deliveries` | log, notification, deliveries | stale space types | delivery status | none |
 | Follow-up (FR-ADM-002) | `space_types`, `followups`, `availability_events` | follow-up, event | queue | count | none |
-| Enquire and message (FR-ENQ-001/005) | `enquiries`, `enquiry_messages`, `notifications` | enquiry, message, notification | thread | status, `first_response_at` | none |
 | Viewing request (FR-ENQ-002) | `viewing_requests`, `notifications` | request | request | status transitions | none |
 | Phone contact (FR-ENQ-003/004) | `buildings`, `profiles`, `contact_events` | event | phone (gated) | none | none |
 | Report (FR-AVL-010, FR-ADM-005) | `reports`, `notifications` | report | queue | resolution | none |
@@ -158,7 +155,7 @@ Numbered G-xx. Each is carried to §13 with a default if it affects the schema.
 |---|---|---|---|
 | G-01 | Can a deposit be **zero**? "No deposit refused" (FR-UNT-011) versus "negative refused". | FR-UNT-011, BR-029 | `CHECK (deposit_amount >= 0)`. [Q-D6] |
 | G-02 | Building "latest update" uses **all** space types (FR-AVL-002, BR-030 literal) or only **Vacant** ones (freshness is Vacant-only). | BR-030, OQ-53 | Computed per query from `space_types`; no cached column (review R-20). Default: **Vacant** space types only (review R-21). [Q-D4] |
-| G-03 | After a client messages again once an enquiry is `responded`, does it return to "awaiting reply"? | FR-ENQ-005, FR-RPT-003 | "Awaiting reply" = `status='new'` (no maintainer reply yet). Follow-ups after a first reply are not tracked. [Q-D7] |
+| G-03 | What counts as "awaiting reply" on the lister dashboard? | FR-ENQ-002, FR-RPT-003 | A viewing request with `status='requested'` and a future time (no maintainer response yet). [Q-D7, reworded 2026-12-17 after in-app messaging was removed] |
 | G-04 | The building's **designated contact phone**: a standalone number or a person's? | A-14, FR-ENQ-003, FR-ACC-004 | **Resolved (Q-D3):** the designated contact is one maintainer of the building (`buildings.contact_user_id`); the number shown is that user's `profiles.phone`. |
 | G-05 | Unregistered landlords (OQ-04): who is the accountable lister for BR-005 and RPT-M05? | OQ-04, FR-UNT-009 | `buildings.lister_id NOT NULL` (an agent or landlord account); unregistered landlord captured as `landlord_name`. [Q-D5] |
 | G-06 | Public map pin precision (BR-019 [TBD]). | BR-019, OQ-07 | Exact pin stored. Area-level display is an API concern. If area-level public display is approved, no schema change. |
@@ -171,7 +168,6 @@ Numbered G-xx. Each is carried to §13 with a default if it affects the schema.
 | G-13 | Uniqueness of space-type names within a building. | FR-UNT-002 | Unique per building among non-removed rows, case-insensitive. [ASM] |
 | G-14 | Is the bulk-import error report stored or only returned? | FR-UNT-009 | Not modelled (no import-batch table). Add `import_batches` only if the report must be re-downloadable. |
 | G-15 | Are Admin-created buildings attributable to both the Admin and the lister? | FR-UNT-001, FR-ADM-001 | Both: `created_by` and `lister_id`. |
-| G-16 | Does a message from a user who was later erased remain readable to the other party? | FR-PRV-002, NFR-PRV-02 | Messages are retained with the sender anonymised. Legal confirmation needed. [Q-D10] |
 
 ---
 
@@ -244,9 +240,6 @@ erDiagram
   AUTH_USERS ||--o{ VERIFICATION_CASES : "subject or submitter"
   BUILDINGS ||--o{ VERIFICATION_CASES : "subject of"
   VERIFICATION_CASES ||--o{ VERIFICATION_EVIDENCE : "supported by"
-  SPACE_TYPES ||--o{ ENQUIRIES : "receives"
-  AUTH_USERS ||--o{ ENQUIRIES : "sends"
-  ENQUIRIES ||--o{ ENQUIRY_MESSAGES : "contains"
   SPACE_TYPES ||--o{ VIEWING_REQUESTS : "receives"
   AUTH_USERS ||--o{ VIEWING_REQUESTS : "makes"
   BUILDINGS ||--o{ REPORTS : "reported in"
@@ -471,20 +464,6 @@ erDiagram
 
 ```mermaid
 erDiagram
-  ENQUIRIES {
-    uuid id PK
-    uuid space_type_id FK
-    uuid client_id FK
-    text status
-    timestamptz first_response_at
-    timestamptz last_message_at
-  }
-  ENQUIRY_MESSAGES {
-    uuid id PK
-    uuid enquiry_id FK
-    uuid sender_id FK
-    text body
-  }
   VIEWING_REQUESTS {
     uuid id PK
     uuid space_type_id FK
@@ -520,8 +499,6 @@ erDiagram
     text channel
     text status
   }
-  SPACE_TYPES ||--o{ ENQUIRIES : receives
-  ENQUIRIES ||--o{ ENQUIRY_MESSAGES : contains
   SPACE_TYPES ||--o{ VIEWING_REQUESTS : receives
   SPACE_TYPES ||--o{ REPORTS : "target"
   NOTIFICATIONS ||--o{ NOTIFICATION_DELIVERIES : "delivered by"
@@ -1002,33 +979,6 @@ Indexes: `ix_ve_case_id`; `ix_ve_file_id`. [REC] The national ID **number** is n
 
 ### 5.5 Engagement
 
-#### `enquiries` [REQ FR-ENQ-001, FR-ENQ-005, BR-032; thread per client and space type]
-| Column | Type | Null | Default | Rules / notes |
-|---|---|---|---|---|
-| id | uuid | N | `app_uuidv7()` | **PK** |
-| space_type_id | uuid | N | | FK → `space_types(id)`. The building is reached through it (not duplicated: 3NF). |
-| client_id | uuid | N | | FK → `auth_users(id)` |
-| status | text | N | `'new'` | `'new'`, `'responded'`, `'closed'` |
-| closed_reason | text | Y | | `'fully_let'`, `'space_type_removed'`, `'building_unavailable'`, `'manual'` |
-| closed_at | timestamptz | Y | | |
-| first_response_at | timestamptz | Y | | Set by the service when the first non-client message is added (RPT-M07) |
-| last_message_at | timestamptz | N | `now()` | Inbox ordering |
-| created_at, updated_at | timestamptz | N | `now()` | |
-
-Constraints: `ck_enq_closed` `(status = 'closed' AND closed_at IS NOT NULL AND closed_reason IS NOT NULL) OR (status <> 'closed' AND closed_at IS NULL AND closed_reason IS NULL)`; `ck_enq_responded` `status <> 'responded' OR first_response_at IS NOT NULL`; `ux_enq_open_thread` `UNIQUE (client_id, space_type_id) WHERE status <> 'closed'` (one open thread per client and space type; a new thread is allowed after closure).
-Indexes: `ix_enq_client_last` `(client_id, last_message_at DESC)`; `ix_enq_space_type_status` `(space_type_id, status)`; the open-thread unique index covers `client_id` lookups.
-
-#### `enquiry_messages` [REQ FR-ENQ-001]
-| Column | Type | Null | Default | Rules / notes |
-|---|---|---|---|---|
-| id | uuid | N | `app_uuidv7()` | **PK** |
-| enquiry_id | uuid | N | | FK → `enquiries(id)` |
-| sender_id | uuid | N | | FK → `auth_users(id)`. Must be the client or a maintainer of the building (L3; cross-table). |
-| body | text | N | | `CHECK (length(btrim(body)) BETWEEN 1 AND 4000)` |
-| created_at | timestamptz | N | `now()` | |
-
-Indexes: `ix_msg_enquiry_id` `(enquiry_id, created_at, id)` (thread read in order); `ix_msg_sender_id`. Messages are immutable by convention (no edit feature in the SRS); not trigger-protected.
-
 #### `viewing_requests` [REQ FR-ENQ-002, §5.3 viewing request]
 | Column | Type | Null | Default | Rules / notes |
 |---|---|---|---|---|
@@ -1048,7 +998,7 @@ Indexes: `ix_msg_enquiry_id` `(enquiry_id, created_at, id)` (thread read in orde
 Agreed time when `accepted` = `COALESCE(counter_for, requested_for)`.
 Constraints: `ck_vr_counter` `status <> 'counter_proposed' OR counter_for IS NOT NULL`; `ck_vr_responded` `status NOT IN ('accepted','declined','counter_proposed') OR (responded_by IS NOT NULL AND responded_at IS NOT NULL)`; `ck_vr_cancelled` `(status = 'cancelled' AND cancelled_at IS NOT NULL AND cancel_reason IS NOT NULL) OR (status <> 'cancelled' AND cancelled_at IS NULL AND cancel_reason IS NULL)`; value sets `ck_vr_status`, `ck_vr_cancel_reason`.
 Indexes: `ix_vr_open_by_space_type` `(space_type_id) WHERE status IN ('requested','accepted','counter_proposed')` (cancel on Fully let); `ix_vr_client_time` `(client_id, created_at DESC)`; FK indexes on `responded_by`, `cancelled_by`.
-Viewing requests are not linked to an enquiry thread (SRS FR-ENQ-002 depends only on FR-ENQ-001 existing). [Q-D9]
+Viewing requests are standalone: there was never an enquiry link, and the `enquiries` and `enquiry_messages` tables were dropped on 2026-12-17 (migration `20261218100022_remove_in_app_messaging`; owner decision: no in-app messaging). [Q-D9 closed]
 
 #### `reports` [REQ FR-AVL-010, FR-ADM-005, N-09]
 | Column | Type | Null | Default | Rules / notes |
@@ -1098,7 +1048,7 @@ Indexes: `ix_notif_user_time` `(user_id, created_at DESC)`; `ix_notif_unread` `(
 |---|---|---|---|---|
 | id | uuid | N | `app_uuidv7()` | **PK** |
 | notification_id | uuid | N | | FK → `notifications(id)` |
-| channel | text | N | | `'email'`, `'sms'`, `'whatsapp'` (in-app is the notification itself) |
+| channel | text | N | | `'email'` only (`ck_deliveries_channel`; in-app is the notification itself). SMS and WhatsApp were removed on 2026-12-17 (owner decision: e-mail only). |
 | status | text | N | `'pending'` | `'pending'`, `'sent'`, `'failed'` (will retry), `'abandoned'` (attempt cap reached) |
 | attempts | smallint | N | `0` | Capped (service constant, e.g. 5); after the cap `status` becomes `abandoned` (review R-30) |
 | next_attempt_at | timestamptz | Y | | Backoff for the worker |
@@ -1236,9 +1186,6 @@ Notation: parent (one) → child (many). **Opt** = the child's foreign key is nu
 | R19 | `auth_users` → `verification_cases` (account subject) | 1:N | `subject_user_id` | **Opt** (exclusive with R20) | At most one Pending |
 | R20 | `buildings` → `verification_cases` (building subject) | 1:N | `subject_building_id` | **Opt** (exclusive with R19) | At most one Pending |
 | R21 | `verification_cases` → `verification_evidence` | 1:N | `case_id` | N | |
-| R22 | `space_types` → `enquiries` | 1:N | `space_type_id` | N | One open thread per client |
-| R23 | `auth_users` (client) → `enquiries` | 1:N | `client_id` | N | |
-| R24 | `enquiries` → `enquiry_messages` | 1:N | `enquiry_id` | N | |
 | R25 | `space_types` → `viewing_requests` | 1:N | `space_type_id` | N | |
 | R26 | `auth_users` (client) → `viewing_requests` | 1:N | `client_id` | N | |
 | R27 | `buildings` → `reports` | 1:N | `building_id` | **Opt** (exclusive with R28) | |
@@ -1258,7 +1205,7 @@ Notation: parent (one) → child (many). **Opt** = the child's foreign key is nu
 | R41 | `buildings` → `audit_log` | 1:N | `building_id` | **Opt** | Denormalised search key |
 | R42 | `building_maintainers` → `buildings` (designated contact) | 1:N, optional | `buildings.(id, contact_user_id)` composite | **Opt** | The contact must be a maintainer of that building; blocks removing the contact |
 
-Many-to-many relationships and their junctions: users ↔ roles (`user_roles`), buildings ↔ users (`building_maintainers`), providers ↔ areas (`provider_areas`). No other many-to-many exists; the SRS "Enquiry and Message" and "Notification" are one-to-many chains, not many-to-many.
+Many-to-many relationships and their junctions: users ↔ roles (`user_roles`), buildings ↔ users (`building_maintainers`), providers ↔ areas (`provider_areas`). No other many-to-many exists; the SRS "Notification" is a one-to-many chain, not many-to-many.
 
 ---
 
@@ -1270,11 +1217,11 @@ The full column-level constraints and every index are in §5 next to their table
 
 | Type | Count (approx.) | Pattern |
 |---|---|---|
-| Primary keys | 38 | Surrogate UUIDv7 on every table, including junctions and reference tables; natural keys are `UNIQUE` columns (`currencies.code`, `settings.key`, the junction pairs) |
+| Primary keys | 36 | Surrogate UUIDv7 on every table, including junctions and reference tables; natural keys are `UNIQUE` columns (`currencies.code`, `settings.key`, the junction pairs) |
 | Foreign keys | about 70 | All indexed, all `RESTRICT` except the documented cascades (`provider_areas`, the Better Auth session and account tables) |
 | `CHECK` value sets | about 35 | `status`, `role`, `language`, `reason` etc. as `IN (...)` |
 | `CHECK` cross-column | about 25 | Rent mode, management designation, verification decision shape, suspension shape, exclusive arcs, activation completeness |
-| Partial `UNIQUE` | 11 | Open enquiry thread, open report (2), pending verification (2), approved verification (2), one Cover, live space-type name, ad metric per day (2) |
+| Partial `UNIQUE` | 10 | Open report (2), pending verification (2), approved verification (2), one Cover, live space-type name, ad metric per day (2) |
 | Plain `UNIQUE` | about 14 | `auth_users.email`, `areas.slug` and lower name, category and slot codes, `files(public_id)`, `photos.file_id`, `reminder_log` cycle, `consent_records`, `notification_deliveries` channel, `metric_snapshots` key |
 
 ### 7.2 Database functions, triggers and the view
@@ -1302,7 +1249,7 @@ The full column-level constraints and every index are in §5 next to their table
 - **`pii.view`.** One row per list page and per detail view, written in the same transaction as the read. `changes` holds field names, a count and user ids; never an email, name, phone or the search text.
 - **`metric_snapshots`.** The weekly job (`snapshotMetrics`, `snapshot_date` = the Monday of the UTC week) writes RPT-M02 (value = percent, numerator/denominator = fresh/Vacant), RPT-M03 (value = median days), RPT-M04 (value = percent in a Verified building; the lister-verified figure has no code in `ck_snapshots_metric`) and RPT-M09 (value = users who logged in during the last 7 days; the table has no role dimension). Slices are all, then each area, category and management type on its own (never crossed); a slice with no Vacant space type writes no row. RPT-M06 and M08 use the mean of the matching RPT-M02 snapshot denominators inside the period as "average Vacant space types", falling back to today's count when there is none (ASM-15).
 
-**Not triggers (service layer, in one transaction):** closing enquiries and cancelling pending or future viewings when a count reaches 0 (FR-AVL-009), the user-suspension cascade and session removal (FR-ADM-003), the photo-minimum guard on removal and the space-type removal and creation guards on published buildings (FR-MED-004, TX-13), the maintainer role check, message-sender authorisation, "at least one service area" for an active provider, and the BR-014 "edited" and multi-role checks.
+**Not triggers (service layer, in one transaction):** cancelling pending or future viewings when a count reaches 0 (FR-AVL-009), the user-suspension cascade and session removal (FR-ADM-003), the photo-minimum guard on removal and the space-type removal and creation guards on published buildings (FR-MED-004, TX-13), the maintainer role check, "at least one service area" for an active provider, and the BR-014 "edited" and multi-role checks.
 
 ### 7.3 Index policy
 
@@ -1341,7 +1288,7 @@ The full column-level constraints and every index are in §5 next to their table
 | BR-004 last update = count confirmation or change | Only count operations write `last_confirmed_at`; every one writes an `availability_events` row | L3 | Single service function; covered by test |
 | BR-005 lister Verified to publish | T5 reads `profiles.verification_status` and the setting | L2 | `require_verified_lister_to_publish` (OQ-03 open; setting 0 disables) |
 | BR-006 indicators only by Admin decision | Status caches are written only by T3 from a decided case (guarded by T7); `decided_by` required | L2 + L1 | `ck_vc_decision_shape` |
-| BR-007 / BR-008 login required to create, message, report | `created_by`, `client_id`, `sender_id`, `uploaded_by` are `NOT NULL` foreign keys to real users | L1 | NOT NULL FKs; the guest/login check itself is L3 |
+| BR-007 / BR-008 login required to create, request a viewing, report | `created_by`, `client_id`, `uploaded_by` are `NOT NULL` foreign keys to real users | L1 | NOT NULL FKs; the guest/login check itself is L3 |
 | BR-009 phone only to logged-in users [TBD] | Not a database rule. API never selects the contact's `profiles.phone` for Guest requests. | L3 | |
 | BR-010 reminder timing | One log row per `(space_type, cycle, seq)` makes sending idempotent | L1 | `ux_reminder_cycle`; settings |
 | BR-011 rank lower / hide after 14 days [TBD] | Derived from `hide_after_days` | Derived | `settings` |
@@ -1364,7 +1311,7 @@ The full column-level constraints and every index are in §5 next to their table
 | BR-029 deposit always present | `deposit_amount NOT NULL`, `currency_id NOT NULL` | L1 | |
 | BR-030 building-level freshness | Derived per query: latest `last_confirmed_at` of the building's Vacant space types (Q-D4); Outdated flag when older than `freshness_days` | Derived | G-02 open; no cached column |
 | BR-031 maintainers per building | `building_maintainers` keyed by building only | Structural | |
-| BR-032 enquiries name a space type | `enquiries.space_type_id` and `viewing_requests.space_type_id` are the only target; no unit column | Structural | |
+| BR-032 viewing requests name a space type | `viewing_requests.space_type_id` is the only target; no unit column | Structural | |
 
 ### 8.2 Other data rules from the functional requirements
 
@@ -1377,9 +1324,8 @@ The full column-level constraints and every index are in §5 next to their table
 | FR-AVL-001 count non-negative integer | `integer` + `ck_space_types_count` | L1 |
 | FR-AVL-004 skip changed counts in bulk confirm | `UPDATE ... WHERE id = $1 AND last_confirmed_at = $displayed_at AND vacant_count = $displayed`, check row count | L3 (documented pattern, §9) |
 | FR-AVL-008 history cannot be altered | T2 trigger | L2 |
-| FR-AVL-009 close enquiries, cancel viewings at count 0 | One transaction with the count change | L3 |
+| FR-AVL-009 cancel viewings at count 0 | One transaction with the count change | L3 |
 | FR-AVL-010 repeat report counted once | `ux_reports_open_*` | L1 |
-| FR-ENQ-001 one thread per client and space type | `ux_enq_open_thread` | L1 |
 | FR-ENQ-004 Guest tap stores no identifiers | `user_id` nullable and null for Guests | L1 + L3 |
 | FR-MED-005 one Cover | `ux_photos_one_cover` | L1 |
 | FR-PRV-001 consent recorded | `ux_consent_user_version`, `consent_records` append-only | L1 + L2 |
@@ -1406,19 +1352,18 @@ Each item is one Knex transaction. SQL is a sketch for the implementer.
 
 | ID | Operation | Pattern | Requirement |
 |---|---|---|---|
-| TX-01 | **Set or confirm a vacant count** | `SELECT ... FROM space_types WHERE id=$1 AND removed_at IS NULL FOR UPDATE`. `UPDATE space_types SET vacant_count=$n, last_confirmed_at=clock_timestamp()` (no `version` change); `INSERT INTO availability_events`. If the count goes from above 0 to 0, in the **same transaction**: close open enquiries (`status='closed', closed_reason='fully_let'`); cancel viewings that are `requested`, `counter_proposed` or `accepted` **and still in the future** (`COALESCE(counter_for, requested_for) > now()`, FR-AVL-009 "pending or future"; past-dated `requested` rows are expired by a daily job with `cancel_reason='expired'`); insert N-08 notifications for the affected clients. | FR-AVL-001, -003, -009, BR-004 |
+| TX-01 | **Set or confirm a vacant count** | `SELECT ... FROM space_types WHERE id=$1 AND removed_at IS NULL FOR UPDATE`. `UPDATE space_types SET vacant_count=$n, last_confirmed_at=clock_timestamp()` (no `version` change); `INSERT INTO availability_events`. If the count goes from above 0 to 0, in the **same transaction**: cancel viewings that are `requested`, `counter_proposed` or `accepted` **and still in the future** (`COALESCE(counter_for, requested_for) > now()`, FR-AVL-009 "pending or future"; past-dated `requested` rows are expired by a daily job with `cancel_reason='expired'`); insert N-08 notifications for the affected clients. | FR-AVL-001, -003, -009, BR-004 |
 | TX-02 | **Bulk confirm** | For each displayed space type: `UPDATE space_types SET last_confirmed_at=clock_timestamp() WHERE id=$1 AND last_confirmed_at=$displayed_at AND vacant_count=$displayed AND removed_at IS NULL`. Zero rows updated ⇒ it changed meanwhile (any intervening confirmation changes `last_confirmed_at`, so a 3→2→3 change is detected) ⇒ skip and report. One event row per updated type. No building lock is needed (no parent cache exists). | FR-AVL-004 |
 | TX-03 | **Publish or republish a building** | `SELECT ... FROM buildings WHERE id=$1 FOR UPDATE`, then lock its live space types ascending by `id`; (1) set `last_confirmed_at=clock_timestamp()` on every live space type and insert a `published` availability event for each; (2) `UPDATE buildings SET status='published', published_at=COALESCE(published_at, now())`. T5 raises with the blocker list if the gate fails and the whole transaction rolls back. | FR-VER-008, BR-018, BR-004 |
 | TX-04 | **Edit building or space type** | `UPDATE … SET …, version=version+1 WHERE id=$1 AND version=$v`. Zero rows ⇒ stale save ⇒ conflict warning. Write `audit_log` row with before/after in the same transaction. | FR-UNT-007 |
 | TX-05 | **Decide a verification case** | `SELECT … FOR UPDATE` the case; `UPDATE verification_cases SET status=…, decided_by=…, decided_at=now(), decision_reason=…`. T3 updates the subject cache. `ck_vc_separation` rejects self-approval. Notification and audit rows in the same transaction. | FR-VER-002, -004, BR-014 |
-| TX-06 | **Start or continue an enquiry** | `INSERT INTO enquiries … ON CONFLICT (client_id, space_type_id) WHERE status <> 'closed' DO UPDATE SET last_message_at=now() RETURNING id`; insert the message; if the sender is not the client: `UPDATE enquiries SET first_response_at=COALESCE(first_response_at, now()), status=CASE WHEN status='new' THEN 'responded' ELSE status END`. Notification in the same transaction. Refused when the space type is Fully let or removed (service check inside the transaction after locking the space type `FOR SHARE`). | FR-ENQ-001, -005 |
 | TX-07 | **Viewing request transition** | Compare-and-swap: `UPDATE viewing_requests SET status='accepted', responded_by=…, responded_at=now() WHERE id=$1 AND status='requested'`; zero rows ⇒ already handled. | FR-ENQ-002 |
 | TX-08 | **Reminder job** | Per candidate: `INSERT INTO reminder_log (…) ON CONFLICT DO NOTHING RETURNING id`; create a notification only when a row was returned. Safe to run twice or on two PM2 instances. Candidate scan may use `FOR UPDATE SKIP LOCKED`. | FR-AVL-006, BR-010 |
 | TX-09 | **Suspend or reinstate a user** | Update `profiles`; remove the user's `auth_sessions` rows (a suspended user must not keep a live session, SRS §12). Lock affected buildings with `ORDER BY id FOR UPDATE`. For each building whose status is `draft`, `pending` or `published` and where this user is the **only** maintainer (evaluated after the lock): set `status='suspended'`, `suspension_cause='owner_suspended'`, `status_before_suspension=<previous>`. Buildings already `suspended` or `withdrawn` are skipped. For a co-maintained building that stays published, if the suspended user is its designated contact, reassign the contact to another active maintainer with a phone (TX-15) or suspend the building. Reinstating a user restores **only** `owner_suspended` buildings, and a restore to `published` re-runs the gate (T5). Notifications and audit rows in the same transaction. | FR-ADM-003, G-12 |
 | TX-10 | **Erase a user** | One transaction; steps in §10.6. | FR-PRV-002 |
 | TX-11 | **Ad counters** | Single-statement upsert with the partial-index predicate (`ON CONFLICT (campaign_id, metric_date) WHERE campaign_id IS NOT NULL DO UPDATE SET impressions = ad_daily_metrics.impressions + EXCLUDED.impressions`). Run **after** the response is sent (fire-and-forget; failures are logged and never affect the page, NFR-PRF-03); batch in memory and flush every 30 to 60 s if volume grows. | FR-ADV-008 |
 | TX-12 | **File and photo creation** | The Cloudinary upload happens **before** the transaction. The transaction then inserts `files` and `photos`. If it fails, the service removes the uploaded object again (best effort). A `files` row with no photo, evidence, profile or ad reference older than 24 h is purged by `jobs/purge-files.ts` (asset destroyed, then row deleted); the same job destroys the assets of photos removed more than 30 days ago and sets their `files.purged_at`, and (Phase 11) the assets of files an erasure marked with `files.purge_requested_at`. | FR-MED-001, NFR-SEC-03 |
-| TX-13 | **Remove a space type; remove a photo; add a space type to a published building** | Lock the building row, then its space types ascending. Space-type removal: set `removed_at`, `removed_by`, write a `removed` event, close its open enquiries and cancel its future viewings (as TX-01), then run `building_publish_blockers`; refuse if the building is `published` and would have no live space type. Photo removal on a published building: refuse if it takes the building or the space type below the minimums, checked inside the lock so two concurrent removals cannot both pass. Adding a space type to a published building: it is created together with its `min_space_type_photos` photos in one transaction. | FR-UNT-007, FR-MED-004, FR-AVL-009, BR-018 |
+| TX-13 | **Remove a space type; remove a photo; add a space type to a published building** | Lock the building row, then its space types ascending. Space-type removal: set `removed_at`, `removed_by`, write a `removed` event, cancel its future viewings (as TX-01), then run `building_publish_blockers`; refuse if the building is `published` and would have no live space type. Photo removal on a published building: refuse if it takes the building or the space type below the minimums, checked inside the lock so two concurrent removals cannot both pass. Adding a space type to a published building: it is created together with its `min_space_type_photos` photos in one transaction. | FR-UNT-007, FR-MED-004, FR-AVL-009, BR-018 |
 | TX-14 | **Restore a removed space type** | Lock the building, then the space type. Refuse if a live space type of the same name exists (`ux_space_types_building_name`); the caller supplies a new name. Require an explicit count: set `vacant_count`, `last_confirmed_at=clock_timestamp()`, clear `removed_at` and `removed_by`, write a `restored` event. | FR-UNT-007 |
 | TX-15 | **Add or remove a maintainer; set the designated contact** | Lock the `buildings` row `FOR UPDATE` first, then change `building_maintainers` or `buildings.contact_user_id` (same lock order as publish and TX-09, so no inversion with the foreign-key lock). Setting the contact requires the new contact to be a maintainer with a non-null `profiles.phone` (T8 backs this for published buildings). Removing a maintainer who is the contact is refused until another contact is set. Audit row in the same transaction. | FR-UNT-006, FR-ENQ-003, BR-018 |
 
@@ -1431,7 +1376,7 @@ With the cached parent column removed (review R-20), no trigger writes across ta
 - Foreign keys are declared on every relationship, including the exclusive arcs (each arm is a real FK).
 - `RESTRICT` everywhere protects history; the application never deletes catalogue rows (enforced by the data-access layer and a test, §10.2).
 - Exclusive arcs use `num_nonnulls(...) = 1` checks. A partial unique index or a trigger-free pattern guards each.
-- Cross-table facts that a foreign key cannot express (message sender is a participant; maintainer holds a lister role) are L3 and are listed in §7.2.
+- Cross-table facts that a foreign key cannot express (maintainer holds a lister role) are L3 and are listed in §7.2.
 
 ---
 
@@ -1442,7 +1387,7 @@ With the cached parent column removed (review R-20), no trigger writes across ta
 | Class | Data | Where | Handling |
 |---|---|---|---|
 | **Restricted** | National ID and proof-of-authority documents; password hashes; session tokens | Cloudinary `authenticated` assets (`files.visibility='restricted'`); `auth_accounts`; `auth_sessions` | Never returned by general APIs; password and token columns excluded from every `SELECT` list; evidence files accessible only to the Admin verification role; purged per retention |
-| **Personal** | Email, display name, phone (`profiles.phone`), IP address and user agent, enquiry messages, report comments, contact events with a user | `auth_users`, `profiles`, `buildings`, `auth_sessions`, `enquiry_messages`, `reports`, `contact_events` | Subject to FR-PRV-002 and NFR-PRV-02; Admin reads are logged (`pii.view`); anonymised on erasure |
+| **Personal** | Email, display name, phone (`profiles.phone`), IP address and user agent, report comments, contact events with a user | `auth_users`, `profiles`, `buildings`, `auth_sessions`, `reports`, `contact_events` | Subject to FR-PRV-002 and NFR-PRV-02; Admin reads are logged (`pii.view`); anonymised on erasure |
 | **Internal** | Verification status, audit log, follow-up notes, ad metrics | Various | Admin and service access only |
 | **Public** | Published building, space type, photo, rent, deposit, counts, area | Catalogue tables | Served to Guests; the contact phone is not public (BR-009 default) and the exact pin may not be (BR-019) |
 
@@ -1486,15 +1431,15 @@ Specific settings:
 
 **Release 1 recommendation: no row-level security.** The backend connects as one role and authenticates users itself through Better Auth. Postgres RLS policies need the current user inside the session (`SET LOCAL app.user_id = …` at the start of every transaction), and Knex pooling makes a forgotten `SET LOCAL` a silent failure that either exposes or hides rows. Authorisation (NFR-SEC-01) is therefore enforced in the service layer, with tests per role as the SRS already requires, and the database adds guard triggers T2 and T7 (§10.2, §7.2).
 
-**Option B, if you want a second line of defence for client privacy (NFR-PRV-02):** enable RLS on `enquiries`, `enquiry_messages` and `viewing_requests` only, with policies such as:
+**Option B, if you want a second line of defence for client privacy (NFR-PRV-02):** enable RLS on `viewing_requests` only, with policies such as:
 
 ```sql
--- visible to the client who owns the thread, or a maintainer of the building, or staff
+-- visible to the client who made the request, or a maintainer of the building, or staff
 USING (
   client_id = current_setting('app.user_id')::uuid
   OR EXISTS (SELECT 1 FROM space_types s
              JOIN building_maintainers m ON m.building_id = s.building_id
-             WHERE s.id = enquiries.space_type_id
+             WHERE s.id = viewing_requests.space_type_id
                AND m.user_id = current_setting('app.user_id')::uuid)
   OR current_setting('app.is_staff', true) = 'true'
 )
@@ -1525,14 +1470,14 @@ One transaction (TX-10). **Owner decision, overriding the FR-PRV-002 AC:** erasu
 5. `buildings`: for every building the user maintains that is `published`, or `suspended` with `status_before_suspension = 'published'`: if others co-maintain it, the service reassigns `contact_user_id` to another maintainer with a phone first (the composite foreign key blocks removing a contact); otherwise the building is suspended as `owner_suspended` and its `contact_user_id` set to NULL (T8 would block clearing the phone otherwise; a NULL contact is allowed once the building is not `published`, and reinstating picks a new contact). Where the user is the lister or only maintainer, set `landlord_name = 'Deleted user'` (not NULL: `ck_buildings_management` needs a name or a landlord account). Their Published buildings were suspended first, not withdrawn.
 6. Files uploaded by the user: blank `original_name` on all of them, and set `purge_requested_at = now()` on the profile photo, on restricted files (verification evidence) and on any other upload that nothing references (not a catalogue photo, not an ad image). **Erasure does not set `purged_at`**: `jobs/purge-files.ts` only destroys objects whose `purged_at` is still NULL and sets it itself after Cloudinary answered, so a `purged_at` set here would mean the objects are never destroyed. The job now destroys every file with a `purge_requested_at` and no `purged_at` (first in each run), then sets `purged_at` and blanks the name again. Public catalogue photos stay: they belong to the building, which may still be maintained by others or is retained when withdrawn (BR-021); their `uploaded_by` points at the anonymised user.
 7. `notification_deliveries.last_error := NULL` for the user's notifications (provider errors can echo an email address).
-8. Free text written by or about the user (`enquiry_messages.body`, `reports.comment`, `followups.note`, `verification_cases.decision_reason`) is retained or blanked according to Q-D10. The default retains messages and blanks nothing else, which needs legal confirmation.
-9. Keep: `audit_log`, `availability_events`, `enquiries`, `viewing_requests`, `reports` (actor references now point at an anonymised user), `consent_records` and the `data_subject_requests` row itself.
+8. Free text written by or about the user (`reports.comment`, `followups.note`, `verification_cases.decision_reason`) is retained, as the default; this needs legal confirmation.
+9. Keep: `audit_log`, `availability_events`, `viewing_requests`, `reports` (actor references now point at an anonymised user), `consent_records` and the `data_subject_requests` row itself.
 10. **Notify before the transaction starts.** Send the N-12 completion email first, outside any transaction (a slow mail provider would otherwise hold locks and hit the idle-in-transaction timeout), record that it was sent, then run TX-10, which marks the request `completed`. The delivery worker is asynchronous and would otherwise read the placeholder address (review R-07, re-review N-06).
 11. Backups made before erasure still contain the data until they expire; state the backup retention window in the privacy notice (OQ-15).
 
 *As built (Phase 11, `modules/data-requests/erasure.ts`).* The Admin completes a `deletion` request that is `in_progress` (any other state, another type, the Admin's own account, an already erased user, `ALREADY_ERASED`, and the last active Admin, `LAST_ADMIN`, are refused). Order: (1) checks without locks; (2) the completion e-mail, outside any transaction, claimed with a lease in `completion_email_claimed_at`, sent with an injectable sender and recorded in `completion_email_sent_at` (a failed send aborts the completion with 503 and nothing is erased); (3) one transaction `withTx`: compare-and-swap of the request to `completed` (so the request row is locked first), the user's buildings (the ones they maintain or listed) locked ascending by id, then the profile row (the same order as TX-09; erasure races a publish without deadlock because publish takes the building row first too), then the steps above. Buildings: every building the user maintains that is `published`, or `suspended` from `published`, with other active maintainers keeps running and, if the user was its contact, gets another active maintainer with a phone as contact (with none it is suspended as `owner_suspended` and the contact is cleared); a Published building with no other active maintainer is suspended the same way. Draft, Pending and already-suspended buildings keep their status (an Admin-suspended one keeps its cause), and **nothing is withdrawn**: the lister can be reassigned (owner decision, overriding the FR-PRV-002 AC that said Published buildings are withdrawn first). The result lists them as `buildings.suspended`. `landlord_name` becomes `'Deleted user'` on buildings the user listed or solely maintained when the management is `landlord` and no other user is the landlord account. Credentials: `revokeAllUserTokens` (reused from TX-09: bumps `token_version`), then `auth_refresh_tokens`, `auth_sessions`, `auth_accounts` and `auth_verifications` (rows keyed by the real address in `identifier`, or by the user id in `value`) are deleted. Also: `data_subject_requests.note` of the user is blanked (free text), and the user's other open requests are closed as `rejected` with the outcome "Closed because the account was erased." No notification row is written for the user. Audit rows: `user.erase`, `data_request.complete`, `building.withdraw` / `building.contact.set` (cause `account_erased`), `account.logout_all`; none holds a personal value.
 
-**Export (access and portability, FR-PRV-002, NFR-PRV-02; `modules/data-requests/export.ts`).** Assembled on demand in one REPEATABLE READ transaction from these tables joined on the user id, never stored; served by `GET /me/data-requests/:id/export` only for the requester's own `export` or `access` request while it is `completed` and at most 7 days old (constant `EXPORT_WINDOW_DAYS`); every generation writes an `export.run` audit row (section names and counts only). Sections and columns: `account` (`auth_users`: id, email, name, email_verified, created_at); `profile` (`profiles`: display_name, phone, language, agent_type, photo_file_id, account_status, suspended_reason, verification_status, last_login_at, created_at, updated_at); `roles` (`user_roles`: role, granted_at); `consents` (`consent_records` with `privacy_notice_versions`: version, effective_at, accepted_at); `buildings` (`building_maintainers` with `buildings`: id, name, status, isLister, isContact, added_at); `enquiries` (threads the user started or wrote in: id, space_type_id, asClient, status, closed_reason, created_at, last_message_at, and only the `enquiry_messages` the user wrote: id, body, created_at); `viewingRequests` (as client: id, space_type_id, requested_for, counter_for, status, cancel_reason, created_at); `reports` (filed by the user: id, building_id, space_type_id, reason, comment, status, created_at, resolved_at; the staff `resolution_note` is not included); `contactEvents` (rows with the user id: id, building_id, space_type_id, created_at); `notifications` (id, event_code, payload, read_at, created_at); `files` (uploaded by the user, metadata only: id, original_name, mime_type, size_bytes, width_px, height_px, visibility, created_at, purged_at; no bytes, no storage path); `verificationCases` (submitted by or about the user: id, subject_type, subject_building_id, origin, status, submitted_at, decided_at, decision_reason, revoke_reason, and its evidence: evidence_type, file_id, created_at); `dataRequests` (id, request_type, status, note, requested_at, completed_at, outcome). Never included: password hashes (`auth_accounts`), sessions and tokens (`auth_sessions`, `auth_refresh_tokens`, `auth_verifications`), another person's messages or profile (a maintainer sees only their own messages), `audit_log`. `GET /me/data` returns only account, profile, roles, consents and the verification status.
+**Export (access and portability, FR-PRV-002, NFR-PRV-02; `modules/data-requests/export.ts`).** Assembled on demand in one REPEATABLE READ transaction from these tables joined on the user id, never stored; served by `GET /me/data-requests/:id/export` only for the requester's own `export` or `access` request while it is `completed` and at most 7 days old (constant `EXPORT_WINDOW_DAYS`); every generation writes an `export.run` audit row (section names and counts only). Sections and columns: `account` (`auth_users`: id, email, name, email_verified, created_at); `profile` (`profiles`: display_name, phone, language, agent_type, photo_file_id, account_status, suspended_reason, verification_status, last_login_at, created_at, updated_at); `roles` (`user_roles`: role, granted_at); `consents` (`consent_records` with `privacy_notice_versions`: version, effective_at, accepted_at); `buildings` (`building_maintainers` with `buildings`: id, name, status, isLister, isContact, added_at); `viewingRequests` (as client: id, space_type_id, requested_for, counter_for, status, cancel_reason, created_at); `reports` (filed by the user: id, building_id, space_type_id, reason, comment, status, created_at, resolved_at; the staff `resolution_note` is not included); `contactEvents` (rows with the user id: id, building_id, space_type_id, created_at); `notifications` (id, event_code, payload, read_at, created_at); `files` (uploaded by the user, metadata only: id, original_name, mime_type, size_bytes, width_px, height_px, visibility, created_at, purged_at; no bytes, no storage path); `verificationCases` (submitted by or about the user: id, subject_type, subject_building_id, origin, status, submitted_at, decided_at, decision_reason, revoke_reason, and its evidence: evidence_type, file_id, created_at); `dataRequests` (id, request_type, status, note, requested_at, completed_at, outcome). Never included: password hashes (`auth_accounts`), sessions and tokens (`auth_sessions`, `auth_refresh_tokens`, `auth_verifications`), another person's profile, `audit_log`. `GET /me/data` returns only account, profile, roles, consents and the verification status.
 
 **Expired credentials (§10.7, `jobs/purge-expired-auth.ts`, nightly).** `purgeExpiredAuth({now})` deletes `auth_sessions` and `auth_verifications` whose `expires_at` has passed and `auth_refresh_tokens` that expired more than 30 days ago; idempotent.
 
@@ -1574,13 +1519,12 @@ One transaction (TX-10). **Owner decision, overriding the FR-PRV-002 AC:** erasu
 | QP-04 | Card rent range per currency for a page of buildings | High | `ix_space_types_building_vacant` (covering via `INCLUDE`) | `... WHERE building_id = ANY($ids) AND vacant_count > 0 AND removed_at IS NULL GROUP BY building_id, currency_id` with `min`, `max`, `bool_or(rent_mode = 'on_interest')` (FR-SRC-005, OQ-53). |
 | QP-05 | Reminder scan: Vacant space types of **published** buildings whose `last_confirmed_at` crosses the reminder points | Hourly job | None needed at this volume (sequential scan of `space_types`); add `(last_confirmed_at) WHERE vacant` when measured | Join `buildings.status = 'published'` (reminders, the follow-up queue and RPT-M02 to M05 must ignore Draft, Withdrawn and Suspended buildings, review R-17) and `reminder_log` for idempotence. |
 | QP-06 | Follow-up queue: Vacant space types of **published** buildings past threshold, grouped by building, ordered by days stale, with latest follow-up | Staff, frequent | `ix_followups_space_type_time` | `LEFT JOIN LATERAL (SELECT ... FROM followups f WHERE f.space_type_id = s.id ORDER BY created_at DESC LIMIT 1)`. Also lists published buildings with no maintainer and notifications with no deliverable channel (FR-AVL-006). |
-| QP-07 | Lister dashboard: my buildings, per-type count, days stale, enquiries awaiting reply | Listers, frequent | `ix_maintainers_user_building`, `ix_space_types_building_id`, `ix_enq_space_type_status` | |
+| QP-07 | Lister dashboard: my buildings, per-type count, days stale, viewing requests awaiting reply | Listers, frequent | `ix_maintainers_user_building`, `ix_space_types_building_id`, `ix_vr_open_by_space_type` | |
 | QP-08 | Verification queue, oldest first | Staff | `ix_vc_queue` | Partial index holds only pending rows. |
-| QP-09 | Inbox: threads for a client; threads for a maintainer's buildings | Users, frequent | `ix_enq_client_last`; `ix_maintainers_user_building` + `ix_enq_space_type_status` | |
 | QP-10 | Unread notification count and list | Every page load | `ix_notif_unread`, `ix_notif_user_time` | |
 | QP-11 | Promoted services for a building's area | Release 2, building page | `ix_provider_areas_area`, `ix_sp_active_window` | Date test uses `(now() AT TIME ZONE 'Africa/Nairobi')::date`. |
 | QP-12 | Ad counters | Release 2, per impression | `ux_adm_*_day` | Single upsert; see 11.3 for batching. |
-| QP-13 | Dashboard metrics RPT-M01 to M13 | Admin, low frequency | `ix_avail_created_at`, `ix_contact_created_at`, `ix_enq_*`, `ix_vc_*` | Aggregate queries over small tables; weekly values read from `metric_snapshots`. |
+| QP-13 | Dashboard metrics RPT-M01 to M13 | Admin, low frequency | `ix_avail_created_at`, `ix_contact_created_at`, `ix_vr_*`, `ix_vc_*` | Aggregate queries over small tables; weekly values read from `metric_snapshots`. |
 | QP-14 | Audit search by user, building, date | Admin, low frequency | `ix_audit_actor_time`, `ix_audit_building_time`, `ix_audit_created_at` | Via `audit_trail_v`. |
 | QP-15 | Reports queue | Staff | `ix_reports_open_queue` | |
 
@@ -1596,7 +1540,6 @@ SRS BO-01 targets 150 Vacant space types in 90 days. Planning ceiling for year 1
 | `reminder_log` | about 1 million | Up to 3 to 4 reminders per stale cycle; pruned per §10.7 |
 | `photos` and `files` | about 40,000 | 5 per type or building plus evidence |
 | `auth_users` | about 20,000 | |
-| `enquiry_messages` | about 100,000 | |
 | `notifications` | about 0.5 million | |
 | `audit_log` | about 0.5 million | |
 | `ad_daily_metrics` | below 20,000 | 50 ads × 365 days |
@@ -1633,7 +1576,7 @@ Enable `pg_stat_statements` if the host allows it (it needs a server setting); r
 | User | Anonymise in place (§10.6) | Your decision; preserves history and keys |
 | Reference data | `is_active` | Existing rows keep valid references |
 | Campaign and provider | Status `ended` | Metrics must remain reportable |
-| Enquiry, viewing, report | Closed or resolved, never deleted | Counts for RPT-M06 to M08 |
+| Viewing, report | Closed or resolved, never deleted | Counts for RPT-M06 to M08 |
 | History tables | Append-only | FR-AVL-008, NFR-AUD-01 |
 
 ### 12.2 Status models and where they live
@@ -1644,7 +1587,6 @@ Enable `pg_stat_statements` if the host allows it (it needs a server setting); r
 | Space type | Vacant / Fully let | **Derived** from `vacant_count` | n/a |
 | Verification (account, building) | `unverified`, `pending`, `verified`, `rejected`, `revoked` | Cases are the truth; caches on subject | T3 |
 | Account | `active`, `suspended` | `profiles.account_status` | Service; Admin only |
-| Enquiry | `new`, `responded`, `closed` | `enquiries.status` | Service; `ck_enq_*` |
 | Viewing request | `requested`, `accepted`, `declined`, `counter_proposed`, `cancelled` | `viewing_requests.status` | Compare-and-swap updates (TX-07) |
 | Report | `open`, `actioned`, `dismissed` | `reports.status` | `ck_reports_resolved` |
 | Campaign and provider | `draft`, `active`, `paused`, `ended` | `status` | Service; `ck_*_active_complete`; daily job ends expired items |
@@ -1699,12 +1641,12 @@ Each has a default used by this design. Q-D1, Q-D2, Q-D3, Q-D5 and Q-D11 are ans
 | **Q-D4** | For the building's "latest update" (cards, sort, Outdated variant), should only **Vacant** space types count? BR-030's literal text says all; BR-001's intent says Vacant only. | **Vacant space types only** (changed after review R-21: under the literal reading a Fully-let type updated yesterday hides a stale Vacant one) | One predicate in the QP-01 lateral and the building-page query; no schema change |
 | **Q-D5** | **Answered:** a registered lister is required. | `lister_id NOT NULL`; an unregistered landlord is only a `landlord_name` | n/a |
 | **Q-D6** | Is a **zero deposit** valid? FR-UNT-011 says "no deposit refused" but also only "negative refused". | `>= 0` allowed | Change one `CHECK` |
-| **Q-D7** | When a client messages again after the first reply, should the enquiry count as "awaiting reply" again (dashboard FR-RPT-003)? | No: `status='new'` means never answered | Add `awaiting_reply boolean` or derive from the last message sender |
-| **Q-D8** | When a building becomes **Suspended or Withdrawn**, should its open enquiries and viewings be closed and clients notified (as for Fully let)? The SRS covers only Fully let and removed. | Not closed automatically; contact actions are hidden (FR-SRC-007/008) | Add to TX-01-style cascade |
-| **Q-D9** | Should a **viewing request be linked to an enquiry thread** so SCR-10 shows both together? | Not linked | Add nullable `enquiry_id` FK |
-| **Q-D10** | After a user is erased, may their **enquiry messages remain** visible to the other party (anonymised sender)? Needs legal view. | Retained, anonymised | Blank or delete message bodies in TX-10 |
+| **Q-D7** | What counts as "awaiting reply" on the lister dashboard (FR-RPT-003)? | A viewing request that is still `requested` with a future time (reworded 2026-12-17; it was about enquiries) | Count by last response instead |
+| **Q-D8** | When a building becomes **Suspended or Withdrawn**, should its open viewings be closed and clients notified (as for Fully let)? The SRS covers only Fully let and removed. | Not closed automatically; contact actions are hidden (FR-SRC-007/008) | Add to TX-01-style cascade |
+| **Q-D9** | ~~Should a viewing request be linked to an enquiry thread?~~ | Closed 2026-12-17: enquiries were removed | n/a |
+| **Q-D10** | ~~What happens to an erased user's enquiry messages?~~ | Closed 2026-12-17: there are no messages | n/a |
 | **Q-D11** | **Answered:** only a single database user is available. | Single user `khunt`; triggers T2 and T7 instead of privileges (§10.2) | Hardening path if roles become available |
-| **Q-D12** | Does "one thread per client and space type" mean one thread that is **reopened** forever, or a new thread after the old one closed (for example after Fully let and restocked)? | New thread after closure (partial unique index) | Plain `UNIQUE (client_id, space_type_id)` plus reopen logic |
+| **Q-D12** | ~~One thread per client and space type: reopen or new thread?~~ | Closed 2026-12-17: there are no threads | n/a |
 
 ### 13.3 SRS open questions that affect the schema
 
@@ -1746,7 +1688,7 @@ The SRS §9 lists 20 entity groups and an ERD, and A.2 says no detailed model wa
 | 7 | Photo | Owner (Building or Space type), category, file, uploader, time | `photos` with an **exclusive arc** (two nullable foreign keys, one required) + shared `files` table | Modified | A polymorphic "owner type + id" pair cannot have a foreign key. The exclusive arc keeps referential integrity. `files` also serves evidence, ad images and profile photos. |
 | 8 | Availability event | Space type, actor, staff flag, type, old and new count, time | Same, plus `source`; append-only by trigger | Kept, hardened | FR-AVL-008 says "prevent alteration". A convention is not enough. |
 | 9 | Follow-up | Space type, staff, outcome, note, time | Same | Kept | |
-| 10 | Enquiry and Message | One entity: building, space type, client, status, messages, first-response time | `enquiries` + `enquiry_messages`; **no building column** | **Split and normalised** | Messages are a repeating group (1NF). The building is determined by the space type, so storing both would be a transitive dependency (3NF) that can disagree. |
+| 10 | Enquiry and Message | Removed 2026-12-17: no in-app messaging, so there is no table | none | **Dropped** | Owner decision. |
 | 11 | Viewing request | Building, space type, client, proposed time, status | Same, no building column; counter-proposal and cancel fields | Modified | Same 3NF reason. The SRS state machine (counter-proposed, cancelled by whom) needs the extra fields. |
 | 12 | Report | Building or space type target | Exclusive arc (`num_nonnulls = 1`); partial unique index for repeat reports | Modified | The SRS ERD shows only the building link, while its note says a report may target a space type. The unique index implements "counted once". |
 | 13 | Contact event | Building, space type if open, time, user if logged in | Same | Kept | |
@@ -1774,7 +1716,7 @@ The SRS §9 lists 20 entity groups and an ERD, and A.2 says no detailed model wa
 | `metric_snapshots` | RPT-M02 is defined as a weekly snapshot |
 | `auth_*` (four) | Better Auth requirement (tech-stack standard) |
 
-**Deliberately not added** (to avoid over-engineering): price-history or row-version tables, an import-batch table (G-14), an advertiser table (OQ-31), unit-level tables (D-19), amenities and floors (OQ-51), a translations table (OQ-19), a conversation-participant table (maintainers are derived from `building_maintainers`), and PostGIS.
+**Deliberately not added** (to avoid over-engineering): price-history or row-version tables, an import-batch table (G-14), an advertiser table (OQ-31), unit-level tables (D-19), amenities and floors (OQ-51), a translations table (OQ-19), and PostGIS.
 
 ---
 
@@ -1817,7 +1759,6 @@ Verdict of the reviewer on v1.0: *not implementation-ready, foundation sound, fi
 | R-23 | Med | Two credentials, role creation, seeds vs standard, DirectAdmin privileges | **Accepted.** Idempotent seeds every deploy, fail-closed T5, new Q-D11. We kept the standard's seed files rather than the reviewer's "migration" option | §5.2, §10.2, §7.4 |
 | R-24 | Low | Knex mechanics (expression indexes, identity, partial `ON CONFLICT`, bigint strings) | **Accepted.** New §7.4. Better Auth pool behaviour left as **Verify** | §7.4 |
 | R-25 | Med | Profile and consent not atomic with Better Auth user | **Accepted.** Idempotent create hook, repair at login | §3.4, R01 |
-| R-26 | Low | "One thread" meaning unclear | **Accepted as a question**, Q-D12 | §13.2 |
 | R-27 | Low | `version` bumped by confirmations; bulk confirm ABA; `now()` can go backwards | **Accepted.** Detail-edit version; compare `last_confirmed_at`; `clock_timestamp()` | §3.3, TX-02 |
 | R-28 | Low | "Every FK indexed" is untrue; duplicate unique index | **Accepted.** Claim reworded, missing indexes added, duplicate removed | §3.3, §5.1, §5.2 |
 | R-29 | Low | Premature indexes; partitioning not additive; per-impression ad write | **Accepted.** Indexes deferred until measured; wording corrected; counters after response | §5.3, §11.3, TX-11 |
@@ -1868,7 +1809,6 @@ The `database-reviewer` agent re-reviewed v1.2 with a focus on the UUID change, 
 | N-09 | Med | Suspended user can stay displayed contact; no maintainer or contact transaction | **Accepted.** TX-15; TX-09 reassigns the contact; "last maintainer" rule reworded |
 | N-10 | Low | T5 does not fire on insert; FK must not be deferrable; migration order; FK index | **Accepted.** T5 covers insert; note, migration order and index added |
 | N-11 | Low | Stale or overstated single-user claims | **Accepted.** BR-003, §8 intro, BR-021, timeouts for both pools, `pg_stat_statements`, FORCE RLS, hardening path |
-| N-12 | Low | Message order assumes id order | **Accepted.** Index `(enquiry_id, created_at, id)` |
 | N-13 | Low | T2 TRUNCATE needs a statement-level trigger | **Accepted.** Two triggers per table |
 | N-14 | Low | Stale references and counts | **Accepted.** Fixed, including diagram edges |
 | N-15 | Low, uncertain | Bound parameter in `ON CONFLICT` predicate | **Accepted.** Inline the literal; confirm in the spike |
@@ -1888,7 +1828,7 @@ Your answers to Q-D1, Q-D2, Q-D3, Q-D5 and Q-D11 are applied (v1.2, §15.5). The
 
 - [ ] The design decisions DD-01 to DD-08 in §1.2 are accepted (the four in §1.3 are already yours).
 - [ ] The cache removal and Vacant-only default for the building's "latest update" (Q-D4) are accepted.
-- [ ] Q-D4, Q-D6 to Q-D10 and Q-D12 answered, or their defaults accepted.
+- [ ] Q-D4, Q-D6 to Q-D8 answered, or their defaults accepted.
 - [ ] Advertising tables stay in a Release 2 migration (ASM-12), or you want them in Release 1.
 - [ ] Retention proposals in §10.7 go to legal review (OQ-15, OQ-24).
 

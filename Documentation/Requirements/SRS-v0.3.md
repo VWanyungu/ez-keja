@@ -19,6 +19,7 @@
 | 0.1 | 2026-11-17 | Initial draft from messages 1 and 2 |
 | 0.2 | 2026-11-23 | Commercial units included (D-11, OQ-01 closed); advertising revenue model added (D-12); Part 2 added; review fixes |
 | 0.3 | 2026-11-25 | Building-first model (Building → Space type), D-18 to D-30; two-level verification; per-space-type freshness; OQ-37 to OQ-53 |
+| 0.3.1 | 2026-12-17 | Owner decision: no in-app messages between users (FR-ENQ-001, FR-ENQ-005, N-05, N-06 and the enquiry and message entities removed); contact is a viewing request or a phone call; notifications are e-mail plus the in-app list, never SMS or WhatsApp. RPT-M06 and RPT-M07 count viewing requests instead of enquiries |
 
 **Status tags**
 - [C] confirmed in the sources (source named).
@@ -45,7 +46,7 @@ Each requirement carries one tag. Where a requirement mixes a confirmed need wit
 
 | Scope class | Items |
 |---|---|
-| **In scope [C]** | A web app. Launch area: Ngong, Kenya. Guest search. Accounts and profiles for clients, landlords and agents/caretakers. **Building-first catalogue: Building → Space type, with a vacant count per space type (D-18).** Residential and commercial space types, including mixed buildings (D-27, D-30). Multi-currency rent, "Rent on interest" and a deposit. Photos at building, grounds, surroundings and space-type level. Commute times and routes via Google Maps. "Last updated" and "May be outdated" after 7 days, per space type, with at least weekly updates. Two-level verification (lister and building). In-app messaging, viewing requests (meaning: OQ-08) and phone numbers. Staff editing. Admin reporting. English and Kiswahili. Data Protection Act compliance. Advertising as the revenue model (release timing: OQ-30). |
+| **In scope [C]** | A web app. Launch area: Ngong, Kenya. Guest search. Accounts and profiles for clients, landlords and agents/caretakers. **Building-first catalogue: Building → Space type, with a vacant count per space type (D-18).** Residential and commercial space types, including mixed buildings (D-27, D-30). Multi-currency rent, "Rent on interest" and a deposit. Photos at building, grounds, surroundings and space-type level. Commute times and routes via Google Maps. "Last updated" and "May be outdated" after 7 days, per space type, with at least weekly updates. Two-level verification (lister and building). Viewing requests (meaning: OQ-08) and phone numbers. Staff editing. Admin reporting. English and Kiswahili. Data Protection Act compliance. Advertising as the revenue model (release timing: OQ-30). |
 | **In scope [P]** | Reminders, staff follow-up queue, lister dashboard ("My buildings"), building-level bulk import, audit trail, photo viewer, size (m²) on space types, advertising management and measurement. |
 | **Deferred [D]** | None confirmed with a named release. |
 | **Awaiting scope decision [TBD]** | Which release carries advertising (OQ-30). |
@@ -86,7 +87,7 @@ All targets are [P]. The sources give no baselines (OQ-14). Metric IDs (RPT-M01 
 | BO-01 | Increase data quantity (P1) | At least 150 Vacant space types within 90 days of public launch (RPT-M01); building count reported alongside |
 | BO-02 | Improve freshness (P2) | At least 80% of Vacant space types updated within the BR-001 threshold, measured weekly (RPT-M02) |
 | BO-03 | Build trust (P3) | At least 90% of Vacant space types belong to a Verified building (RPT-M04); "unavailable" reports at or below 10% of Vacant space types per month (RPT-M08) |
-| BO-04 | Drive engagement | At least 0.5 enquiries (in-app plus phone taps) per Vacant space type per month (RPT-M06); median first response within 24 hours (RPT-M07) |
+| BO-04 | Drive engagement | At least 0.5 contacts (viewing requests plus phone taps) per Vacant space type per month (RPT-M06); median first maintainer response to a viewing request within 24 hours (RPT-M07) |
 | BO-05 | Sustain the platform through advertising | At least 5 Active promoted providers and 1 Active banner campaign within 6 months of the advertising release (RPT-M13). Revenue target TBD (OQ-32). |
 
 ### 3.5 User stories
@@ -98,7 +99,7 @@ All targets are [P]. The sources give no baselines (OQ-14). Metric IDs (RPT-M01 
 | US-03 | As a landlord or agent, I want to confirm each space type's vacant count in seconds ("Still N vacant", −/+, or "Now fully let"), so my buildings stay current. | [P] | Derived from the Brief differentiator. |
 | US-04 | As staff, I want to see space types with overdue vacant counts, follow them up, and capture or update buildings on a lister's behalf. | [P] | Derived from A2, A3, Problems. |
 | US-05 | As staff, I want to verify listers and buildings, so clients can trust what they see. | [P] | Derived from A5 and P3. |
-| US-06 | As a client, I want to message the lister about a space type, request a viewing, or phone them. | [P] | Derived from A8. |
+| US-06 | As a client, I want to request a viewing of a space type, or phone the lister. | [P] | Derived from A8. |
 | US-07 | As a client, I want to see commute times and routes from a building to my destination. | [P] | Derived from the Brief and A6. |
 | US-08 | As management, I want metrics on supply, freshness, trust and engagement. | [P] | Derived from Misc. |
 | US-09 | As a client, I want to report a space type or building as unavailable or suspicious, with a comment. | [P] | Derived from P2, P3 and B3-Q10. |
@@ -129,8 +130,8 @@ Service providers and advertisers are not system users in this version (default,
 | Role | View | Create | Edit | Submit | Approve | Reject | Delete | Export | Administer |
 |---|---|---|---|---|---|---|---|---|---|
 | Guest | Published buildings, their space types and vacancy, lister profiles [C]; labelled ads and promoted services | — | — | — | — | — | — | — | — |
-| Client | Guest scope, plus own enquiries and viewing requests | Enquiries, viewing requests, reports with comments | Own profile | Enquiry, viewing request, report | — | — | Own personal data (FR-PRV-002) | Own personal data (FR-PRV-002) | — |
-| Landlord | Client scope, plus maintained buildings, received enquiries, own dashboard | Buildings, space types, photos [C] | Maintained buildings, space types and photos [C] | Building for publication; verification evidence (lister, building); vacant-count confirmation | Viewing requests on maintained buildings | Viewing requests on maintained buildings | Withdraw maintained buildings; remove photos | Own personal data (FR-PRV-002) | — (assigning maintainers: OQ-04) |
+| Client | Guest scope, plus own viewing requests | Viewing requests, reports with comments | Own profile | Viewing request, report | — | — | Own personal data (FR-PRV-002) | Own personal data (FR-PRV-002) | — |
+| Landlord | Client scope, plus maintained buildings, own dashboard | Buildings, space types, photos [C] | Maintained buildings, space types and photos [C] | Building for publication; verification evidence (lister, building); vacant-count confirmation | Viewing requests on maintained buildings | Viewing requests on maintained buildings | Withdraw maintained buildings; remove photos | Own personal data (FR-PRV-002) | — (assigning maintainers: OQ-04) |
 | Agent | Same as Landlord | Same as Landlord [C] | Same as Landlord [C] | Same as Landlord | Same as Landlord | Same as Landlord | Same as Landlord | Same as Landlord | — (OQ-04) |
 | Admin | All buildings, users, queues, reports, audit log, dashboards, ad campaigns, providers | Buildings and space types on behalf, staff accounts, reference data, ad campaigns, provider records | Any building, space type or photo on behalf [C]; reference data; ad campaigns; provider records; user data per FR-PRV-002 | Buildings on behalf | Account and building verifications | Verifications; reports (dismiss) | Suspend, hide, remove (reversible), pause or end ads. Permanent deletion only for FR-PRV-002 | Reports and data CSV, including ad reports | Users, roles, reference data, thresholds |
 
@@ -152,7 +153,7 @@ Service providers and advertisers are not system users in this version (default,
 | 3 | Verify building (evidence per building; covers all its space types) | Maintainer, Admin | Verified building |
 | 4 | Publish building (gate per OQ-03) | Maintainer | Published building |
 | 5 | Discover: results (buildings) → building page → space-type page; commute | Guest/Client | Shortlist |
-| 6 | Contact: message, viewing request, phone | Client, maintainer | Enquiry or viewing |
+| 6 | Contact: viewing request or phone | Client, maintainer | Viewing |
 | 7 | Keep fresh: confirm each space type's vacant count weekly | Maintainer, system | Updated counts |
 | 8 | Follow up and moderate | Admin (per SOP, OQ-26) | Confirmed, fully let, or suspended |
 | 9 | Close: space type reaches count 0 (Fully let) | Maintainer, Admin | Shown as Fully let |
@@ -174,7 +175,7 @@ flowchart TD
   G -- Yes --> H["Building Published"]
   H --> I["Appears in results if at least 1 Vacant space type"]
   I --> J["Client opens building, then space type, views commute"]
-  J --> O["Message, viewing request or phone"]
+  J --> O["Viewing request or phone"]
   I --> K{"Each Vacant space type updated within 7 days?"}
   K -- Yes --> I
   K -- No --> L["Reminders, May be outdated, follow-up queue"]
@@ -204,7 +205,6 @@ flowchart TD
 
 **Account status:** Active ⇄ Suspended (Admin).
 
-**Enquiry:** New → Responded → Closed. New → Closed when the space type becomes Fully let or is removed.
 
 **Viewing request:** Requested → Accepted, Declined, or Counter-proposed. Counter-proposed → Accepted, or Cancelled if the client declines. Accepted → Cancelled (either party, or the space type becomes Fully let).
 
@@ -224,7 +224,7 @@ flowchart TD
 
 ## 6. Functional requirements
 
-**Terminology map.** Read "unit" as "space type" for availability, price, photos and enquiries. Read it as "building" for location, verification, management, maintainers and status. "Property" became "building". "Vacant/Let" status became the vacant count (BR-028). The module code UNT is kept so IDs stay stable.
+**Terminology map.** Read "unit" as "space type" for availability, price, photos and viewing requests. Read it as "building" for location, verification, management, maintainers and status. "Property" became "building". "Vacant/Let" status became the vacant count (BR-028). The module code UNT is kept so IDs stay stable.
 
 Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteria.
 
@@ -304,7 +304,7 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 | FR-AVL-006 | Update reminders | …send maintainers reminders per BR-010 containing a link to the FR-AVL-003 action. | System | Must | [P] | Need: Brief, Problems | FR-NTF-001 | US-03 | Given a Vacant space type reaches the reminder point, then maintainers are notified once. Given two space types due the same day for one lister, then one combined notification. Given it was confirmed earlier, then none. Given no channel is deliverable, then it is flagged in the follow-up queue. |
 | FR-AVL-007 | Stale treatment | …apply the treatment in BR-011 to space types still unconfirmed beyond the threshold. | System | Should | [TBD] | OQ-09 | FR-AVL-005 | US-01 | To be written when OQ-09 closes. |
 | FR-AVL-008 | Availability history | …record every vacant-count change, confirmation and status change with actor (user or staff on behalf) and time, and prevent alteration of entries. | System | Must | [P] | Technical necessity; OQ-43 | — | US-04 | Given an Admin confirmation, then the entry shows a staff actor. Given any role tries to alter an entry, then not possible. |
-| FR-AVL-009 | Notify on fully let | …when a space type becomes Fully let or is removed, close its open enquiries, cancel its pending or future viewing requests, and notify the clients. | System | Should | [P] | Need: A8 | FR-ENQ-001 | US-06 | Given 2 open enquiries and 1 accepted future viewing, when the count reaches 0, then enquiries closed, viewing cancelled, 3 clients notified. |
+| FR-AVL-009 | Notify on fully let | …when a space type becomes Fully let or is removed, cancel its pending or future viewing requests, and notify the clients. | System | Should | [P] | Need: A8 | FR-ENQ-002 | US-06 | Given 3 pending or accepted future viewings by 3 clients, when the count reaches 0, then the viewings are cancelled and the 3 clients notified. |
 | FR-AVL-010 | Report unavailable or inaccurate | …let a logged-in Client report a building or space type as unavailable (button), inaccurate or suspicious with a comment, notifying maintainers and queueing it for Admin. | Client | Should | [P] | Need: B3-Q10; comment visibility OQ-50 | FR-ADM-005 | US-09 | Given an "unavailable" report, then the maintainer is notified and the report queued. Given a Guest, then prompted to log in. Given a repeat report by the same client on the same target, then counted once. |
 
 ### 6.6 Search and discovery (SRC)
@@ -334,12 +334,12 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 
 | ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
 |---|---|---|---|---|---|---|---|---|---|
-| FR-ENQ-001 | In-app enquiry | …let a logged-in Client message a building's maintainers about a space type, creating a conversation both can reply in. | Client | Must | [C] | A8, B3-Q1 | FR-ACC-001 | US-06 | Given a message, then maintainers notified. Given a Fully let space type, then a new enquiry is refused with a notice. Given a Guest, then prompted to log in (BR-008). |
-| FR-ENQ-002 | Viewing request | …let a logged-in Client request a viewing date and time for a Vacant space type; the maintainer accepts, declines or proposes another time. The request names the building and space type, not an individual space (BR-032). | Client, Landlord, Agent | Should | [P] | Need: A8; OQ-08, OQ-37 | FR-ENQ-001 | US-06 | Given a request, then the maintainer is notified. Given acceptance, then both see the time. Given a counter-proposal the client declines, then Cancelled. |
+| FR-ENQ-001 | ~~In-app enquiry~~ | **Removed 2026-12-17.** There is no messaging between users. A Client contacts a lister by viewing request (FR-ENQ-002) or by phone (FR-ENQ-003). | — | — | [OUT] | Owner decision 2026-12-17 | — | — | — |
+| FR-ENQ-002 | Viewing request | …let a logged-in Client request a viewing date and time for a Vacant space type; the maintainer accepts, declines or proposes another time. The request names the building and space type, not an individual space (BR-032). | Client, Landlord, Agent | Should | [P] | Need: A8; OQ-08, OQ-37 | FR-ACC-001 | US-06 | Given a request, then the maintainer is notified. Given acceptance, then both see the time. Given a counter-proposal the client declines, then Cancelled. |
 | FR-ENQ-003 | Phone contact | …display the building's designated contact phone number to the audience set by BR-009, on the building and space-type pages, with a tap-to-call action. | Client | Must | [P] | Need: A8; OQ-06 | FR-ACC-004 | US-06 | Given a logged-in-only audience and a Guest, then the number is masked with a login prompt. Given no designated contact phone, then publishing is refused (BR-018). |
 | FR-ENQ-004 | Phone contact events | …record each use of tap-to-call (building, space type if open, time, and user if logged in). | System | Should | [P] | Need: A8 | FR-ENQ-003 | US-08 | Given a logged-in tap, then stored with the user. Given a Guest tap, then no personal identifiers. |
-| FR-ENQ-005 | Enquiry status | …track each enquiry as New, Responded or Closed and record time to first response. | System | Should | [P] | Need: Problems (trust) | FR-ENQ-001 | US-08 | Given a reply, then Responded and time recorded. Given the space type becomes Fully let, then Closed. |
-| FR-NTF-001 | Event notifications | …notify recipients of the events in §10.2 in-app and through the channels confirmed under OQ-10. | System | Must | [P] | Technical necessity | — | All | Given an event, then the recipient sees an in-app notification. Given external delivery fails, then the in-app notification remains and the failure is logged. |
+| FR-ENQ-005 | ~~Enquiry status~~ | **Removed 2026-12-17** with FR-ENQ-001. Time to first response is measured on viewing requests (RPT-M07, `responded_at`). | — | — | [OUT] | Owner decision 2026-12-17 | — | — | — |
+| FR-NTF-001 | Event notifications | …notify recipients of the events in §10.2 in-app and by e-mail. There is no SMS or WhatsApp channel (owner decision 2026-12-17, OQ-10). | System | Must | [P] | Technical necessity | — | All | Given an event, then the recipient sees an in-app notification. Given external delivery fails, then the in-app notification remains and the failure is logged. |
 
 ### 6.9 Admin and staff operations (ADM)
 
@@ -359,7 +359,7 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 |---|---|---|---|---|---|---|---|---|---|
 | FR-RPT-001 | Admin dashboard | …present metrics RPT-M01 to RPT-M10, RPT-M12 and RPT-M13 (§10.3), filterable by area, space-type category, management type, lister and date range. | Admin | Must | [P] | Need: Misc | FR-AVL-008 | US-08 | Given 100 Vacant space types of which 60 were updated within 7 days, then RPT-M02 shows 60%. Given a filter with no data, then empty, not an error. |
 | FR-RPT-002 | Export | …let Admin export report tables as CSV, with each export logged. | Admin | Should | [P] | Need: Misc | FR-RPT-001 | US-08 | Given an export, then a CSV downloads and is logged. Given zero rows, then a headers-only file. |
-| FR-RPT-003 | Lister dashboard ("My buildings") | …show Landlords and Agents their buildings with each space type's vacant count, days since last update, freshness state, and enquiries awaiting reply. | Landlord, Agent | Should | [P] | Need: Problems (freshness); B3 §4; OQ-13 | FR-AVL-002, FR-ENQ-005 | US-03 | Given 3 space types, then each shows count and days since update. Given an enquiry unanswered, then counted as awaiting. |
+| FR-RPT-003 | Lister dashboard ("My buildings") | …show Landlords and Agents their buildings with each space type's vacant count, days since last update, freshness state, and viewing requests awaiting reply. | Landlord, Agent | Should | [P] | Need: Problems (freshness); B3 §4; OQ-13 | FR-AVL-002, FR-ENQ-002 | US-03 | Given 3 space types, then each shows count and days since update. Given a viewing request unanswered, then counted as awaiting. |
 | FR-LOC-001 | Language | …provide the UI and notifications in English and Kiswahili, let the user switch at any time, and remember the choice. | All | Must | [C] | A10 | — | US-01 | Given a switch to Kiswahili, then all UI text shows in Kiswahili. Given a missing translation, then English shows, never a raw key. |
 | FR-LOC-002 | Currency per space type | …let a maintainer choose one currency per space type from the supported list (applies to its rent and deposit) and display amounts with the currency code. | Landlord, Agent | Must | [C] | Units, B3 §2 | FR-ADM-004 | US-02 | Given USD, then rent and deposit show in USD. Given a currency not in the list, then not selectable. |
 | FR-PRV-001 | Privacy notice and consent | …present the privacy notice at registration and record acceptance (user, notice version, time) before account creation completes. | Guest | Must | [P] | Need: Misc (Data Protection Act); OQ-15 | FR-ACC-001 | US-01 | Given the notice not accepted, then registration is refused. Given a new notice version, then users re-accept at next login. |
@@ -390,7 +390,7 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 | BR-005 | A building may be Published only when its lister's account is Verified. Applies at building level; the designs show no gate (OQ-03). | Trust vs quantity trade-off | Analyst | [P] | FR-VER-008 |
 | BR-006 | Verified indicators for lister accounts and buildings are granted only by Admin decision. A Verified building covers all its space types. | Trust | B3 §3 | [P] | FR-VER-002, FR-VER-004, FR-VER-005 |
 | BR-007 | Guests may search and view listings. Login is required to create or change buildings, space types or photos. | Access scope | A7 | [C] | FR-ACC-002, FR-ACC-003 |
-| BR-008 | Messaging, viewing requests and reports require login. | Limit abuse; identify enquirers | Analyst; OQ-22 | [P] | FR-ENQ-001, FR-ENQ-002, FR-AVL-010 |
+| BR-008 | Viewing requests and reports require login. (There is no messaging, FR-ENQ-001 removed.) | Limit abuse; identify requesters | Analyst; OQ-22 | [P] | FR-ENQ-002, FR-AVL-010 |
 | BR-009 | The building's designated contact phone number is shown only to logged-in users. | Reduce scraping and personal-data exposure | Analyst; OQ-06 | [TBD] | FR-ACC-004, FR-ENQ-003 |
 | BR-010 | Reminders go to maintainers for each Vacant space type 1 day before it reaches the BR-001 threshold, again when its label first appears, then every 7 days while unconfirmed. Reminders due the same day for one lister may be combined. | Make weekly updating routine | Analyst | [P] | FR-AVL-006 |
 | BR-011 | Space types unconfirmed beyond the threshold are ranked lower and hidden after 14 days. The effect on building ranking is TBD. | Protect searchers from dead listings | OQ-09 | [TBD] | FR-AVL-007 |
@@ -414,7 +414,7 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 | BR-029 | Every space type shows a deposit amount wherever its rent mode is shown. | Deposit is part of the moving-in cost | B3-Q5; OQ-49 | [C] | FR-UNT-011 |
 | BR-030 | Freshness applies to Vacant space types only; Fully let ones are neither labelled nor reminded. A building shows the latest update among its space types and shows the Outdated variant when that latest update is more than the BR-001 threshold old. | Building-level freshness | B3 §3 | [P] (OQ-53) | FR-AVL-002, FR-AVL-005, FR-SRC-005 |
 | BR-031 | Maintainers are assigned per building and apply to all its space types. | Simpler access model | B3-Q2 | [C] | FR-UNT-006 |
-| BR-032 | Enquiries and viewing requests name a building and a space type; no individual space is identified. | Individual units are out of scope | B3-Q1 (as read); OQ-37 | [P] | FR-ENQ-001, FR-ENQ-002 |
+| BR-032 | Viewing requests name a building and a space type; no individual space is identified. | Individual units are out of scope | B3-Q1 (as read); OQ-37 | [P] | FR-ENQ-002 |
 
 ## 8. Non-functional requirements
 
@@ -458,12 +458,11 @@ Retention periods are not stated in the sources for any entity (OQ-24). BR-021 a
 | Verification case | Evidence and decision for a lister account or a building | Subject (account or building), evidence references, status, reviewer, decision date, reason | Belongs to a User or a Building | Admin | Submitted by lister; decided by Admin; never edited after decision | TBD (sensitive) |
 | Area | Reference list for search | Name, centre point | Contains Buildings; served by providers | Admin | Admin only | n/a |
 | Building | The catalogue entry renters browse | Name, area, map pin, management designation (agent link or landlord), description, status, verification status | Has Space types, Maintainers, Photos; belongs to an Area | Maintainers | Maintainers or Admin; status per §5.3 | BR-021 |
-| Space type | A group of identical spaces in a building | Name, category, size (m²), rent mode, currency, rent per month, deposit, vacant count, last update | Belongs to a Building; has Photos, Availability events, Enquiries | Maintainers of the building | Maintainers or Admin; count per BR-028 | TBD |
+| Space type | A group of identical spaces in a building | Name, category, size (m²), rent mode, currency, rent per month, deposit, vacant count, last update | Belongs to a Building; has Photos, Availability events, Viewing requests | Maintainers of the building | Maintainers or Admin; count per BR-028 | TBD |
 | Building maintainer | Who may maintain a building and all its space types | Building, user, added by, date | Links Building and User | Lister or Admin | Per OQ-04 | TBD |
 | Photo | Building or space-type image | Owner (Building or Space type), category (Cover, Grounds, Surroundings, Space type), file, uploader, uploaded at | Belongs to a Building or a Space type | Maintainer | Maintainers or Admin | TBD |
 | Availability event | History of vacant-count changes, confirmations and status changes | Space type, actor, staff-on-behalf flag, type, old and new count, time | Belongs to a Space type | System | Append-only (FR-AVL-008) | TBD |
 | Follow-up | Staff chasing record | Space type, staff, outcome, note, time | Belongs to a Space type | Admin | Admin | TBD |
-| Enquiry and Message | In-app conversation | Building, space type, client, status, messages, first-response time | Between a Client and maintainers | Participants | Participants | TBD |
 | Viewing request | Viewing slot | Building, space type, client, proposed time, status | Belongs to a Space type and a Client | Participants | Per §5.3 | TBD |
 | Report | Client report of a problem | Target (building or space type), client, reason, comment, resolution | Belongs to a Building or a Space type | Admin | Client creates; Admin resolves | TBD |
 | Contact event | Tap-to-call count | Building, space type if open, time, user if logged in | Belongs to a Building | System | System | TBD |
@@ -490,9 +489,6 @@ erDiagram
   SPACE_TYPE ||--o{ PHOTO : has
   SPACE_TYPE ||--o{ AVAILABILITY_EVENT : logs
   SPACE_TYPE ||--o{ FOLLOW_UP : "chased by"
-  SPACE_TYPE ||--o{ ENQUIRY : receives
-  USER ||--o{ ENQUIRY : sends
-  ENQUIRY ||--o{ MESSAGE : contains
   SPACE_TYPE ||--o{ VIEWING_REQUEST : receives
   USER ||--o{ VIEWING_REQUEST : makes
   BUILDING ||--o{ REPORT : "reported in"
@@ -517,7 +513,7 @@ A report may also target a single space type; the diagram shows the building lin
 | Integration | Purpose | Direction | Trigger | Data | Failure handling |
 |---|---|---|---|---|---|
 | Google Maps (A6) | Commute times, routes, place search for the destination, map display | Outbound requests | User sets a destination or time, or opens a listing | Building coordinates, destination, mode, time | FR-CMT-005; cost and quota limit under OQ-18; a user's destination is sent to Google, which is a Data Protection Act point (OQ-15) |
-| Notification channels | Deliver the events in §10.2 | Outbound | Event occurs | Message text, recipient contact | FR-NTF-001; channels are TBD (OQ-10) |
+| Notification channels | Deliver the events in §10.2 | Outbound | Event occurs | Message text, recipient contact | FR-NTF-001; e-mail only, no SMS or WhatsApp (OQ-10) |
 | Existing update interfaces | Unknown | TBD | TBD | TBD | OQ-11 |
 | Ad networks, payment or billing | None assumed | n/a | n/a | n/a | BR-026; third-party ad networks are assumed out of scope |
 
@@ -530,10 +526,9 @@ Channels are in-app plus those confirmed under OQ-10. Content follows the recipi
 | N-02 Building verification decision | FR-VER-004 | Maintainers |
 | N-03 Verification revoked or reopened | FR-VER-006, FR-VER-007 | Maintainers; Admin for FR-VER-007 |
 | N-04 Update reminder | BR-010 | Maintainers |
-| N-05 New enquiry message | FR-ENQ-001 | Maintainers |
-| N-06 Reply to an enquiry | FR-ENQ-001 | Client |
+| N-05, N-06 | Retired 2026-12-17 (in-app messages); the codes are not reused | — |
 | N-07 Viewing request or response | FR-ENQ-002 | Maintainer or client |
-| N-08 Space type becomes Fully let or is removed | FR-AVL-009 | Clients with open enquiries or viewings |
+| N-08 Space type becomes Fully let or is removed | FR-AVL-009 | Clients with pending or accepted future viewings |
 | N-09 Report received | FR-AVL-010 | Maintainers; Admin queue |
 | N-10 Suspension, hiding or photo removal | FR-ADM-003 | Affected user |
 | N-11 Maps usage near or over limit | NFR-MON-01 | Admin |
@@ -551,8 +546,8 @@ Channels are in-app plus those confirmed under OQ-10. Content follows the recipi
 | RPT-M03 | Median days since last update | Median of days since last update across Vacant space types. |
 | RPT-M04 | Verified share | Two figures: Vacant space types in a Verified building ÷ Vacant space types, and Vacant space types whose lister is Verified ÷ Vacant space types. |
 | RPT-M05 | Update compliance per lister | For each lister, Vacant space types updated within the threshold ÷ their Vacant space types. |
-| RPT-M06 | Engagement | (In-app enquiries + tap-to-call events) in the month ÷ average Vacant space types in that month. |
-| RPT-M07 | Response time | Median time from enquiry creation to first maintainer reply. |
+| RPT-M06 | Engagement | (Viewing requests + tap-to-call events) in the month ÷ average Vacant space types in that month. |
+| RPT-M07 | Response time | Median time from viewing request creation to the maintainer's first response (accept, decline or counter-propose). |
 | RPT-M08 | Unavailable-report rate | Reports with reason "unavailable" in the month ÷ average Vacant space types in that month. |
 | RPT-M09 | Users | New registrations and active users (logged in during the period), by role. |
 | RPT-M10 | Verification turnaround | Median time from Pending to decision, for accounts and for buildings. |
@@ -569,14 +564,14 @@ Channels are in-app plus those confirmed under OQ-10. Content follows the recipi
 | SCR-01 | Home and search | Guest, Client | Search by area, filter, enter commute destination | FR-SRC-001 to FR-SRC-004, FR-CMT-001, FR-ADV-002 | Same for all |
 | SCR-02 | Search results (buildings) | Guest, Client | Building cards, sort, labels | FR-SRC-004 to FR-SRC-006, FR-AVL-005, FR-ADV-003 | Same for all |
 | SCR-02B | Building page (new in v0.3) | Guest, Client | Building photos, space types, commute, contact, promoted services | FR-SRC-008, FR-CMT-001 to FR-CMT-005, FR-ENQ-003, FR-ADV-005 | Phone masked for Guests (BR-009) |
-| SCR-03 | Space-type page | Guest, Client | Photos, rent, deposit, vacant count, contact, report | FR-SRC-007, FR-ENQ-001, FR-ENQ-003, FR-AVL-010, FR-VER-005 | Message, viewing and report need login |
+| SCR-03 | Space-type page | Guest, Client | Photos, rent, deposit, vacant count, contact, report | FR-SRC-007, FR-ENQ-002, FR-ENQ-003, FR-AVL-010, FR-VER-005 | Viewing and report need login |
 | SCR-04 | Lister profile | All | View lister and their buildings (design not yet updated) | FR-ACC-004, FR-VER-005 | Suspended listers hidden |
 | SCR-05 | Register, log in, privacy notice | Guest | Create account, accept notice, choose language | FR-ACC-001, FR-PRV-001, FR-LOC-001 | n/a |
 | SCR-06 | My account | Any user | Edit profile, data requests (design not yet updated) | FR-ACC-005, FR-PRV-002 | Own data only |
 | SCR-07 | My buildings | Landlord, Agent | Freshness status, confirm counts, bulk confirm | FR-AVL-003, FR-AVL-004, FR-RPT-003, FR-UNT-008 | Maintained buildings only |
 | SCR-08 | Building editor | Landlord, Agent, Admin | Building, space types, photos | FR-UNT-001 to FR-UNT-011, FR-MED-001 to FR-MED-005, FR-AVL-001 | Maintainers and Admin only |
 | SCR-09 | Verification | Landlord, Agent | Submit evidence for lister and building, see status | FR-VER-001, FR-VER-003 | Own cases |
-| SCR-10 | Messages and viewings | Client, Landlord, Agent | Conversations, viewing requests (design not yet updated) | FR-ENQ-001, FR-ENQ-002, FR-ENQ-005 | Participants only |
+| SCR-10 | Viewings | Client, Landlord, Agent | Viewing requests (design not yet updated) | FR-ENQ-002 | Participants only |
 | SCR-11 | Reminder landing | Landlord, Agent | "Still N vacant" with −/+, "Now fully let", bulk confirm | FR-AVL-003, FR-AVL-004, FR-AVL-006, NFR-USE-02 | Login first, then return; a non-maintainer is refused |
 | SCR-12 | Verification queue | Admin | Review, approve, reject, revoke | FR-VER-002, FR-VER-004, FR-VER-006 | Not the submitter's own case (BR-014) |
 | SCR-13 | Follow-up queue | Admin | Overdue space types, outcomes, update on behalf | FR-ADM-001, FR-ADM-002 | Admin |
@@ -605,7 +600,7 @@ SCR-02B Building page                          SCR-11 Reminder landing
 |   Deposit KES 20,000    Fully let            |
 | -- Commute: dest [__] day/time [__] ---      |
 |   Drive / Transit / Walk + route             |
-| Contact: [Message] [Book viewing]            |
+| Contact: [Book viewing]                      |
 |   phone (log in to view)  [Report]           |
 | -- Promoted services (Ad) --------           |
 +--------------------------------------+
@@ -636,7 +631,7 @@ SCR-02B Building page                          SCR-11 Reminder landing
 | Photo upload rejected | Reason shown; other files in the batch unaffected (FR-MED-001) |
 | Notification delivery fails | In-app notification remains; failure logged (FR-NTF-001) |
 | Two maintainers edit the same building | Second save warned of conflict; no silent overwrite (FR-UNT-007) |
-| Space type reaches count 0 with open enquiries or viewings | Enquiries closed, viewings cancelled, clients notified (FR-AVL-009) |
+| Space type reaches count 0 with pending or future viewings | Viewings cancelled, clients notified (FR-AVL-009) |
 | Reminder link opened when logged out | Login, then return to the action; a non-maintainer is refused |
 | User lacks permission | Action refused with a clear message; nothing saved |
 | Verification rejected | Reason shown; applicant can resubmit (FR-VER-002) |
@@ -701,7 +696,7 @@ Owners are roles because no names were supplied (OQ-29).
 | ID | Risk | L | I | Mitigation | Owner |
 |---|---|---|---|---|---|
 | R-01 | Freshness fails despite tooling because users have no incentive (A3) | High | High | One-action and bulk confirm, reminders, staff queue, lister dashboard; incentives under OQ-13 | Product owner |
-| R-02 | Maps and messaging costs with no budget | High | High | Usage cap and alerts (NFR-MON-01); compute commute only on the detail page (OQ-18) | Product owner |
+| R-02 | Maps and e-mail costs with no budget | High | High | Usage cap and alerts (NFR-MON-01); compute commute only on the detail page (OQ-18) | Product owner |
 | R-03 | Too few listings at launch | High | High | Staff capture, bulk import, agent onboarding (OQ-12) | Admin lead |
 | R-04 | Verification becomes a bottleneck and throttles supply | Medium | High | Turnaround metric RPT-M10; revisit the gate (OQ-03) | Admin lead |
 | R-05 | Fake or bait listings | Medium | High | Verification, reports, moderation | Admin lead |
@@ -730,7 +725,7 @@ MoSCoW priorities are proposals. Counts match §6.
 
 Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D] 0, [OUT] 0.
 
-**Proposed MVP (Release 1) [P]:** all Must requirements: the building and space-type catalogue, vacant-count confirmation and freshness, verification of listers and buildings, search and building pages, commute, messaging and phone contact, staff follow-up and moderation, admin metrics, both languages and privacy.
+**Proposed MVP (Release 1) [P]:** all Must requirements: the building and space-type catalogue, vacant-count confirmation and freshness, verification of listers and buildings, search and building pages, commute, viewing requests and phone contact, staff follow-up and moderation, admin metrics, both languages and privacy.
 
 *Rationale:* this directly attacks the three problems (data quantity, data freshness, trust). The category rules apply to both residential and commercial space types (D-27, D-30).
 
@@ -753,7 +748,7 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | D-05 | In-app verification of landlords, agents and listings | 2026-11-17 | Requester | §6.2 |
 | D-06 | Google Maps for commute by mode and time | 2026-11-17 | Requester | §6.7 |
 | D-07 | Guests can search; login needed to upload | 2026-11-17 | Requester | BR-007 |
-| D-08 | In-app booking and messaging, plus phone number displayed | 2026-11-17 | Requester | §6.8 |
+| D-08 | In-app booking (viewing requests) and phone number displayed; in-app messaging removed 2026-12-17 | 2026-11-17 | Requester | §6.8 |
 | D-09 | Free to use initially | 2026-11-17 | Requester | BR-017 |
 | D-10 | Rentals only, no sales; English and Kiswahili | 2026-11-17 | Requester | BR-015, FR-LOC-001 |
 | D-11 | Commercial units included. Supersedes the "residential only" part of A10. Closes OQ-01. | 2026-11-23 | Requester | FR-UNT-003, BR-022 |
@@ -791,19 +786,19 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | OQ-07 | How precise is the public location of a building? | Safety, privacy and the route display | BR-019, FR-CMT-004 | Exact addresses may leak | Medium | Area-level publicly; exact map pin to logged-in users |
 | OQ-08 | Does "booking" mean a viewing request, or a reservation or deposit? | Payments would enter scope | FR-ENQ-002 | Scope risk | Medium | Viewing request only; no payments |
 | OQ-09 | What happens to space types beyond the 7-day label, and to building ranking? | Protects searchers from dead listings | BR-011, FR-AVL-007, FR-SRC-006 | Stale listings stay visible | Medium | Rank lower after the label; hide after 14 days |
-| OQ-10 | Which notification channels (email, SMS, WhatsApp), and at what cost? Is the reminder timing right? | Reminders drive freshness | FR-NTF-001, FR-AVL-006, BR-010 | Reminders may not reach listers | High | In-app plus email; SMS or WhatsApp only if funded |
+| OQ-10 | ~~Which notification channels (email, SMS, WhatsApp)?~~ **Closed 2026-12-17: e-mail plus the in-app list; no SMS, no WhatsApp.** Is the reminder timing right? | Reminders drive freshness | FR-NTF-001, FR-AVL-006, BR-010 | Reminders may not reach listers | High | In-app plus email |
 | OQ-11 | What are the existing update interfaces, and why aren't they used? | They may be reusable or the cause of the problem | Scope, §10.1 | Risk of rebuilding the same unused tool | High | No integration; interview 3 to 5 listers |
 | OQ-12 | How will the initial buildings be acquired? | Data quantity (P1) | FR-UNT-009, BO-01 | Empty platform at launch | High | Staff capture, building-level CSV import, agent onboarding; no scraping |
 | OQ-13 | Which incentives for keeping counts fresh are acceptable? | Root cause of P2 | FR-RPT-003, BR-011 | Tooling alone may not work | Medium | Lister freshness indicator and a ranking benefit; no financial incentives |
 | OQ-14 | Do you approve the success targets (BO-01 to BO-05)? | They are proposals without baselines | §3.4 | Unmeasurable success | Medium | Accept as pilot targets; recalibrate after 3 months of data |
 | OQ-15 | What are the Data Protection Act specifics (controller role, registration, consent wording, retention, cross-border transfer, ID documents, ad analytics)? | Legal exposure | FR-PRV-001, FR-PRV-002, FR-VER-001, FR-ADV-008, NFR-PRV-01 | Compliance gaps | High | Legal review before launch; collect minimal data |
-| OQ-16 | How do users log in: email, phone, or social? | Core flow and SMS cost | FR-ACC-001 | Login not specified | Medium | Email and password |
+| OQ-16 | How do users log in: email, phone, or social? | Core flow | FR-ACC-001 | Login not specified | Medium | Email and password |
 | OQ-17 | Are agent and caretaker different roles? | Permissions and profile | FR-ACC-004 | Roles unclear | Medium | One Agent role with a type attribute |
-| OQ-18 | What is the monthly cost ceiling for maps, messaging and hosting? | No budget is stated | NFR-MON-01, FR-CMT-002 | Unexpected bills | High | Hard usage cap; compute commute only on the building page |
+| OQ-18 | What is the monthly cost ceiling for maps, e-mail and hosting? | No budget is stated | NFR-MON-01, FR-CMT-002 | Unexpected bills | High | Hard usage cap; compute commute only on the building page |
 | OQ-19 | In what language is free-text content written? | Translation scope | FR-LOC-001 | Mixed-language listings | Low | Free text stored as entered; fixed labels bilingual; no machine translation |
 | OQ-20 | What are the photo limits (formats, sizes, counts, retention)? | Storage and bandwidth | FR-MED-001 | Upload rules unclear | Low | JPEG and PNG; set limits at design time |
 | OQ-21 | What is the area list for "Ngong area"? | Search structure | FR-SRC-001, FR-UNT-001, FR-ADM-004 | Search has no structure | Medium | Staff-maintained neighbourhood list with a centre point each |
-| OQ-22 | Is login required to message, request a viewing or report? | Abuse control | BR-008 | Spam risk | Low | Required |
+| OQ-22 | Is login required to request a viewing or report? (messaging removed 2026-12-17) | Abuse control | BR-008 | Spam risk | Low | Required |
 | OQ-23 | Should Admin be split into roles (verifier, support, super admin)? | Least privilege | §4 | Over-broad access | Low | Single Admin role |
 | OQ-24 | What are the retention periods? | Data Protection Act and storage | BR-021, FR-PRV-002, NFR-AUD-01 | Data kept without basis | Medium | Set by legal review; keep history meanwhile |
 | OQ-25 | What are the availability, backup and volume targets? | Sizing and operations | NFR-AVL-01, NFR-BKP-01, NFR-SCL-01, NFR-PRF-01 | Unmeasurable NFRs | Medium | Best effort; daily backup; volumes after the pilot |
@@ -818,7 +813,7 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | OQ-34 | What are the banner slots, sizes and creative rules? | Layout and trust | FR-ADV-001, FR-ADM-004 | Slots and rules undefined | Medium | One slot on home or results, one on the building page; staff approve each creative; rules to be written |
 | OQ-35 | Which provider categories beyond wifi, water refill and gas refill? Who may be promoted? | Scope and trust | FR-ADV-004, FR-ADM-004 | Category list unclear | Medium | Those three, expandable by Admin; staff vet before activation; no public "Verified" label |
 | OQ-36 | How are promoted providers ordered or rotated, and how many show per building? | Fairness | BR-025, FR-ADV-005 | Display order undefined | Low | Rotate evenly among eligible providers; maximum 5 |
-| OQ-37 | "Enquiries go to unit" (B3-Q1): is this a space type? Individual units are out of scope. | Enquiry and viewing target | BR-032, FR-ENQ-001, FR-ENQ-002 | Enquiries target the wrong thing | Medium | Enquiries and viewings name a building and a space type |
+| OQ-37 | "Enquiries go to unit" (B3-Q1): is this a space type? Individual units are out of scope. | Viewing target | BR-032, FR-ENQ-002 | Viewings target the wrong thing | Medium | Viewings name a building and a space type |
 | OQ-38 | **Closed (D-21):** maintainers are per building. | | | | | |
 | OQ-39 | **Closed (D-22):** vacant count 0 shows "Fully let". | | | | | |
 | OQ-40 | Photos are mandatory, at least 3 (B3-Q4): does 3 apply to each space type and to the building? Are surroundings photos required? | Publishing rule | BR-018, FR-MED-003 | Minimums unclear | Medium | At least 3 per space type, at least 3 building photos including a Cover, at least 1 surroundings photo |
@@ -843,7 +838,7 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | BO-01 Quantity | US-02, US-03, US-04 | FR-ACC-003, FR-UNT-001 to FR-UNT-011, FR-MED-001 to FR-MED-006, FR-AVL-001 | FR-UNT-002 (space type saved; missing field refused), FR-UNT-009 (95 created, 5 reported) | Test; metric RPT-M01 |
 | BO-02 Freshness | US-01, US-03, US-04 | FR-AVL-002 to FR-AVL-006, FR-AVL-008, FR-ADM-001, FR-ADM-002, FR-RPT-003, NFR-USE-02 | FR-AVL-005 (8 days labelled; exactly 7 not), FR-AVL-004 (changed count skipped) | Test; usability test; RPT-M02 |
 | BO-03 Trust | US-01, US-05, US-09 | FR-VER-001 to FR-VER-008, FR-AVL-010, FR-ADM-003, FR-ADM-005, FR-MED-003, FR-UNT-005, FR-UNT-006, BR-014, BR-023 | FR-VER-004 (self-approval refused), FR-VER-007 (map pin change returns to Pending) | Test; RPT-M04, RPT-M08 |
-| BO-04 Engagement | US-01, US-06, US-07 | FR-SRC-001 to FR-SRC-008, FR-CMT-001 to FR-CMT-005, FR-ENQ-001 to FR-ENQ-005, FR-LOC-001, FR-LOC-002, FR-NTF-001 | FR-CMT-005 (maps outage, page still works), FR-ENQ-003 (phone masked for Guests) | Test; RPT-M06, RPT-M07 |
+| BO-04 Engagement | US-01, US-06, US-07 | FR-SRC-001 to FR-SRC-008, FR-CMT-001 to FR-CMT-005, FR-ENQ-002 to FR-ENQ-004, FR-LOC-001, FR-LOC-002, FR-NTF-001 | FR-CMT-005 (maps outage, page still works), FR-ENQ-003 (phone masked for Guests) | Test; RPT-M06, RPT-M07 |
 | BO-05 Revenue | US-10, US-11, US-12 | FR-ADV-001 to FR-ADV-009, NFR-PRF-03 | FR-ADV-002 (past end date not shown), FR-ADV-008 (no personal identifiers stored) | Test; RPT-M12, RPT-M13 |
 | Measurement (all BOs) | US-08 | FR-RPT-001, FR-RPT-002 | FR-RPT-001 (60% shown for 60 of 100) | Test |
 | Cross-cutting (BR-020; technical necessity) | US-01, US-04 | FR-ACC-001, FR-ACC-002, FR-ACC-004, FR-ACC-005, FR-PRV-001, FR-PRV-002, FR-ADM-004, FR-ADM-006, FR-ADM-007, NFR-SEC-01 to NFR-SEC-03, NFR-PRV-01, NFR-PRV-02, NFR-AUD-01 | FR-ACC-001 (duplicate email refused), FR-PRV-002 (deletion with Published buildings) | Test; security review; legal sign-off |

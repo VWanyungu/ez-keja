@@ -41,6 +41,8 @@ backups and deployment are in [`backend/README.md`](backend/README.md). The sche
 - **Auth: Better Auth is kept, plus first-party access and refresh tokens.** The refresh token is delivered only
   as an httpOnly `khunt_refresh` cookie (`Path=/auth`, `SameSite=Lax`, `Secure` in production), never in a JSON body.
 - **Notifications: e-mail only** (Gmail in staging, Usesendy in production), plus the in-app list. No SMS.
+- **No in-app messaging between users** (decided 2026-12-17). A client contacts a lister by viewing request or by phone;
+  the in-app notification list stays. No SMS or WhatsApp: `notification_deliveries.channel` accepts only `email`.
 - **Advertising is on hold** (Release 2). Write no ad endpoints.
 - **Phone numbers are shown to logged-in users only** (BR-009).
 
