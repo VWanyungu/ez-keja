@@ -48,3 +48,40 @@ KHUNT_LOG_DIR=/home/khunt/logs
 
 # Every 5 minutes: restart the API if PM2 or /health says it is down (the tech-stack "cron health check").
 */5 * * * * $KHUNT_DIR/deploy/pm2-healthcheck.sh >>$KHUNT_LOG_DIR/healthcheck.log 2>&1
+
+# ---- Release 2 jobs (jobs/*.ts are stubs until their owner fills them in; see
+# Documentation/architecture/release2/00-reconciliation.md). All are idempotent in the database like the
+# jobs above; run-job.sh adds the per-job flock. Times are Nairobi local time.
+
+# Every minute: settle M-Pesa charges whose callback was lost, and expire stale pending ones (P1).
+* * * * *   $KHUNT_DIR/deploy/run-job.sh settle-payments
+
+# Hourly: tell pass holders their pass ends within 24 hours, once per pass (P1, N-21).
+5 * * * *   $KHUNT_DIR/deploy/run-job.sh remind-pass-expiry
+
+# Daily 04:00: payment ledger invariants; Admins are told once per day if something is off (P1, N-24).
+0 4 * * *   $KHUNT_DIR/deploy/run-job.sh reconcile-payments
+
+# Hourly: cancel stale unpaid assisted searches, flag unassigned and overdue ones to Admins (P2).
+20 * * * *  $KHUNT_DIR/deploy/run-job.sh assisted-housekeeping
+
+# Every 15 minutes: agent earnings for approved buildings (unique per source, so repeats are harmless) (P2).
+*/15 * * * * $KHUNT_DIR/deploy/run-job.sh accrue-building-earnings
+
+# Daily 08:15: one combined e-mail to each agent whose assigned buildings are due a weekly visit (P2, N-41).
+15 8 * * *  $KHUNT_DIR/deploy/run-job.sh visit-reminders
+
+# Every 15 minutes: viewing reminders and the no-show sweep (P3).
+*/15 * * * * $KHUNT_DIR/deploy/run-job.sh viewing-maintenance
+
+# Every 5 minutes: match new vacancy signals to alerts and write the e-mails (P3).
+*/5 * * * * $KHUNT_DIR/deploy/run-job.sh dispatch-vacancy-alerts
+
+# Daily 00:10: end expired campaigns and placements, warn Admins 7 days before an end (P3, N-52).
+10 0 * * *  $KHUNT_DIR/deploy/run-job.sh expire-ads
+
+# Every minute, lowest CPU priority: transcode uploaded video tours, one at a time (P4).
+* * * * *   nice -n 19 $KHUNT_DIR/deploy/run-job.sh process-videos
+
+# Daily 03:40: sum stored bytes per driver and e-mail Admins at STORAGE_SOFT_CAP_GB (P4, N-70).
+40 3 * * *  $KHUNT_DIR/deploy/run-job.sh storage-usage
