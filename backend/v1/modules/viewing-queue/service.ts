@@ -94,6 +94,7 @@ export async function createSession(auth: AuthContext, buildingId: string, input
     const [row] = (await trx('viewing_sessions')
       .insert({
         building_id: buildingId,
+        created_by: auth.user.id,
         starts_at: input.startsAt,
         ends_at: input.endsAt,
         slot_minutes: input.slotMinutes,
