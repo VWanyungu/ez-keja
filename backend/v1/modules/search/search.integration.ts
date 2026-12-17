@@ -74,7 +74,7 @@ describe('Public search (PostgreSQL integration)', () => {
     it('answers an empty page for an area with nothing, and works with no location filter at all', async () => {
       const empty = await search({ areaId: await makeArea('P7 Empty') });
       expect(empty.status).toBe(200);
-      expect(empty.body.data).toEqual({ items: [], nextCursor: null, total: 0 });
+      expect(empty.body.data).toMatchObject({ items: [], nextCursor: null, total: 0, access: { vacancies: true } });
       expect((await search({})).status).toBe(200);
     });
   });

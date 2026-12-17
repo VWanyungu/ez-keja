@@ -5,7 +5,7 @@
  * rules cannot drift apart (BR-002, BR-009, FR-ACC-004, FR-VER-005, FR-SRC-007, FR-SRC-008).
  */
 import { HttpError, notFound } from './http-error.js';
-import type { AuthContext } from '../middlewares/auth.js';
+import type { Viewer } from './viewer.js';
 
 export const BUILDING_UNAVAILABLE = 'BUILDING_UNAVAILABLE';
 
@@ -68,12 +68,15 @@ export function assertPubliclyAvailable(row: AvailabilityRow | undefined): void 
 // Photo URLs live in photo-urls.ts (owned by the storage work, release 2 Agent P4); re-exported so callers keep one import.
 export { photoUrls, type PhotoUrls } from './photo-urls.js';
 
-/** BR-009: only a request with a valid session sees a phone number. */
+/**
+ * BR-009: only a request with a valid session sees a phone number. This is the release 1 rule, which still
+ * applies while PASS_REQUIRED is off; with the switch on, callers first ask `access(viewer).contact` (lib/viewer.ts).
+ */
 export function gatePhone(
-  auth: Pick<AuthContext, 'user'> | undefined,
+  viewer: Pick<Viewer, 'loggedIn'>,
   phone: string | null,
 ): { phone: string | null; phoneRequiresLogin: boolean } {
-  if (auth) return { phone, phoneRequiresLogin: false };
+  if (viewer.loggedIn) return { phone, phoneRequiresLogin: false };
   return { phone: null, phoneRequiresLogin: phone !== null };
 }
 

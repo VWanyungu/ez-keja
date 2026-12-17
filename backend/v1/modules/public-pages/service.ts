@@ -18,10 +18,8 @@ import {
   type PhotoUrls,
   type VerificationIndicators,
 } from '../../lib/public-catalogue.js';
-import type { AuthContext } from '../../middlewares/auth.js';
+import { access, requireViewerEntitlement, type Access, type Viewer } from '../../lib/viewer.js';
 import type { ContactEventInput, PublicServicesQuery } from './schemas.js';
-
-type Viewer = Pick<AuthContext, 'user'> | undefined;
 
 export interface PublicPhoto {
   id: string;
@@ -40,7 +38,7 @@ export interface PublicContact {
   phoneRequiresLogin: boolean;
 }
 
-export interface PublicSpaceTypeFields {
+export interface PublicSpaceTypeBase {
   id: string;
   name: string;
   category: { id: string; code: string; nameEn: string; nameSw: string };
@@ -49,6 +47,13 @@ export interface PublicSpaceTypeFields {
   currency: { id: string; code: string };
   rentAmount: number;
   depositAmount: number;
+}
+
+/**
+ * What a free viewer must never learn (design 01 section 6, D9): the keys are OMITTED, never nulled, so a missing
+ * key cannot be mistaken for zero. Present only when `access.vacancies` is true.
+ */
+export interface VacancyFields {
   vacantCount: number;
   fullyLet: boolean;
   /** ISO-8601 with microseconds. */
@@ -58,6 +63,8 @@ export interface PublicSpaceTypeFields {
   /** BR-001 from `lib/freshness.ts`; never true for a Fully let space type. */
   outdated: boolean;
 }
+
+export type PublicSpaceTypeFields = PublicSpaceTypeBase & Partial<VacancyFields>;
 
 export interface PublicBuildingPage {
   id: string;
@@ -72,12 +79,15 @@ export interface PublicBuildingPage {
   photos: { cover: PublicPhoto | null; grounds: PublicPhoto[]; surroundings: PublicPhoto[] };
   management: ManagementDesignation;
   verification: VerificationIndicators;
-  /** BR-030: latest update among the Vacant space types; null when none is Vacant. */
-  latestUpdate: string | null;
-  outdated: boolean;
-  /** BR-002: every live space type, Fully let ones labelled by `fullyLet`. */
+  /** BR-030: latest update among the Vacant space types; null when none is Vacant. Omitted for a free viewer. */
+  latestUpdate?: string | null;
+  /** Omitted for a free viewer. */
+  outdated?: boolean;
+  /** BR-002: every live space type, Fully let ones labelled by `fullyLet` (for entitled viewers; a free viewer sees them all, unlabelled). */
   spaceTypes: Array<PublicSpaceTypeFields & { photo: PhotoUrls | null }>;
+  /** Null for a free viewer (design 01 section 6). */
   contact: PublicContact | null;
+  access: Access;
 }
 
 export interface PublicSpaceTypePage extends PublicSpaceTypeFields {
@@ -85,8 +95,9 @@ export interface PublicSpaceTypePage extends PublicSpaceTypeFields {
   photos: PublicPhoto[];
   management: ManagementDesignation;
   verification: VerificationIndicators;
-  /** Null when Fully let: no contact actions (FR-SRC-007). */
+  /** Null when Fully let (FR-SRC-007) and for a free viewer. */
   contact: PublicContact | null;
+  access: Access;
 }
 
 // ---- shared row shapes and SQL ---------------------------------------------------------------
@@ -122,8 +133,17 @@ const SPACE_TYPE_JOINS_SQL = `
   JOIN space_categories cat ON cat.id = s.category_id
   JOIN currencies cu ON cu.id = s.currency_id`;
 
-function toSpaceTypeFields(row: SpaceTypeRow): PublicSpaceTypeFields {
+function toSpaceTypeFields(row: SpaceTypeRow, withVacancy: boolean): PublicSpaceTypeFields {
   const fullyLet = row.vacant_count === 0;
+  const vacancy: VacancyFields | Record<string, never> = withVacancy
+    ? {
+        vacantCount: row.vacant_count,
+        fullyLet,
+        lastConfirmedAt: row.last_confirmed_at,
+        confirmedDaysAgo: fullyLet ? null : row.days_since_confirmed,
+        outdated: row.outdated,
+      }
+    : {};
   return {
     id: row.id,
     name: row.name,
@@ -137,11 +157,7 @@ function toSpaceTypeFields(row: SpaceTypeRow): PublicSpaceTypeFields {
     currency: { id: row.currency_id, code: row.currency_code },
     rentAmount: Number(row.rent_amount),
     depositAmount: Number(row.deposit_amount),
-    vacantCount: row.vacant_count,
-    fullyLet,
-    lastConfirmedAt: row.last_confirmed_at,
-    confirmedDaysAgo: fullyLet ? null : row.days_since_confirmed,
-    outdated: row.outdated,
+    ...vacancy,
   };
 }
 
@@ -193,6 +209,7 @@ export async function getPublicBuilding(viewer: Viewer, buildingId: string): Pro
   const building = result.rows[0] as BuildingPageRow | undefined;
   assertPubliclyAvailable(building);
   const b = building!;
+  const acc = await access(viewer, buildingId);
 
   const types = (
     await db.raw(
@@ -230,10 +247,12 @@ export async function getPublicBuilding(viewer: Viewer, buildingId: string): Pro
           .select('p.space_type_id', 'f.public_id') as Promise<Array<{ space_type_id: string; public_id: string }>>),
   ]);
   const thumbOf = new Map(typePhotos.map((p) => [p.space_type_id, p.public_id]));
-  const fields = types.map(toSpaceTypeFields);
-  const { state, latestUpdate } = summariseBuildingFreshness(
-    fields.map((t) => ({ vacantCount: t.vacantCount, lastConfirmedAt: t.lastConfirmedAt, outdated: t.outdated })),
-  );
+  const fields = types.map((t) => toSpaceTypeFields(t, acc.vacancies));
+  const freshness = acc.vacancies
+    ? summariseBuildingFreshness(
+        types.map((t) => ({ vacantCount: t.vacant_count, lastConfirmedAt: t.last_confirmed_at, outdated: t.outdated })),
+      )
+    : null;
   const cover = buildingPhotos.find((p) => p.category === 'cover');
 
   return {
@@ -249,13 +268,13 @@ export async function getPublicBuilding(viewer: Viewer, buildingId: string): Pro
     },
     management: toManagement(b),
     verification: toIndicators(b),
-    latestUpdate,
-    outdated: state === 'may_be_outdated',
+    ...(freshness ? { latestUpdate: freshness.latestUpdate, outdated: freshness.state === 'may_be_outdated' } : {}),
     spaceTypes: fields.map((t) => {
       const publicId = thumbOf.get(t.id);
       return { ...t, photo: publicId ? photoUrls(publicId) : null };
     }),
-    contact: toContact(b, viewer),
+    contact: acc.contact ? toContact(b, viewer) : null,
+    access: acc,
   };
 }
 
@@ -299,14 +318,16 @@ export async function getPublicSpaceType(viewer: Viewer, spaceTypeId: string): P
     .orderBy('p.id')
     .select('p.id', 'p.sort_order', 'f.public_id')) as Array<{ id: string; sort_order: number; public_id: string }>;
 
-  const fields = toSpaceTypeFields(row);
+  const acc = await access(viewer, row.building_id);
+  const fields = toSpaceTypeFields(row, acc.vacancies);
   return {
     ...fields,
     building: { id: row.building_id, name: row.building_name, area: { id: row.area_id, name: row.area_name } },
     photos: photos.map(toPhoto),
     management: toManagement(row),
     verification: toIndicators(row),
-    contact: fields.fullyLet ? null : toContact(row, viewer),
+    contact: acc.contact && row.vacant_count > 0 ? toContact(row, viewer) : null,
+    access: acc,
   };
 }
 
@@ -323,6 +344,8 @@ export async function recordContactEvent(
   buildingId: string,
   input: ContactEventInput,
 ): Promise<void> {
+  // Tapping to call is a pass feature (design 01 section 6): 401 for a guest, 403 PASS_REQUIRED, and no row is written.
+  await requireViewerEntitlement(viewer, 'contact', buildingId);
   const result = await db.raw(
     `INSERT INTO contact_events (building_id, space_type_id, user_id)
      SELECT b.id, st.id, ?::uuid
@@ -331,7 +354,7 @@ export async function recordContactEvent(
      WHERE b.id = ? AND b.status = 'published' AND ${hasActiveMaintainerSql('b')}
        AND (?::uuid IS NULL OR st.id IS NOT NULL)
      RETURNING id`,
-    [viewer?.user.id ?? null, input.spaceTypeId, buildingId, input.spaceTypeId],
+    [viewer.userId, input.spaceTypeId, buildingId, input.spaceTypeId],
   );
   if (result.rows.length === 0) {
     throw notFound('Building not found.', { code: 'BUILDING_NOT_FOUND' });

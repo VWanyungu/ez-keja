@@ -84,9 +84,12 @@ export async function access(v: Viewer, buildingId?: string, conn: Conn = db): P
   return { vacancies: entitled, contact: entitled, viewing: entitled, lockedReason: entitled ? null : v.loggedIn ? 'pass' : 'login' };
 }
 
-/** 401 for a guest, 403 `PASS_REQUIRED` (data `{ requirement, loggedIn }`) otherwise. */
+/** What a locked viewer is told: 401 for a guest, 403 `PASS_REQUIRED` (data `{ requirement, loggedIn }`) otherwise. */
+export const entitlementError = (v: Pick<Viewer, 'loggedIn'>, feature: EntitlementFeature) =>
+  v.loggedIn
+    ? forbidden('A House Hunter Pass is required.', { code: 'PASS_REQUIRED', data: { requirement: feature, loggedIn: true } })
+    : unauthorized('Log in to continue.', { code: 'UNAUTHORIZED' });
+
 export async function requireViewerEntitlement(v: Viewer, feature: EntitlementFeature, buildingId?: string, conn: Conn = db): Promise<void> {
-  if (await canSee(v, feature, buildingId, conn)) return;
-  if (!v.loggedIn) throw unauthorized('Log in to continue.', { code: 'UNAUTHORIZED' });
-  throw forbidden('A House Hunter Pass is required.', { code: 'PASS_REQUIRED', data: { requirement: feature, loggedIn: true } });
+  if (!(await canSee(v, feature, buildingId, conn))) throw entitlementError(v, feature);
 }

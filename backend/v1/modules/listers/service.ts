@@ -1,7 +1,7 @@
 import db from '../../db/knex.js';
 import { notFound } from '../../lib/http-error.js';
 import { gatePhone, photoUrls, type PhotoUrls } from '../../lib/public-catalogue.js';
-import type { AuthContext } from '../../middlewares/auth.js';
+import { access, type Access, type Viewer } from '../../lib/viewer.js';
 
 export interface ListerProfile {
   userId: string;
@@ -13,9 +13,11 @@ export interface ListerProfile {
   accountVerification: string;
   /** Published buildings this lister maintains. */
   publishedBuildings: number;
-  /** BR-009: null for a Guest, with `phoneRequiresLogin` set. */
+  /** BR-009: null for a Guest, with `phoneRequiresLogin` set. With PASS_REQUIRED on, null unless the viewer has a pass. */
   phone: string | null;
-  phoneRequiresLogin: boolean;
+  /** Release 1 shape: only present while PASS_REQUIRED is off (replaced by `access` once it is on). */
+  phoneRequiresLogin?: boolean;
+  access: Access;
 }
 
 /**
@@ -23,10 +25,7 @@ export interface ListerProfile {
  * not a lister, is a plain 404, the same as an unknown id. The buildings only a hidden lister
  * maintains are hidden by `hasActiveMaintainerSql` wherever buildings are listed.
  */
-export async function getLister(
-  viewer: Pick<AuthContext, 'user'> | undefined,
-  userId: string,
-): Promise<ListerProfile> {
+export async function getLister(viewer: Viewer, userId: string): Promise<ListerProfile> {
   const profile = (await db('profiles as p')
     .leftJoin('files as f', function joinPhoto() {
       this.on('f.id', 'p.photo_file_id').andOn('f.visibility', db.raw('?', ['public']));
@@ -53,6 +52,11 @@ export async function getLister(
     .count({ n: '*' })
     .first()) as { n: string | number } | undefined;
 
+  const acc = await access(viewer);
+  // Switch off: today's BR-009 answer. Switch on: the number is a pass feature and `access` tells the client why it is missing.
+  const phone = viewer.passRequired
+    ? { phone: acc.contact ? profile.phone : null }
+    : gatePhone(viewer, profile.phone);
   return {
     userId,
     displayName: profile.display_name,
@@ -60,6 +64,7 @@ export async function getLister(
     agentType: profile.agent_type,
     accountVerification: profile.verification_status,
     publishedBuildings: Number(counted?.n ?? 0),
-    ...gatePhone(viewer, profile.phone),
+    ...phone,
+    access: acc,
   };
 }

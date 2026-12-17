@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import db from '../../db/knex.js';
-import { isoMicros, outdatedSql, summariseBuildingFreshness } from '../../lib/freshness.js';
+import { isoMicros, latestVacantUpdateSql, outdatedSql, summariseBuildingFreshness } from '../../lib/freshness.js';
 import { escapeLike } from '../../lib/like.js';
 import {
   BUILDING_PROFILE_JOINS_SQL,
@@ -14,6 +14,7 @@ import {
   type PhotoUrls,
   type VerificationIndicators,
 } from '../../lib/public-catalogue.js';
+import { access, type Access, type Viewer } from '../../lib/viewer.js';
 import { encodeSearchCursor, type SearchFilters } from './schemas.js';
 
 export interface RentRange {
@@ -31,21 +32,31 @@ export interface BuildingCard {
   location: { latitude: number; longitude: number };
   coverPhoto: PhotoUrls | null;
   /**
-   * FR-SRC-005: one range per currency over the building's Vacant space types (every space type has a rent).
+   * FR-SRC-005: one range per currency over the building's Vacant space types (every space type has a rent);
+   * over every live space type when the viewer sent `vacantOnly=false` or is a free viewer.
    */
   rent: { ranges: RentRange[] };
   management: ManagementDesignation;
   /** FR-VER-005: the lister's account and the building, kept apart. */
   verification: VerificationIndicators;
+  /** The three keys below exist only for an entitled viewer (design 01 D9: omitted, never nulled). */
+  /** Has a Vacant space type right now. */
+  hasVacancy?: boolean;
   /** BR-030: latest update among the building's Vacant space types, ISO-8601 with microseconds. */
-  latestUpdate: string | null;
-  outdated: boolean;
+  latestUpdate?: string | null;
+  outdated?: boolean;
 }
 
 export interface SearchPage {
   items: BuildingCard[];
   nextCursor: string | null;
   total: number;
+  access: Access;
+}
+
+/** `vacancy`: the viewer may see vacancy facts (an entitled viewer). The free mode's SQL never mentions them. */
+export interface SearchMode {
+  vacancy: boolean;
 }
 
 interface CandidateRow extends BuildingProfileRow {
@@ -55,13 +66,15 @@ interface CandidateRow extends BuildingProfileRow {
   area_name: string;
   latitude: string;
   longitude: string;
-  latest_text: string;
+  /** Entitled mode only. */
+  latest_text?: string;
   min_rent: string | null;
+  listed_text: string;
 }
 
 const KM_PER_DEGREE = 111.32;
 
-function buildSearchConditions(f: SearchFilters): {
+function buildSearchConditions(f: SearchFilters, mode: SearchMode): {
   lateral: string[];
   lowestRent: string;
   where: string[];
@@ -73,8 +86,11 @@ function buildSearchConditions(f: SearchFilters): {
     return '?';
   };
 
-  // FR-SRC-002, FR-SRC-003: what a space type must satisfy to make its building match.
-  const lateral: string[] = ['s.building_id = b.id', 's.vacant_count > 0', 's.removed_at IS NULL'];
+  // FR-SRC-002, FR-SRC-003: what a space type must satisfy to make its building match. In free mode (and with
+  // vacantOnly=false) every live space type counts and `vacant_count` is not referenced at all, so the result
+  // cannot depend on vacancies (design 01 section 7).
+  const lateral: string[] = ['s.building_id = b.id', 's.removed_at IS NULL'];
+  if (mode.vacancy && f.vacantOnly) lateral.push('s.vacant_count > 0');
   if (f.categoryId) lateral.push(`s.category_id = ${bind(f.categoryId)}`);
   if (f.currencyId) {
     // `bind` order must follow the order the placeholders appear in the SQL text.
@@ -108,7 +124,7 @@ function buildSearchConditions(f: SearchFilters): {
     const pattern = `%${escapeLike(f.q)}%`;
     where.push(`(b.name ILIKE ${bind(pattern)} ESCAPE '\\' OR a.name ILIKE ${bind(pattern)} ESCAPE '\\')`);
   }
-  where.push('u.latest IS NOT NULL', hasActiveMaintainerSql('b'));
+  where.push('u.n > 0', hasActiveMaintainerSql('b'));
 
   return { lateral, lowestRent, where, bindings };
 }
@@ -123,16 +139,25 @@ function buildSearchConditions(f: SearchFilters): {
  * order is "newest matching update first"; the card's own `latestUpdate` always covers every Vacant
  * type (BR-030).
  */
-export function buildSearchQuery(f: SearchFilters): { sql: string; bindings: Knex.RawBinding[] } {
-  const { lateral, lowestRent, where, bindings } = buildSearchConditions(f);
+export function buildSearchQuery(f: SearchFilters, mode: SearchMode = { vacancy: true }): { sql: string; bindings: Knex.RawBinding[] } {
+  const { lateral, lowestRent, where, bindings } = buildSearchConditions(f, mode);
   const bind = (value: Knex.RawBinding): string => {
     bindings.push(value);
     return '?';
   };
 
+  // The vacancy sort needs `latest`; a free viewer never gets here (parseSearchQuery refuses sort=updated), and
+  // buildSearchQuery refuses too, so no code path can select it in free mode.
+  if (!mode.vacancy && f.sort === 'updated') throw new Error('sort=updated is not available in free mode');
   let orderBy = 'u.latest DESC, b.id DESC';
   const cursor = f.cursor;
-  if (f.sort === 'updated') {
+  if (f.sort === 'listed') {
+    orderBy = 'b.published_at DESC, b.id DESC';
+    if (cursor?.kind === 'listed') where.push(`(b.published_at, b.id) < (${bind(cursor.t)}::timestamptz, ${bind(cursor.id)}::uuid)`);
+  } else if (f.sort === 'name') {
+    orderBy = 'lower(b.name) ASC, b.id ASC';
+    if (cursor?.kind === 'name') where.push(`(lower(b.name), b.id) > (lower(${bind(cursor.n)}::text), ${bind(cursor.id)}::uuid)`);
+  } else if (f.sort === 'updated') {
     if (cursor?.kind === 'updated') {
       where.push(`(u.latest, b.id) < (${bind(cursor.t)}::timestamptz, ${bind(cursor.id)}::uuid)`);
     }
@@ -151,11 +176,12 @@ export function buildSearchQuery(f: SearchFilters): { sql: string; bindings: Kne
 
   const sql = `
     SELECT b.id, b.name, b.area_id, a.name AS area_name, b.latitude::text AS latitude,
-      b.longitude::text AS longitude, u.latest::text AS latest_text,
+      b.longitude::text AS longitude, ${mode.vacancy ? 'u.latest::text AS latest_text,' : ''}
+      b.published_at::text AS listed_text,
       u.min_rent::text AS min_rent, ${BUILDING_PROFILE_SELECT_SQL}
     FROM buildings b
     CROSS JOIN LATERAL (
-      SELECT max(s.last_confirmed_at) AS latest, ${lowestRent} AS min_rent
+      SELECT count(*)::int AS n, ${mode.vacancy ? 'max(s.last_confirmed_at) AS latest, ' : ''}${lowestRent} AS min_rent
       FROM space_types s
       WHERE ${lateral.join(' AND ')}
     ) u
@@ -168,13 +194,13 @@ export function buildSearchQuery(f: SearchFilters): { sql: string; bindings: Kne
 }
 
 /** Total matching buildings across all pages (ignores cursor, sort and limit). */
-export function buildSearchCountQuery(f: SearchFilters): { sql: string; bindings: Knex.RawBinding[] } {
-  const { lateral, where, bindings } = buildSearchConditions(f);
+export function buildSearchCountQuery(f: SearchFilters, mode: SearchMode = { vacancy: true }): { sql: string; bindings: Knex.RawBinding[] } {
+  const { lateral, where, bindings } = buildSearchConditions(f, mode);
   const sql = `
     SELECT count(*)::int AS total
     FROM buildings b
     CROSS JOIN LATERAL (
-      SELECT max(s.last_confirmed_at) AS latest
+      SELECT count(*)::int AS n
       FROM space_types s
       WHERE ${lateral.join(' AND ')}
     ) u
@@ -190,11 +216,13 @@ interface RentGroupRow {
   currency_code: string;
   min_rent: string;
   max_rent: string;
-  all_outdated: boolean;
-  latest: string;
+  /** Entitled mode only; null when the group has no Vacant space type. */
+  all_outdated?: boolean | null;
+  latest?: string | null;
+  has_vacancy?: boolean;
 }
 
-/** FR-SRC-005: a range per currency over the building's Vacant space types. */
+/** FR-SRC-005: a range per currency over the building's space types of the page's set. */
 export function summariseRent(
   groups: ReadonlyArray<Pick<RentGroupRow, 'currency_id' | 'currency_code' | 'min_rent' | 'max_rent'>>,
 ): BuildingCard['rent'] {
@@ -209,43 +237,54 @@ export function summariseRent(
   return { ranges };
 }
 
-/** FR-SRC-001 to FR-SRC-006, BR-002. */
-export async function searchBuildings(filters: SearchFilters): Promise<SearchPage> {
-  const { sql, bindings } = buildSearchQuery(filters);
-  const { sql: countSql, bindings: countBindings } = buildSearchCountQuery(filters);
+/**
+ * FR-SRC-001 to FR-SRC-006, BR-002, and the free/pass modes of design 01 section 7. `viewer` decides the mode:
+ * an entitled viewer (switch off, staff, pass) gets today's results plus `hasVacancy`; a free viewer gets every
+ * published building with a live space type, ordered and counted without any vacancy data, and no vacancy keys.
+ */
+export async function searchBuildings(filters: SearchFilters, viewer: Viewer): Promise<SearchPage> {
+  const acc = await access(viewer);
+  const mode: SearchMode = { vacancy: acc.vacancies };
+  const f: SearchFilters = mode.vacancy ? filters : { ...filters, vacantOnly: false };
+  const { sql, bindings } = buildSearchQuery(f, mode);
+  const { sql: countSql, bindings: countBindings } = buildSearchCountQuery(f, mode);
   const [result, countResult] = await Promise.all([db.raw(sql, bindings), db.raw(countSql, countBindings)]);
   const total = Number((countResult.rows[0] as { total: number | string } | undefined)?.total ?? 0);
   const rows = result.rows as CandidateRow[];
-  const page = rows.slice(0, filters.limit);
+  const page = rows.slice(0, f.limit);
   const last = page[page.length - 1];
   const nextCursor =
-    rows.length > filters.limit && last
+    rows.length > f.limit && last
       ? encodeSearchCursor(
-          filters.sort === 'updated'
-            ? { kind: 'updated', t: last.latest_text, id: last.id }
-            : { kind: 'rent', r: last.min_rent!, id: last.id } // a rent sort needs a currency, so it is set,
+          f.sort === 'updated'
+            ? { kind: 'updated', t: last.latest_text!, id: last.id }
+            : f.sort === 'listed'
+              ? { kind: 'listed', t: last.listed_text, id: last.id }
+              : f.sort === 'name'
+                ? { kind: 'name', n: last.name, id: last.id }
+                : { kind: 'rent', r: last.min_rent!, id: last.id }, // a rent sort needs a currency, so it is set
         )
       : null;
-  if (page.length === 0) return { items: [], nextCursor: null, total };
+  if (page.length === 0) return { items: [], nextCursor: null, total, access: acc };
 
   const ids = page.map((r) => r.id);
-  // QP-04: the rent ranges and freshness of the whole page in one grouped read of the covering index.
+  // QP-04: the rent ranges (and, for an entitled viewer, freshness) of the whole page in one grouped read of the covering index.
+  const groupQuery = db('space_types as s')
+    .join('currencies as c', 'c.id', 's.currency_id')
+    .whereIn('s.building_id', ids)
+    .whereNull('s.removed_at')
+    .groupBy('s.building_id', 's.currency_id', 'c.code')
+    .select('s.building_id', 's.currency_id', 'c.code as currency_code', db.raw('min(s.rent_amount)::text AS min_rent'), db.raw('max(s.rent_amount)::text AS max_rent'));
+  if (mode.vacancy) {
+    if (f.vacantOnly) groupQuery.where('s.vacant_count', '>', 0);
+    groupQuery.select(
+      db.raw('bool_or(s.vacant_count > 0) AS has_vacancy'),
+      db.raw(`bool_and(${outdatedSql('s')}) FILTER (WHERE s.vacant_count > 0) AS all_outdated`),
+      db.raw(`${isoMicros(`(${latestVacantUpdateSql('s')})`)} AS latest`),
+    );
+  }
   const [groups, covers] = await Promise.all([
-    db('space_types as s')
-      .join('currencies as c', 'c.id', 's.currency_id')
-      .whereIn('s.building_id', ids)
-      .where('s.vacant_count', '>', 0)
-      .whereNull('s.removed_at')
-      .groupBy('s.building_id', 's.currency_id', 'c.code')
-      .select(
-        's.building_id',
-        's.currency_id',
-        'c.code as currency_code',
-        db.raw('min(s.rent_amount)::text AS min_rent'),
-        db.raw('max(s.rent_amount)::text AS max_rent'),
-        db.raw(`bool_and(${outdatedSql('s')}) AS all_outdated`),
-        db.raw(`${isoMicros('max(s.last_confirmed_at)')} AS latest`),
-      ) as Promise<RentGroupRow[]>,
+    groupQuery as unknown as Promise<RentGroupRow[]>,
     db('photos as p')
       .join('files as f', 'f.id', 'p.file_id')
       .whereIn('p.building_id', ids)
@@ -257,12 +296,8 @@ export async function searchBuildings(filters: SearchFilters): Promise<SearchPag
 
   const items = page.map((row): BuildingCard => {
     const own = groups.filter((g) => g.building_id === row.id);
-    // Every group here is Vacant by construction, so a count of 1 stands for "has Vacant types".
-    const { state, latestUpdate } = summariseBuildingFreshness(
-      own.map((g) => ({ vacantCount: 1, lastConfirmedAt: g.latest, outdated: g.all_outdated })),
-    );
     const publicId = coverOf.get(row.id);
-    return {
+    const card: BuildingCard = {
       id: row.id,
       name: row.name,
       area: { id: row.area_id, name: row.area_name },
@@ -271,9 +306,13 @@ export async function searchBuildings(filters: SearchFilters): Promise<SearchPag
       rent: summariseRent(own),
       management: toManagement(row),
       verification: toIndicators(row),
-      latestUpdate,
-      outdated: state === 'may_be_outdated',
     };
+    if (!mode.vacancy) return card;
+    // Groups with a Vacant space type stand for "has Vacant types" (count 1).
+    const { state, latestUpdate } = summariseBuildingFreshness(
+      own.filter((g) => g.latest).map((g) => ({ vacantCount: 1, lastConfirmedAt: g.latest!, outdated: g.all_outdated ?? false })),
+    );
+    return { ...card, hasVacancy: own.some((g) => g.has_vacancy), latestUpdate, outdated: state === 'may_be_outdated' };
   });
-  return { items, nextCursor, total };
+  return { items, nextCursor, total, access: acc };
 }
