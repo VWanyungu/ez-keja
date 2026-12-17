@@ -46,7 +46,9 @@ export async function up(knex: Knex): Promise<void> {
     pk(knex, t);
     fk(t, 'space_type_id', 'space_types');
     fk(t, 'building_id', 'buildings');
-    fk(t, 'availability_event_id', 'availability_events');
+    // Deliberately no foreign key: availability_events is append-only (T2 expects TRUNCATE to fail with that trigger's
+    // message, and a referencing FK would make PostgreSQL refuse earlier with a different one). The id is unique evidence only.
+    t.uuid('availability_event_id').notNullable();
     t.integer('new_count').notNullable();
     createdAt(knex, t);
     tstz(t, 'processed_at');
