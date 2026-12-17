@@ -1,14 +1,14 @@
 # SRS: Vacant-Space Search Platform (working title)
 
-> **Document status:** consolidated v0.3 draft. All sections reflect the building-first model (Building → Space type). Individual units are out of scope. Open questions OQ-37 to OQ-53 are in §15.
+> **Document status:** consolidated v0.3.2 draft (release 2 requirements added, §6.12 to §6.22). All sections reflect the building-first model (Building → Space type). Individual units are out of scope. Open questions OQ-37 to OQ-53 are in §15.
 
 ## 1. Document control
 
 | Item | Value |
 |---|---|
 | Title | Software Requirements Specification: vacant-space search platform (name TBD; branding pending) |
-| Version | 0.3 |
-| Date | 2026-11-25 |
+| Version | 0.3.2 |
+| Date | 2026-12-17 |
 | Status | Draft for stakeholder review |
 | Owner | TBD (OQ-29) |
 
@@ -20,6 +20,7 @@
 | 0.2 | 2026-11-23 | Commercial units included (D-11, OQ-01 closed); advertising revenue model added (D-12); Part 2 added; review fixes |
 | 0.3 | 2026-11-25 | Building-first model (Building → Space type), D-18 to D-30; two-level verification; per-space-type freshness; OQ-37 to OQ-53 |
 | 0.3.1 | 2026-12-17 | "Rent on interest" removed: every space type has a fixed rent (D-31); OQ-27 and OQ-49 closed. No in-app messages between users (D-33; FR-ENQ-001, FR-ENQ-005, N-05, N-06 and the enquiry and message entities removed); contact is a viewing request or a phone call; notifications are e-mail plus the in-app list, never SMS or WhatsApp; RPT-M06 and RPT-M07 count viewing requests instead of enquiries. Lister onboarding by Admin invitation only (D-32); FR-ACC-001 limited to hunters; FR-ACC-006 added |
+| 0.3.2 | 2026-12-17 | Release 2 is built now (D-34 to D-41). New requirement groups: payments (FR-PAY), House Hunter Pass and gating (FR-PAS), assisted search (FR-ASS), earnings (FR-ERN), weekly visits and caretaker reports (FR-VIS, FR-CTR), viewing queue (FR-VQ), vacancy alerts (FR-ALR), reviews (FR-REV), featured placement and banners (FR-FTR, FR-ADV-010 to FR-ADV-012), video tours (FR-VID), storage and production setup (FR-STO). New business rules BR-033 to BR-046; BR-002, BR-009, BR-017 and BR-026 amended. Notification events N-20 to N-24, N-30 to N-36, N-40 to N-44, N-50 to N-53 and N-70 added (§10.2). NFR-SEC-04, NFR-OPS-01 to NFR-OPS-03 added. Advertising is no longer on hold (OQ-30 closed). Open questions OQ-54 to OQ-59. Counts in §8 and §14 recomputed from the tables |
 
 **Status tags**
 - [C] confirmed in the sources (source named).
@@ -49,7 +50,7 @@ Each requirement carries one tag. Where a requirement mixes a confirmed need wit
 | **In scope [C]** | A web app. Launch area: Ngong, Kenya. Guest search. Accounts and profiles for clients, landlords and agents/caretakers. **Building-first catalogue: Building → Space type, with a vacant count per space type (D-18).** Residential and commercial space types, including mixed buildings (D-27, D-30). Multi-currency rent (every space type has a fixed rent, D-31) and a deposit. Photos at building, grounds, surroundings and space-type level. Commute times and routes via Google Maps. "Last updated" and "May be outdated" after 7 days, per space type, with at least weekly updates. Two-level verification (lister and building). Viewing requests (meaning: OQ-08) and phone numbers. Staff editing. Admin reporting. English and Kiswahili. Data Protection Act compliance. Advertising as the revenue model (release timing: OQ-30). |
 | **In scope [P]** | Reminders, staff follow-up queue, lister dashboard ("My buildings"), building-level bulk import, audit trail, photo viewer, size (m²) on space types, advertising management and measurement. |
 | **Deferred [D]** | None confirmed with a named release. |
-| **Awaiting scope decision [TBD]** | Which release carries advertising (OQ-30). |
+| **Awaiting scope decision [TBD]** | None (advertising was placed in release 2 by D-34 and D-41; OQ-30 closed). |
 | **Out of scope [OUT]** | Property sales (A10). Fees charged to Clients, Landlords or Agents in the first release (A9). **Individual unit records (D-19).** |
 | **Assumed out [P]** | Native mobile apps. Online payments, deposits and rent collection. Tenancy management. Scraping or importing competitor listings. Third-party ad networks, and in-app payment or billing for adverts. |
 
@@ -135,6 +136,8 @@ Service providers and advertisers are not system users in this version (default,
 | Agent | Same as Landlord | Same as Landlord [C] | Same as Landlord [C] | Same as Landlord | Same as Landlord | Same as Landlord | Same as Landlord | Same as Landlord | — (OQ-04) |
 | Admin | All buildings, users, queues, reports, audit log, dashboards, ad campaigns, providers | Buildings and space types on behalf, staff accounts, reference data, ad campaigns, provider records | Any building, space type or photo on behalf [C]; reference data; ad campaigns; provider records; user data per FR-PRV-002 | Buildings on behalf | Account and building verifications | Verifications; reports (dismiss) | Suspend, hide, remove (reversible), pause or end ads. Permanent deletion only for FR-PRV-002 | Reports and data CSV, including ad reports | Users, roles, reference data, thresholds |
 
+**Release 2 additions to roles.** The Agent role's type matters: an agent of type **Agent** is an Azkeja agent (works assisted searches, records weekly visits, confirms caretaker reports, records landlord reward consent, uploads video tours, sees `/me/earnings`) and is entitled without a pass; a **Caretaker** reports vacancies and sees their own earnings. A Client may buy a pass (FR-PAS-001), book viewing slots (FR-VQ-002), keep alerts (FR-ALR-001), write reviews (FR-REV-001) and request an assisted search (FR-ASS-001). Admin additionally manages payments and refunds, passes, assisted searches and capacity, earnings and payouts, visits, reviews, banners, featured placements and providers.
+
 **Least privilege and separation of duties**
 - Clients see only their own data.
 - Landlords and Agents see only clients who contacted them about buildings they maintain (NFR-PRV-02).
@@ -211,6 +214,16 @@ flowchart TD
 **Freshness** (derived, not stored): per Vacant space type (BR-001), with a building-level Outdated variant (BR-030).
 
 **Campaign and provider promotion status:** Draft → Active (Admin). Active ⇄ Paused (Admin). Active or Paused → Ended (Admin, or the system when the end date passes). A banner or provider is displayed only when Active and the current date is within its start and end dates.
+
+**Release 2 status models.**
+
+- **Payment charge:** Pending → Succeeded, Failed or Expired; Expired → Succeeded when real money arrives late (FR-PAY-003).
+- **Pass:** active from settlement until it expires or Admin revokes it (FR-PAS-001, FR-PAS-007).
+- **Assisted search:** Draft → Awaiting payment → Paid → Assigned → Searching → Viewings arranged → Completed, or Refund pending → Refunded (or back to Searching); Cancelled from the states before Completed; Completed → Refunded after a dispute. Only these steps are possible; the database refuses others (FR-ASS-*).
+- **Viewing session:** Open → Cancelled. **Queue entry:** Waiting → Called → Viewed; or No-show or Cancelled (FR-VQ-*).
+- **Review:** Published → Hidden (Admin) → Published; Published → Withdrawn (author) (FR-REV-*).
+- **Video:** Uploading → Processing → Ready, or Failed; Removed from any state (FR-VID-*).
+- **Featured placement:** the campaign statuses above (Draft, Active, Paused, Ended).
 
 ### 5.4 Deadlines and operating rhythm
 - The 7-day expectation and badge threshold are defined once in BR-001. Reminder timing is BR-010.
@@ -321,6 +334,8 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 | FR-SRC-007 | Space-type page | …provide a space-type page showing photos of a typical space, category, size when recorded, rent, deposit, "N vacant now" with "Confirmed N days ago", the May be outdated label where applicable, the building with a link, management designation, verification indicators and contact actions. | Guest, Client | Must | [C] | B3 §3–4 | FR-AVL-002, FR-ENQ-001, FR-ENQ-003 | US-01 | Given 3 Vacant confirmed 2 days ago, then "3 vacant now · Confirmed 2 days ago". Given Fully let, then "Fully let" with no contact actions. Given a Suspended or Withdrawn building, then an unavailable notice. |
 | FR-SRC-008 | Building page | …provide a building page showing cover and grounds photos, surroundings photos, description, management designation, verification indicators, latest update, all its space types (name, category, rent, deposit, "N vacant now" and "Confirmed N days ago", or "Fully let"), the commute panel, contact actions and, in Release 2, promoted services (FR-ADV-005). | Guest, Client | Must | [C] | B3 §4 (SCR-02B) | FR-CMT-002, FR-SRC-007, FR-MED-005 | US-01, US-07 | Given 2 Vacant and 1 Fully let space type, then all 3 are listed with Fully let labelled. Given a Suspended or Withdrawn building, then an unavailable notice. Given maps failure, then the panel notice shows (FR-CMT-005). |
 
+**Release 2 note.** FR-SRC-001 to FR-SRC-008 apply as written to a viewer with a pass, to an entitled viewer (FR-PAS-006) and to every viewer while the pass is not required (the default). While it is required, a viewer without a pass gets the free mode of FR-PAS-004 and FR-PAS-005 instead; the building and space-type pages then omit vacancy data. A search page also carries featured buildings (FR-FTR-002) and each card carries a rating (FR-REV-003).
+
 ### 6.7 Commute (CMT)
 
 | ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
@@ -380,19 +395,177 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 | FR-ADV-008 | Ad measurement | …count daily impressions of each banner and promoted provider and taps or clicks on their links and phone numbers, without storing personal identifiers (BR-024). | System | Should | [P] | Need: Rev-i, Rev-ii | FR-ADV-002, FR-ADV-005 | US-12 | Given a banner shown 100 times and clicked 4, then the daily counts are 100 and 4. Given a click by a logged-in user, then no user identifier is stored. |
 | FR-ADV-009 | Advertiser report | …let Admin produce a per-campaign or per-provider report (period, impressions, clicks, taps) and export it as CSV. | Admin | Should | [P] | Need: Rev-i, Rev-ii | FR-ADV-008, FR-RPT-002 | US-12 | Given a campaign and a period, then the report shows totals for that period. Given no activity, then zeros. |
 
+### 6.12 Payments (PAY) [Release 2]
+
+All payments are M-Pesa STK push through Safaricom Daraja (D-39). Amounts are whole Kenyan shillings. Dev and tests use a fake provider; production refuses it. The design is `Documentation/architecture/release2/01-payments-entitlement.md`.
+
+| ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
+|---|---|---|---|---|---|---|---|---|---|
+| FR-PAY-001 | Start a payment | …create a charge for a logged-in user, a purpose (pass or assisted search), a whole-KES amount and an M-Pesa number, record it as Pending before the provider is called, and send the STK push. Numbers in the forms 07xx, 01xx, +254… and 254… are normalised to +254…; any other form is refused. | Client | Must | [P] | D-39; BRD BR15 | FR-ACC-001 | — | Given a valid number, then a Pending charge exists and the phone is prompted. Given an invalid number, then 400 `INVALID_MSISDN` and no charge. Given the same user, purpose and reference already Pending, then the existing charge is returned. Given the provider rejects at once, then the charge is Failed and the API answers 502 `PAYMENT_PROVIDER_ERROR`. |
+| FR-PAY-002 | Payment callback | …accept the Safaricom callback on a secret path outside the API version check, record every callback, and accept a success only when its amount equals the charge amount and (by default) an STK status query confirms it. A wrong secret answers 404; an address outside the optional allowlist answers 403 and is recorded. The reply is `ResultCode 0` in every non-error case so Safaricom does not retry a decided event. | System | Must | [P] | D-39 | FR-PAY-001 | — | Given a success callback with the right amount, then the charge settles. Given a different amount, then the charge stays Pending, the event is `amount_mismatch` and Admin is notified (N-24). Given an unknown checkout id, then the event is `unknown_charge` and the reply is still 200. |
+| FR-PAY-003 | Settle exactly once | …settle a Pending or Expired charge to Succeeded by one compare-and-swap, and run the purpose handler (grant the pass, or mark the assisted search paid) in the same transaction, so a replayed callback, a second process or the sweeper cannot grant twice. If the handler fails, nothing is kept and the charge stays Pending for a retry. | System | Must | [P] | D-39 | FR-PAY-002 | — | Given the same callback twice, then one pass row exists. Given a handler error, then the charge is Pending and the next sweep succeeds. Given real money arriving after the charge expired, then it settles (event `late_success`). |
+| FR-PAY-004 | Lost callback fallback | …settle a charge whose callback never arrived by querying Daraja: a job every minute queries Pending charges older than 60 seconds, reading a charge also queries it (at most once per 15 seconds), and a charge still not final after the time-to-live (default 600 seconds) becomes Expired. An unknown or "still processing" answer is never final. | System | Must | [P] | D-39 | FR-PAY-001 | — | Given no callback and a success query answer, then the charge settles with no receipt number. Given 10 minutes without a final answer, then Expired. Given a charge that initiation never confirmed, then it is failed as `initiation_unconfirmed` after 2 minutes. |
+| FR-PAY-005 | Payment event log | …record every initiation, callback, query and sweep as an append-only event with its outcome, masking phone numbers when the event is written. | System | Must | [P] | D-39; NFR-AUD-01 | FR-PAY-001 | — | Given any event, then it cannot be altered or deleted. Given a callback payload with a phone, then the stored payload is masked. |
+| FR-PAY-006 | Refunds are recorded | …let Admin record a refund against a Succeeded charge (reason of 3 to 500 characters, cumulative refunds at most the charge amount), notify the payer (N-23), and later mark it paid out with the M-Pesa reference. The system never sends money back. A full refund of a pass charge revokes that pass; a partial refund does not. | Admin | Must | [P] | D-39 | FR-PAY-003 | — | Given a refund above the remaining amount, then refused. Given a full pass refund, then the pass is revoked and its reason recorded. Given a Failed or Expired charge, then nothing is charged and nothing is granted. |
+| FR-PAY-007 | Reconciliation | …run a daily check of internal invariants (a succeeded charge without a receipt older than 24 hours, a pass without a charge, refunds above a charge, charges Pending beyond the time-to-live, unknown-charge events) and notify Admin once a day (N-24), and let Admin upload the M-Pesa portal statement (CSV) to match rows by receipt, amount and number, storing each run. | Admin, System | Should | [P] | D-39 | FR-PAY-003 | — | Given a statement row with no ledger entry, then it is listed as missing in the ledger. Given a receipt that matches a charge with no receipt, then Admin can backfill it. |
+| FR-PAY-008 | Payer view | …let a logged-in user read their own charges and the status of one (Pending, Succeeded, Failed with a reason code, Expired) with its M-Pesa receipt, and let Admin list and summarise all charges. | Client, Admin | Must | [P] | D-39 | FR-PAY-001 | — | Given another user's charge id, then 404. Given a Failed charge, then the reason is one of cancelled, insufficient funds, wrong PIN, timeout or other. |
+
+### 6.13 House Hunter Pass (PAS) [Release 2]
+
+| ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
+|---|---|---|---|---|---|---|---|---|---|
+| FR-PAS-001 | Buy a pass | …sell a pass of 14 days for KES 200 (both Admin-editable settings), paid by FR-PAY-001, valid from settlement, no automatic renewal. Buying while a pass is active extends it from the end of the current one. A purchase is refused (409 `PASS_ALREADY_ACTIVE`) while more than one period remains. | Client | Must | [C] | BRD BR15; D-34 | FR-PAY-003 | — | Given a settled charge, then an active pass of 14 days exists. Given a pass with 3 days left, then a second pass starts when the first ends. Given 20 days left, then refused. |
+| FR-PAS-002 | My pass | …show a logged-in user whether a pass is required, the price and duration, whether they hold an active pass and its expiry, whether they can buy, the date a purchase would extend to, and any pending payment, and show their payment history. | Client | Must | [P] | D-34 | FR-PAS-001 | — | Given the switch off, then "everything is free" is the state. Given a pending charge after a page reload, then the pending state is shown again. |
+| FR-PAS-003 | Pass switch | …demand a pass only when the environment switch `PASS_REQUIRED` is on (default off, read on every request, restart to change). While it is off, every response and every rule is identical to release 1 and every user counts as having a pass. | Admin (operator) | Must | [C] | D-34; BRD BR2 | — | — | Given the switch off, then no response carries a lock and no endpoint answers 403 `PASS_REQUIRED`. Given the switch on, then FR-PAS-004 applies. |
+| FR-PAS-004 | Server-side gating | …while a pass is required, withhold from a viewer without a pass: each space type's vacant count, Fully let state, last confirmed date and Outdated label, the building's latest update, the building's contact block, a lister's phone, recording a phone-contact event, and creating a viewing request or accepting a counter-proposal. Withheld keys are omitted, never set to null, and each response carries an `access` object (vacancies, contact, viewing, locked reason). Refusals are 401 for a Guest and 403 `PASS_REQUIRED` for a logged-in user. Map, photos, amenities, nearby services and commute stay free. | System | Must | [C] | BRD BR2, BR5, BR6; D-34 | FR-PAS-003 | — | Given a free viewer, then no key matching vacant, fullyLet, lastConfirmed, confirmedDaysAgo, outdated or latestUpdate appears. Given cancelling a viewing or reading history, then no pass is needed. |
+| FR-PAS-005 | Search without a pass | …while a pass is required, let a viewer without a pass search all Published buildings and all their live space types, with the rent range over all live space types, default order newest listed first (or name or rent), and a total that does not depend on vacancy. A request for `sort=updated` or `vacantOnly=true` is refused (403, or 401 for a Guest). A pass holder keeps release 1 search with vacancy filtering as the default. | Guest, Client | Must | [P] | BRD BR2; D-34 | FR-PAS-004 | — | Given vacancy counts that change, then a free viewer's ids, order, total, cursors and rent ranges are byte-identical before and after. Given a pass holder, then only buildings with a Vacant space type show by default. |
+| FR-PAS-006 | Who needs no pass | …treat as entitled without a pass: Admin, and Agents of type Agent (the Azkeja agents), everywhere; and a maintainer of a building, on that building's pages only. Caretakers and Landlords have no global bypass. | Admin, Agent, Landlord | Must | [P] | D-34 | FR-PAS-004 | — | Given a maintainer, then the building page shows vacancy but a search elsewhere is gated. Given a Caretaker, then gated like a Client. |
+| FR-PAS-007 | Grant and revoke | …let Admin grant a pass (a reason is required) or revoke one (a reason is required), with the same chain rule as a purchase and an audit entry each. | Admin | Should | [P] | D-34 | FR-PAS-001 | — | Given an admin grant, then the pass has source `admin_grant` and the Admin recorded. Given a revoke without reason, then refused. |
+| FR-PAS-008 | Pass notices | …e-mail the buyer a receipt when a pass is bought (N-20), a warning 24 hours before it expires (N-21), a failure notice when a payment fails (N-22) and a notice when a refund is recorded (N-23). | System | Should | [P] | D-34 | FR-PAS-001 | — | Given a pass expiring tomorrow, then one N-21 is sent. |
+| FR-PAS-009 | Phone numbers | …show the building's contact phone only to logged-in users (BR-009), and, while a pass is required, only to logged-in users with a pass (or entitled by FR-PAS-006). | Client | Must | [C] | BR-009; gap report decision 5 | FR-PAS-004 | — | Given a Guest, then the number is masked with a login prompt. Given a free logged-in user while the pass is required, then masked with a pass prompt. |
+
+### 6.14 Assisted search (ASS) [Release 2, behind `ASSISTED_SEARCH_ENABLED`]
+
+Every route in this group answers 404 `FEATURE_DISABLED` while `ASSISTED_SEARCH_ENABLED` is off (default off, D-37). The frontend treats that answer as "not available". Design: `release2/02-assisted-search-earnings.md`.
+
+| ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
+|---|---|---|---|---|---|---|---|---|---|
+| FR-ASS-001 | Request a search | …let a Client create a draft assisted search (area, budget in KES, space-type category, move-in date, notes of at most 1,000 characters), edit it while it is a draft, and cancel it. A Client may have only one open search. | Client | Should | [P] | BRD BR16; D-37 | FR-ACC-001 | — | Given an open search, then a second is refused (409 `ASSISTED_OPEN_SEARCH_EXISTS`). Given a budget below KES 1,000, then refused. |
+| FR-ASS-002 | Terms and agreement | …show the current versioned terms (price, refund, number of viewings, window in days, text in English and Kiswahili), require the Client to accept the terms they were shown and the refund terms, and on acceptance write an append-only agreement that freezes the requirements, price, refund and limits, in the same transaction that creates the charge. The first terms are KES 1,500, KES 1,000 refunded when nothing is found, up to 3 viewings, 7 days. | Client | Should | [P] | BRD BR16 | FR-ASS-001, FR-PAY-001 | — | Given an outdated terms id, then 409 `TERMS_OUTDATED`. Given the box not ticked, then 400 `TERMS_NOT_ACCEPTED`. Given an accepted search, then its requirements cannot be changed (database guard). |
+| FR-ASS-003 | Capacity | …refuse a new paid search before any charge when open searches (including paid and unassigned ones) have reached the total capacity of the active agents, and refuse an assignment above an agent's open-search or weekly-minutes cap unless an Admin overrides with a reason. | System, Admin | Should | [P] | BRD BR16 | FR-ASS-002 | — | Given capacity reached, then 409 `ASSISTED_AT_CAPACITY` and no charge. Given an override, then the reason is audited. |
+| FR-ASS-004 | Assignment | …let Admin assign a Paid search to an Azkeja agent, which starts the window (the end date is shown to the Client) and notifies both (N-31, N-35). A reassignment keeps the status and does not extend the window. | Admin | Should | [P] | BRD BR16 | FR-ASS-003 | — | Given a search not Paid or Assigned, then 409. Given reassignment, then the due date is unchanged. |
+| FR-ASS-005 | Candidates | …let the assigned agent add listed candidates (a space type on the platform) and unlisted candidates (title, address, rent), mark a unit as seen, and share it with the Client. An unlisted unit is shared only after the agent checked it, is shown to the Client as "Not Azkeja-verified" (a listed one as "Azkeja-verified" when verified), and its landlord name and phone are never returned to the Client. | Agent | Should | [P] | BRD BR16 | FR-ASS-004 | — | Given an unchecked unlisted candidate, then sharing is refused (409 `CANDIDATE_NOT_CHECKED`). Given the Client's view, then no landlord phone. |
+| FR-ASS-006 | Viewings | …let the agent schedule up to the terms' number of viewings of shared candidates within the window (the first one moves the search to Viewings arranged), and let the Client or agent cancel one. | Agent, Client | Should | [P] | BRD BR16 | FR-ASS-005 | — | Given the fourth viewing, then 409 `VIEWING_LIMIT_REACHED`. Given a time in the past, then 400 `TIME_IN_PAST`. |
+| FR-ASS-007 | Time log | …let the agent log minutes worked (1 to 600 per entry) against a search, and use the weekly total (Nairobi week) for capacity. | Agent | Should | [P] | BRD BR16 | FR-ASS-004 | — | Given a nothing-found outcome with no time entry, then refused (409 `OUTCOME_NEEDS_TIME_LOG`). |
+| FR-ASS-008 | Outcome | …let the agent close a search as Found (needs a shared candidate; the agent's pay accrues, N-33) or Nothing found (summary of at least 20 characters; moves to Refund pending for Admin). Admin may reject a nothing-found outcome, which returns the search to Searching. | Agent, Admin | Should | [P] | BRD BR16 | FR-ASS-006 | — | Given Found with no shared candidate, then 409 `OUTCOME_NEEDS_CANDIDATE`. |
+| FR-ASS-009 | Refunds and disputes | …let Admin refund a Refund pending search (default KES 1,000, KES 500 kept; the agent's pay stays), cancel a search, and refund a Completed search after the Client's dispute raised within 3 days. A Client who cancels while Paid or Assigned gets the full price back; after the agent starts, only Admin can cancel. Refunds use FR-PAY-006. | Client, Admin | Should | [P] | BRD BR16; owner defaults 2026-12-17 | FR-PAY-006 | — | Given a cancel before the agent starts, then a refund of KES 1,500 is recorded. Given a dispute after 3 days, then 409 `DISPUTE_WINDOW_CLOSED`. |
+| FR-ASS-010 | Orphan payments and housekeeping | …cancel a search left Awaiting payment for 2 hours with no pending charge, and alert Admin (N-36) when a payment arrives for a search that is no longer Awaiting payment, when a Paid search is unassigned after 24 hours, and when a search is overdue. | System | Should | [P] | BRD BR16 | FR-ASS-002 | — | Given a late success on a cancelled search, then the charge is recorded as an orphan and Admin is notified. |
+
+### 6.15 Earnings (ERN) [Release 2]
+
+| ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
+|---|---|---|---|---|---|---|---|---|---|
+| FR-ERN-001 | Earnings ledger | …keep an append-only ledger of what each Azkeja agent and caretaker has earned: weekly visit KES 50, an approved building KES 100 (to the agent who submitted it), a closed assisted search KES 600, a confirmed caretaker report KES 100, and Admin adjustments. Rates are Admin-editable settings and are stored on each entry. A reversal is a negative entry that points at the original. | System | Should | [P] | BRD; D-40 | — | — | Given the same source retried, then one entry (idempotent). Given a reversal, then the balance falls and the original stays. |
+| FR-ERN-002 | Building approval earning | …accrue the building-approval earning through a job that scans approved building verification cases (every 15 minutes) and pays once. | System | Should | [P] | D-40 | FR-ERN-001 | — | Given the job run twice, then one entry. A later revoke is flagged for Admin; reversal is manual. |
+| FR-ERN-003 | My earnings | …let an agent or caretaker see their balance (earned, reversed, paid), entries and recorded payouts, for a period, and nothing of anyone else's. | Agent | Should | [P] | D-40 | FR-ERN-001 | — | Given another user's id, then not shown. |
+| FR-ERN-004 | Record a payout | …let Admin record a payout (amount, M-Pesa receipt, paid-at time, optional period), taking the number from the payee's profile. The system moves no money. A payout above the balance, a duplicate receipt, or a payee with no phone is refused. A payout is never deleted; Admin can void it once, with a reason. | Admin | Should | [P] | D-40 | FR-ERN-001 | — | Given a payout above the balance, then 409 `PAYOUT_EXCEEDS_BALANCE`. Given a void without a reason, then refused. |
+| FR-ERN-005 | Adjust and reverse | …let Admin reverse an entry (once) or add an adjustment with a note, each audited. | Admin | Should | [P] | D-40 | FR-ERN-001 | — | Given a second reversal, then 409 `ALREADY_REVERSED`. |
+| FR-ERN-006 | Earnings report | …let Admin see earnings per user and kind for a period and export it as CSV. | Admin | Should | [P] | D-40 | FR-ERN-001 | — | Given no activity, then zeros. |
+
+### 6.16 Weekly verification visits (VIS) and caretaker reports (CTR) [Release 2]
+
+Visits and reports are not behind `ASSISTED_SEARCH_ENABLED`. Photos are not geotagged and the system accepts, reads and stores no client time or location (D-38).
+
+| ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
+|---|---|---|---|---|---|---|---|---|---|
+| FR-VIS-001 | Visit photo | …let an Azkeja agent upload a visit photo (JPEG or PNG, at most `MAX_UPLOAD_BYTES`, default 8 MB) as a restricted file whose server upload time is the stamp. | Agent | Should | [P] | BRD; D-38 | FR-STO-001 | — | Given a body with `lat`, `lng`, `location` or `visitedAt`, then refused. |
+| FR-VIS-002 | Record a visit | …let an Azkeja agent record a visit to a Published building with a photo uploaded at most 60 minutes before and a vacant count for every live space type. The visit is a bulk confirmation (source `agent_visit`): last-update times, freshness labels and reminders work as before, and a count of 0 closes demand as usual. The agent earns KES 50 (FR-ERN-001). Only one recorded visit per building per Nairobi week. | Agent | Should | [P] | BRD; D-38 | FR-AVL-001, FR-VIS-001 | — | Given counts for only some space types, then 400 `VISIT_COUNTS_INCOMPLETE`. Given a photo older than 60 minutes, not the agent's or already used, then 400 `VISIT_PHOTO_INVALID`. Given a second visit in the week, then 409 `VISIT_ALREADY_RECORDED_THIS_WEEK`. |
+| FR-VIS-003 | Visits due | …show an agent the buildings assigned to them with due or overdue state, and e-mail one combined reminder (N-41) when an assigned building has no recorded visit for 5 days. | Agent | Should | [P] | BRD | FR-VIS-002 | — | Given two buildings due, then one combined N-41. |
+| FR-VIS-004 | Assignment and coverage | …let Admin assign an agent to a building (reminders and coverage only; any agent may record a visit and is paid) and show coverage: last visit and days since per building and the share visited in 7 days. | Admin | Should | [P] | BRD | FR-VIS-002 | — | Given no assignment, then the building is listed as unassigned. |
+| FR-VIS-005 | Reject and spot checks | …let Admin reject a visit with a reason, or record a failed or passed spot check on a sample (10% by setting). Rejecting, or a failed spot check, reverses the KES 50 and frees the week; the counts the visit applied stay. | Admin | Should | [P] | BRD | FR-VIS-002 | — | Given a rejected visit, then 409 `VISIT_ALREADY_REJECTED` on a second reject. |
+| FR-CTR-001 | Caretaker vacancy report | …let a Caretaker who maintains a building report that a space type now has a vacant count; the new count applies at once (source `caretaker_report`) and the report is queued for an agent. | Caretaker | Should | [P] | BRD BR8 | FR-AVL-001 | — | Given a non-maintainer, then 403 `NOT_A_MAINTAINER`. |
+| FR-CTR-002 | Report decision | …let an Azkeja agent confirm or reject a report. A confirmed report that is reward-eligible (count went from 0 to above 0 and no rewarded report for that space type within 7 days) pays the Caretaker KES 100 and e-mails the landlord (N-44); the Caretaker is told the decision (N-43). A rejected report does not revert the count. | Agent | Should | [P] | BRD BR8 | FR-CTR-001, FR-CTR-003 | — | Given no landlord consent, then 409 `LANDLORD_REWARD_CONSENT_MISSING`. Given a decided report, then 409 `REPORT_ALREADY_DECIDED`. |
+| FR-CTR-003 | Landlord reward consent | …let an Azkeja agent record the landlord's consent (date, optional evidence file) that a caretaker may be rewarded at a building, and let Admin revoke it. | Agent, Admin | Should | [P] | BRD BR8 | — | — | Given a building with an active consent, then a second is not created. |
+| FR-CTR-004 | My reports | …let a Caretaker see their own reports and decisions. | Caretaker | Should | [P] | BRD BR8 | FR-CTR-001 | — | Given another Caretaker's report, then not shown. |
+| FR-CTR-005 | Admin view | …let Admin list vacancy reports. | Admin | Could | [P] | BRD BR8 | FR-CTR-001 | — | |
+
+### 6.17 Viewing queue (VQ) [Release 2]
+
+A booking is a viewing request (FR-ENQ-002) that is already accepted and belongs to a session. Design: `release2/03-engagement-advertising.md`.
+
+| ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
+|---|---|---|---|---|---|---|---|---|---|
+| FR-VQ-001 | Viewing sessions | …let a maintainer or Admin publish a viewing session for a building (start, end of at most 8 hours, slot length 5 to 120 minutes, capacity per slot 1 to 10), edit its end and capacity until it starts, and cancel it (which cancels its bookings and notifies the hunters, N-53). | Landlord, Agent, Admin | Should | [P] | BRD BR6 | FR-UNT-006 | — | Given overlapping sessions, then 409 `SESSION_OVERLAP`. |
+| FR-VQ-002 | Book a slot | …let a logged-in Client (with a pass when one is required) book a slot of an open session for one Vacant space type: not their own building, one booking per session, at most 3 upcoming, up to 30 days ahead, until 60 minutes before the slot. Capacity is checked under a lock, so two hunters racing for the last place give one `SLOT_FULL`. A hunter with 3 no-shows in the limit window cannot book for 14 days. | Client | Should | [P] | BRD BR6 | FR-PAS-004 | — | Given a full slot, then 409 `SLOT_FULL`. Given a maintainer of the building, then no pass is needed. |
+| FR-VQ-003 | Shared queue | …keep one queue per session of bookings and walk-ins recorded by the maintainer (first name or "Hunter 3", never a phone or e-mail). A maintainer marks arrival, calls, completes, marks no-show or cancels; arrival is never self-reported and there is no location check. | Landlord, Agent, Admin | Should | [P] | BRD BR6 | FR-VQ-001 | — | Given a walk-in label that looks like a phone number, then refused. Given a call before arrival, then refused. |
+| FR-VQ-004 | Queue order | …compute queue order on read, never store it. Without priority: by arrival. With priority (only where the landlord agreed, FR-VQ-005): bookings arriving from 15 minutes before their slot to 15 minutes after go first by slot and arrival; early or late bookings count as walk-ins from their arrival; after 3 priority calls in a row the oldest waiting non-priority entry is called; a called entry never moves. A hunter sees their position and the number ahead, never other names. | System | Should | [P] | BRD BR6 | FR-VQ-003 | — | Given 3 priority calls, then the next call is a walk-in. |
+| FR-VQ-005 | Landlord agrees to priority | …let a maintainer or Admin set that the landlord agrees to priority for a building (an agent records the landlord's consent, BRD BR9), audited. The setting is copied to a session when it is created, so a later change does not reorder people already waiting. | Agent, Admin, Landlord | Should | [P] | BRD BR6 | FR-VQ-001 | — | Given the setting changed after a session was published, then that session keeps its value. |
+| FR-VQ-006 | Reminders and no-shows | …remind a booked hunter once, 3 hours before the slot (N-53), and mark a booking a no-show when the person never arrived by the end of the slot plus 15 minutes. | System | Should | [P] | BRD BR6 | FR-VQ-002 | — | Given the job run twice, then one reminder. |
+| FR-VQ-007 | Booking and Fully let | …cancel a booking when its space type becomes Fully let or is removed (FR-AVL-009), and let the hunter cancel it. A booking cannot be accepted, countered or declined by the maintainer (409 `SESSION_BOOKING`). | System | Should | [P] | BRD BR6 | FR-AVL-009 | — | Given a space type set to 0, then its bookings are cancelled. |
+| FR-VQ-008 | My position | …let the hunter read the status, position, number ahead and priority flag of their booking. | Client | Should | [P] | BRD BR6 | FR-VQ-004 | — | Given someone else's booking, then 404. |
+
+### 6.18 Vacancy alerts (ALR) [Release 2]
+
+| ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
+|---|---|---|---|---|---|---|---|---|---|
+| FR-ALR-001 | Create alerts | …let a logged-in Client with a pass (when one is required) create up to 5 alerts, each with exactly one of an area or a map point with a radius of 0.5 to 25 km, and optionally a rent range with its currency and a category. Edit, pause and delete need no pass; resuming does. Delete is a soft delete. | Client | Should | [P] | BRD BR12 | FR-PAS-004 | — | Given a sixth alert, then 409 `ALERT_LIMIT`. Given no pass while required, then 403 `PASS_REQUIRED`. |
+| FR-ALR-002 | Signals | …record, in the same transaction as the change, a signal whenever a space type goes from no vacancy to a vacant count, whatever the source of the change (maintainer, follow-up, visit, caretaker report, create, restore, publish). | System | Should | [P] | BRD BR12 | FR-AVL-008 | — | Given 3 changed to 2, then no signal. Given 0 changed to 2, then one. |
+| FR-ALR-003 | Dispatch | …through a job every 5 minutes, match unprocessed signals (less than 6 hours old, re-reading the live state: space type live and vacant, building Published, an active maintainer) to alerts by area or distance, category and fixed rent in range, and e-mail one digest per user per run (up to 10 units, N-50), with the in-app notification. | System | Should | [P] | BRD BR12 | FR-ALR-002 | — | Given a unit without a fixed rent, then it never matches a rent-limited alert. |
+| FR-ALR-004 | Limits | …send at most one mail per alert and space type per 24 hours and at most 3 alert e-mails per user per Nairobi day, and never to a maintainer of the building or to a suspended or erased account. | System | Should | [P] | BRD BR12 | FR-ALR-003 | — | Given a fourth digest in a day, then not sent. |
+| FR-ALR-005 | Pass at send time | …check the pass again at dispatch and at delivery: a lapsed pass skips the alert (kept, nothing replayed after renewal) and abandons a queued mail with reason `pass_inactive`. | System | Should | [P] | BRD BR12 | FR-PAS-004 | — | Given a pass that lapses between dispatch and delivery, then the mail is abandoned. |
+| FR-ALR-006 | Unsubscribe | …put a stateless unsubscribe link in each alert e-mail (an HMAC of the alert id) that stops that alert without a login; an invalid token answers 400. | Client | Should | [P] | BRD BR12 | FR-ALR-003 | — | Given the link used twice, then both succeed. |
+| FR-ALR-007 | E-mail only | …deliver alerts by e-mail and the in-app list only; there is no SMS or WhatsApp (D-33). | System | Should | [C] | D-33 | FR-NTF-001 | — | |
+| D-34 | Release 2 is built now, including advertising, reviews, alerts, video tours, the House Hunter Pass and assisted search. The pass gate sits behind `PASS_REQUIRED`, which defaults to off: release 1 is free. | 2026-12-17 | Owner | FR-PAS-003, BR-017, BR-033 |
+| D-35 | Production follows the Azkeja BRD (Contabo VPS, Cloudflare R2, M-Pesa Daraja). Development keeps what exists; development and tests use fake providers. | 2026-12-17 | Owner | FR-STO-001, FR-STO-004, BR-044 |
+| D-36 | Files: Cloudinary in development and staging, Cloudflare R2 in production, never SharePoint. Uploads go through the server as the raw request body. | 2026-12-17 | Owner | FR-STO-001, BR-044 |
+| D-37 | Assisted search is built but switched off (`ASSISTED_SEARCH_ENABLED`) until legal advice on the Estate Agents Act (Cap. 533) is received. | 2026-12-17 | Owner | FR-ASS-*, BR-034, OQ-55 |
+| D-38 | No geotagging of verification photos for now; visit photos carry the server upload time only, and video metadata is stripped. | 2026-12-17 | Owner | FR-VIS-001, FR-VID-003, BR-036 |
+| D-39 | Payments are M-Pesa STK push through Daraja. Refunds are recorded in the system and paid by hand from the M-Pesa portal; there is no automated payout. | 2026-12-17 | Owner (default of the payments design accepted) | FR-PAY-*, BR-035 |
+| D-40 | Agent and caretaker earnings and payouts are a record only; Admin pays by hand and records the receipt. | 2026-12-17 | Owner (default of the assisted-search design accepted) | FR-ERN-*, BR-035 |
+| D-41 | Advertising is no longer on hold: banners and featured placements are built; sales, invoicing and payment stay offline (BR-026). Closes OQ-30. | 2026-12-17 | Owner | FR-FTR-*, FR-ADV-010 to FR-ADV-012, BR-026, BR-041 |
+
+### 6.19 Reviews (REV) [Release 2]
+
+| ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
+|---|---|---|---|---|---|---|---|---|---|
+| FR-REV-001 | Write a review | …let a logged-in Client who is not a maintainer of the building, whose account is at least 24 hours old and who holds an accepted viewing of any of its space types that has passed (and was not marked a no-show), within 90 days, give one review per building: 1 to 5 whole stars and an optional text of 10 to 2,000 characters. A review is not behind the pass. Saving again edits it; withdrawing blanks the text and the Client may post again. At most 3 review writes per user per day. | Client | Should | [P] | BRD BR11 | FR-ENQ-002 | — | Given no completed viewing, then 403 `REVIEW_NOT_ELIGIBLE`. Given a hidden review, then 409 `REVIEW_HIDDEN`. |
+| FR-REV-002 | Eligibility answer | …tell a logged-in user whether they can review a building and, if not, why (own building, hidden review, account too new, no completed viewing). | Client | Should | [P] | BRD BR11 | FR-REV-001 | — | |
+| FR-REV-003 | Show reviews | …show published reviews of a building to everyone, with the author as the first word of the display name, a summary (average to one decimal, count, distribution) and a rating on every search card. The average is hidden below 3 reviews. | Guest, Client | Should | [P] | BRD BR11 | FR-REV-001 | — | Given 2 reviews, then the average is null and the count is 2. |
+| FR-REV-004 | Report a review | …let a logged-in user, including the lister, report a review through the existing report queue (reasons abusive, fake, personal information, inaccurate, suspicious); a user cannot report their own review. | Client, Landlord | Should | [P] | BRD BR11 | FR-AVL-010 | — | Given a repeat open report by the same user, then counted once. |
+| FR-REV-005 | Moderate | …let Admin hide a review with a mandatory reason (audited; the author is notified, N-51; open reports on it are closed as actioned) and restore it. | Admin | Should | [P] | BRD BR11 | FR-REV-004 | — | Given no reason, then 400 `REASON_REQUIRED`. |
+| FR-REV-006 | Not built | …not offer lister replies or review photos. | — | — | [OUT] | Design 03 | — | — | |
+
+### 6.20 Featured placement and banners (FTR) [Release 2]
+
+Sales, invoicing and payment stay offline (BR-026): the system records periods, agreed prices, a billing reference and delivery counts only (D-41).
+
+| ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
+|---|---|---|---|---|---|---|---|---|---|
+| FR-FTR-001 | Featured placements | …let Admin create and manage a featured placement for a building or a service provider in one area for a period, with an agreed monthly price, an optional free-until date, a billing reference and notes. A building's area must equal its own area; a provider must serve the area. Overlapping placements of the same subject and area are refused. | Admin | Should | [P] | BRD BR13; D-41 | FR-ADV-004 | — | Given an overlap, then 409 `PLACEMENT_OVERLAP`. Given a building in another area, then 422 `PLACEMENT_AREA_MISMATCH`. |
+| FR-FTR-002 | Featured in search | …on the first page of a search show up to 3 featured buildings (label "featured", fewest impressions today first) that match every filter of the search and whose placement is active and in its Nairobi-date window. The items, total, order and cursors of the search are not changed. A featured card is built exactly like any card for the same viewer, so it never carries vacancy data for a viewer without a pass. | Guest, Client | Should | [P] | BRD BR13; BR-023 | FR-PAS-005 | — | Given the same search with and without placements, then items, total and cursors are identical on every page. Given a building not Published, then never featured. |
+| FR-FTR-003 | Featured services | …put featured providers first within their category on the services page, rotated daily, each labelled as featured, with unfeatured providers unlabelled. A featured provider carries no Verified indicator. | Guest, Client | Should | [P] | BRD BR13; BR-023 | FR-ADV-006 | — | |
+| FR-FTR-004 | Banner slots and prices | …let Admin edit each banner slot's list price and active state; the first slots are home page top, search results after the third card, and building page below the unit list. | Admin | Should | [P] | BRD BR14 | FR-ADV-001 | — | |
+| FR-FTR-005 | Banner delivery | …serve one banner for a slot and language on request (the active campaign with the fewest impressions today; campaigns in a slot rotate), with the label "sponsored", and an empty answer when none is eligible. Banner clicks go through a redirect that stores no cookie, user or address. | Guest, Client | Should | [P] | BRD BR14; BR-024 | FR-FTR-004 | — | Given an unknown slot, then 400 `UNKNOWN_SLOT`. |
+| FR-FTR-006 | Placement metrics | …count impressions when the server hands an item out ("served", not "seen"), and clicks and phone taps of featured items, per day, with no personal identifier. | System | Should | [P] | BR-024; D-41 | FR-ADV-008 | — | |
+| FR-ADV-010 | Ad lifecycle | …let Admin activate, pause, resume and end campaigns, placements and providers (pause and end need a reason), keep Active rows limited to changing their end date, notes, billing text and prices, end expired rows through a daily job, and e-mail Admin 7 days before an end (N-52). | Admin | Should | [P] | BRD BR13, BR14 | FR-ADV-007 | — | Given an end date passed, then the status is Ended and a system audit row exists. |
+| FR-ADV-011 | Provider records | …let Admin create, edit and activate service providers (the CRUD that release 1 left to seed data); a provider's service areas can be added but not removed (end the provider or its placement instead). | Admin | Should | [P] | FR-ADV-004 | — | — | |
+| FR-ADV-012 | Ad images | …let Admin upload a banner image (JPEG or PNG, checked by type and magic bytes) to public storage. | Admin | Should | [P] | FR-ADV-001; NFR-SEC-03 | FR-STO-001 | — | Given a non-image, then 415; given an oversize file, then 413. |
+
+### 6.21 Video tours (VID) [Release 2]
+
+| ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
+|---|---|---|---|---|---|---|---|---|---|
+| FR-VID-001 | Upload a video tour | …let an Azkeja agent or Admin (not a Landlord or Caretaker, who only view) add a video tour of a building or one of its space types: the server returns a direct-to-storage upload ticket (a presigned request) after checking the building, limits (default 100 MB, 120 seconds, 5 per building) and a mandatory consent confirmation (the landlord permits filming and no identifiable people appear). | Agent, Admin | Should | [P] | BRD BR10 | FR-STO-001 | — | Given 5 videos, then refused. Given no consent, then 400. |
+| FR-VID-002 | Complete and check | …when the upload is completed, check the file size and that its first bytes are an MP4 or QuickTime container, otherwise delete it and answer 415 (413 when oversize). Accepted types are `video/mp4` and `video/quicktime`. | Agent, Admin | Should | [P] | BRD BR10 | FR-VID-001 | — | Given a renamed non-video, then 415 and the object is deleted. |
+| FR-VID-003 | Processing | …on the self-hosted driver transcode each video to 720p H.264 with AAC audio, fast start, all metadata (including location) removed, plus a poster image; on the managed driver (development) let the provider transcode on delivery. A video that fails or exceeds the duration limit becomes Failed with a reason, and one that crashes the job three times is failed. | System | Should | [P] | BRD BR10; D-38 | FR-VID-002 | — | Given a 3-minute video, then Failed with a reason. |
+| FR-VID-004 | Show tours | …show Ready videos on the building page and on the space-type page (that unit's tours first, then whole-building ones) to everyone, with poster, duration, title and "filmed" date; no pass is needed. | Guest, Client | Should | [P] | BRD BR10 | FR-VID-003 | — | Given a video still processing, then not public. |
+| FR-VID-005 | Manage videos | …let the uploader or Admin rename and reorder videos and remove one with a reason (audited); removal requests the purge of its files at once. | Agent, Admin | Should | [P] | BRD BR10 | FR-VID-001 | — | |
+| FR-VID-006 | Storage budget | …e-mail Admin (N-70) when stored bytes reach the soft cap (default 35 GB) and refuse new videos (503 `STORAGE_BUDGET`) above the soft cap plus 5 GB. | System | Should | [C] | BRD cost plan | FR-STO-002 | — | |
+| FR-VID-007 | Not offered | …not offer adaptive streaming; playback is progressive MP4 with range requests. | — | — | [OUT] | Design 04 | — | — | |
+
+### 6.22 Storage and production setup (STO) [Release 2]
+
+| ID | Title | The system shall… | Actor | Pri | Tag | Source | Dep. | Story | AC |
+|---|---|---|---|---|---|---|---|---|---|
+| FR-STO-001 | Storage drivers | …store files through one interface with two drivers chosen by `STORAGE_DRIVER`: Cloudinary (the default in development and staging) and Cloudflare R2 (production). Each file row records its driver and reads use the row's driver, so rows from both can coexist. Uploads of photos and evidence go through the server as the raw request body; videos go direct to storage. SharePoint is not used (D-36). | System | Must | [C] | D-35, D-36 | — | — | Given production, then a Cloudinary driver for new uploads is refused at boot. |
+| FR-STO-002 | Image variants | …on R2 turn each uploaded photo into three WebP sizes (long edge 320, 800 and 1600 pixels), applying the orientation and dropping all metadata including GPS; evidence is stored as uploaded. | System | Must | [P] | D-35; D-38 | FR-STO-001 | — | Given a JPEG with GPS data, then no stored variant contains it. Given a 40-megapixel-plus image, then refused. |
+| FR-STO-003 | Erasure of files | …delete the objects of an erased or removed file from storage, purge them from the CDN, and keep retrying nightly when a purge fails. A removed video requests purge at once. | System | Must | [P] | FR-PRV-002 | FR-STO-001 | — | Given a failed CDN purge, then the file is not marked purged and the next night retries. |
+| FR-STO-004 | Production configuration check | …refuse to boot in production unless storage is R2 with its names set, `TRUST_PROXY` is set, URLs are https and not local, bucket names differ, the public base URL is not an `r2.dev` address, rate limiting is on, and no development seed, test mail address or integration mail switch is set; and provide a preflight command that also checks `ffmpeg`, `ffprobe`, the database and a write, read and delete in both buckets before a deploy goes live. | Operator | Must | [P] | D-35 | — | — | Given `RATE_LIMIT_ENABLED=0` in production, then boot refuses. |
+| FR-STO-005 | Deploy and backups | …provide a deploy script (back up, migrate, preflight, reload, health check, return to the previous version on failure), nginx and PM2 settings, nightly database backups copied off the server, and a launch checklist. | Operator | Should | [P] | D-35 | — | — | |
+
 ## 7. Business rules
 
 | ID | Rule | Rationale | Source | Tag | Affects |
 |---|---|---|---|---|---|
 | BR-001 | Maintainers are expected to update the vacant count of each Vacant space type at least once every 7 days. A Vacant space type whose last update is more than 7 days old is labelled "May be outdated". | Freshness (P2) | Brief, A4, B3 §3 | [C] | FR-AVL-005, FR-AVL-006, FR-ADM-002, RPT-M02 |
-| BR-002 | Only Published buildings with at least one Vacant space type appear in search results. The building page lists all its space types, with Fully let ones labelled (BR-028). | Vacancies are advertised when marked vacant | Misc, B3-Q3; OQ-48 | [P] | FR-SRC-001, FR-AVL-001 |
+| BR-002 | Only Published buildings with at least one Vacant space type appear in search results. The building page lists all its space types, with Fully let ones labelled (BR-028). **Release 2 (D-34):** while the pass is required, this rule applies only to viewers with a pass (or entitled, FR-PAS-006); a viewer without a pass sees all Published buildings and all live space types with no vacancy data (FR-PAS-005). While the pass is not required (the default) the rule is unchanged. | Vacancies are advertised when marked vacant | Misc, B3-Q3; OQ-48 | [P] | FR-SRC-001, FR-AVL-001 |
 | BR-003 | Only a building's maintainers, and Admin on their behalf, may change the vacant counts of its space types. | Accountability | Misc, A2 | [C] | FR-AVL-001, FR-ADM-001 |
 | BR-004 | "Last update" for a space type is the time of its latest vacant-count confirmation or change. Editing other details does not by itself refresh it. | Prevents a typo fix looking like a vacancy check | Analyst; OQ-28 | [P] | FR-AVL-002, FR-AVL-003, FR-AVL-005 |
 | BR-005 | A building may be Published only when its lister's account is Verified. Applies at building level; the designs show no gate (OQ-03). | Trust vs quantity trade-off | Analyst | [P] | FR-VER-008 |
 | BR-006 | Verified indicators for lister accounts and buildings are granted only by Admin decision. A Verified building covers all its space types. | Trust | B3 §3 | [P] | FR-VER-002, FR-VER-004, FR-VER-005 |
 | BR-007 | Guests may search and view listings. Login is required to create or change buildings, space types or photos. | Access scope | A7 | [C] | FR-ACC-002, FR-ACC-003 |
 | BR-008 | Viewing requests and reports require login. (There is no messaging, FR-ENQ-001 removed.) | Limit abuse; identify requesters | Analyst; OQ-22 | [P] | FR-ENQ-002, FR-AVL-010 |
-| BR-009 | The building's designated contact phone number is shown only to logged-in users. | Reduce scraping and personal-data exposure | Analyst; OQ-06 | [TBD] | FR-ACC-004, FR-ENQ-003 |
+| BR-009 | The building's designated contact phone number is shown only to logged-in users, and, while the pass is required, only to logged-in users with a pass or entitled by FR-PAS-006 (FR-PAS-009). | Reduce scraping and personal-data exposure | Analyst; OQ-06 | [TBD] | FR-ACC-004, FR-ENQ-003 |
 | BR-010 | Reminders go to maintainers for each Vacant space type 1 day before it reaches the BR-001 threshold, again when its label first appears, then every 7 days while unconfirmed. Reminders due the same day for one lister may be combined. | Make weekly updating routine | Analyst | [P] | FR-AVL-006 |
 | BR-011 | Space types unconfirmed beyond the threshold are ranked lower and hidden after 14 days. The effect on building ranking is TBD. | Protect searchers from dead listings | OQ-09 | [TBD] | FR-AVL-007 |
 | BR-012 | Every building shows whether it is managed by an agent or directly by the landlord. | Transparency | Brief, B3 §2 | [C] | FR-UNT-005 |
@@ -400,7 +573,7 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 | BR-014 | A staff member may not approve a verification for an account or a building they submitted or edited. | Separation of duties | Analyst | [P] | FR-VER-002, FR-VER-004 |
 | BR-015 | The platform lists rentals only; sales are not listed. | Scope | A10 | [C] | §2 |
 | BR-016 | **Withdrawn** (resolved by D-11; see BR-022). | | | | |
-| BR-017 | No fees are charged to Clients, Landlords or Agents in the first release. | Free initially | A9 | [C] | §2 |
+| BR-017 | No fees are charged to Clients, Landlords or Agents in the first release. **Release 2 (D-34):** the House Hunter Pass (BR-033) and assisted search (BR-034) are fees to Clients; both are switched off by default, so release 1 behaviour is free. Landlords and Agents are never charged. | Free initially | A9 | [C] | §2 |
 | BR-018 | To be Published, a building needs: at least 3 building photos including one designated Cover; at least 1 surroundings photo; a designated contact phone number; a management designation; and at least one space type. Each space type needs at least 3 photos, a rent, a deposit and a vacant count. | Minimum quality for trust | B3-Q4; other items from v0.2; OQ-40 | [P] | FR-MED-003, FR-ENQ-003, FR-VER-008 |
 | BR-019 | Public display of a building's location (including the route start point) is at area level; the exact map pin is shown to logged-in users only. | Safety and privacy | Analyst; OQ-07 | [TBD] | FR-CMT-004 |
 | BR-020 | Personal data shall be handled in compliance with the Data Protection Act of Kenya. | Legal | Misc | [C] | FR-PRV-001, FR-PRV-002, NFR-PRV-01 |
@@ -409,13 +582,27 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 | BR-023 | Every banner and promoted provider is labelled "Ad" or "Promoted", is visually distinct from listings, is never shown within search results as a listing, and never carries a Verified indicator. | Protects trust (P3) | Analyst | [P] | FR-ADV-003, FR-ADV-005 |
 | BR-024 | Ad selection uses only the building's area and the service category. No personal data of users is used for targeting or shared with advertisers, who receive aggregate counts only. | Data Protection Act and trust | Analyst; OQ-15 | [P] | FR-ADV-005, FR-ADV-008, FR-ADV-009 |
 | BR-025 | Order, rotation and maximum number of promoted providers shown per building: TBD (suggested: rotate evenly among eligible providers, maximum 5). | Fairness to advertisers | OQ-36 | [TBD] | FR-ADV-005 |
-| BR-026 | Ad sales, invoicing and payment are handled outside the system. The system records campaign periods and delivery metrics only. | Keeps payments out of scope | Analyst; OQ-31, OQ-32 | [P] | FR-ADV-001, FR-ADV-004, FR-ADV-009 |
+| BR-026 | Ad sales, invoicing and payment are handled outside the system. The system records campaign and placement periods, agreed prices, a billing reference and delivery metrics only (D-41). Payments the system does take (BR-033, BR-034) are not ad payments. | Keeps payments out of scope | Analyst; OQ-31, OQ-32 | [P] | FR-ADV-001, FR-ADV-004, FR-ADV-009 |
 | BR-027 | The catalogue holds buildings and space types only. Individual units are not recorded; price and photos belong to the space type. | Building-first model | B3 §1, D-19 | [C] | All |
 | BR-028 | A space type's vacant count is a whole number of zero or more. It is Vacant above 0 and Fully let at 0. A Fully let space type stays visible on its building page, labelled "Fully let". | Availability model | B3 §2, B3-Q3 | [C] | FR-AVL-001, FR-SRC-008 |
 | BR-029 | Every space type shows a deposit amount wherever its rent is shown. | Deposit is part of the moving-in cost | B3-Q5; OQ-49 | [C] | FR-UNT-011 |
 | BR-030 | Freshness applies to Vacant space types only; Fully let ones are neither labelled nor reminded. A building shows the latest update among its space types and shows the Outdated variant when that latest update is more than the BR-001 threshold old. | Building-level freshness | B3 §3 | [P] (OQ-53) | FR-AVL-002, FR-AVL-005, FR-SRC-005 |
 | BR-031 | Maintainers are assigned per building and apply to all its space types. | Simpler access model | B3-Q2 | [C] | FR-UNT-006 |
 | BR-032 | Viewing requests name a building and a space type; no individual space is identified. | Individual units are out of scope | B3-Q1 (as read); OQ-37 | [P] | FR-ENQ-002 |
+| BR-033 | The House Hunter Pass costs KES 200 for 14 days from the moment the payment is confirmed, paid once by M-Pesa, with no automatic renewal. Price and length are Admin settings. A new pass bought while one is active starts when the current one ends. | BRD BR15; owner | BRD BR15; D-34 | [C] | FR-PAS-001 |
+| BR-034 | An assisted search costs KES 1,500 (terms version 2026-12): an Azkeja agent searches for 7 days from assignment and arranges up to 3 viewings. If nothing is found KES 1,000 is refunded and KES 500 is kept. A Client who cancels before the agent starts gets the full price back. Terms are versioned and the accepted version is stored with the search. It is available only when `ASSISTED_SEARCH_ENABLED` is on, which waits for legal advice on the Estate Agents Act (Cap. 533). | BRD BR16; owner | BRD BR16; D-37 | [P] | FR-ASS-002, FR-ASS-009 |
+| BR-035 | Agent and caretaker pay is recorded in a ledger: KES 50 per recorded weekly visit, KES 100 per building the agent submitted that Admin approves, KES 600 per closed assisted search, KES 100 per confirmed caretaker vacancy report. The system records earnings and payouts but never sends money (D-40); refunds are recorded the same way (D-39). | BRD; owner | D-39, D-40 | [P] | FR-ERN-001 to FR-ERN-004, FR-PAY-006 |
+| BR-036 | Each Published building is visited by an Azkeja agent once a week; one recorded visit per building per Nairobi week. The photo must have been uploaded at most 60 minutes before. Visit photos carry the server time only: no client time and no location is accepted or stored (no geotagging). | BRD; owner | D-38 | [P] | FR-VIS-001, FR-VIS-002 |
+| BR-037 | A caretaker may be rewarded for a vacancy report only when an agent confirms it, the count went from 0 to above 0, the building has a recorded landlord consent, and no rewarded report for that space type exists within 7 days. | BRD BR8 | D-40 | [P] | FR-CTR-002, FR-CTR-003 |
+| BR-038 | Viewing queue priority for booked hunters applies only where the landlord agrees (recorded by a maintainer or Admin, BRD BR9). Priority is a window of 15 minutes either side of the slot, and after 3 priority calls in a row one walk-in is called. | BRD BR6 | OQ-56 | [P] | FR-VQ-004, FR-VQ-005 |
+| BR-039 | A Client may hold at most 5 vacancy alerts, receives at most 3 alert e-mails a day and at most one per alert and unit every 24 hours. Alerts go by e-mail and the in-app list only. | BRD BR12 | D-33 | [P] | FR-ALR-001, FR-ALR-004 |
+| BR-040 | Only a Client with a completed viewing of a building may review it, once, with 1 to 5 whole stars. A building's average is shown only from 3 reviews. | BRD BR11 | Design 03 | [P] | FR-REV-001, FR-REV-003 |
+| BR-041 | Featured placements and banners never change the items, order, total or cursors of search results; they are labelled "featured" or "sponsored" and never carry a Verified indicator unless the building has it. A free viewer's featured card carries no vacancy data (BR-023, BR-024). | BRD BR13, BR14 | D-41 | [P] | FR-FTR-002, FR-FTR-005 |
+| BR-042 | A video tour is uploaded only by an Azkeja agent or Admin, with a confirmation that the landlord permits filming and no identifiable people appear. Limits: 100 MB, 120 seconds, 5 videos per building. Videos are free to view. | BRD BR10 | Design 04 | [P] | FR-VID-001 |
+| BR-043 | Money amounts in release 2 are whole Kenyan shillings. | Technical (Daraja) | Design 01 | [P] | FR-PAY-001 |
+| BR-044 | Files live in Cloudinary in development and staging and in Cloudflare R2 in production, never in SharePoint. Production follows the Azkeja BRD (Contabo VPS, R2, Daraja); development keeps what exists and uses fake providers. | Owner | D-35, D-36 | [C] | FR-STO-001 |
+| BR-045 | A pass or payment record is kept as a financial record. The proposed retention is 7 years, recorded only; no purge exists (OQ-59). Erasure of an account is refused while the person has a pending payment, an open assisted search or a positive earnings balance. | Design 01, 02 | OQ-59 | [P] | FR-PRV-002 |
+| BR-046 | Notifications for release 2 are e-mail and the in-app list only. | Owner | D-33 | [C] | FR-NTF-001 |
 
 ## 8. Non-functional requirements
 
@@ -438,16 +625,20 @@ Columns: Dep. = dependencies; Story = linked user story; AC = acceptance criteri
 | NFR-BKP-01 | Backup frequency and recovery targets: TBD. | TBD | Should | [TBD] | OQ-25 |
 | NFR-SCL-01 | Expected volumes of listings and users: TBD. | TBD | Should | [TBD] | OQ-25 |
 | NFR-MON-01 | The system shall monitor Google Maps usage and errors and alert Admin before and when the cost limit (OQ-18) is reached. | Monitoring test | Must | [P] | Risk: no budget |
+| NFR-SEC-04 | The payment callback shall be accepted only on a secret path (a wrong secret answers 404), optionally only from allowlisted addresses, and a success shall be confirmed by a status query to Daraja before money is credited; no card number or M-Pesa PIN is ever handled by the system. | Payment tests with the fake provider; sandbox run before go-live | Must | [P] | Design 01 |
+| NFR-OPS-01 | In production the system shall refuse to start with an unsafe configuration (FR-STO-004). | Env matrix tests; preflight | Must | [P] | Design 04 |
+| NFR-OPS-02 | Nightly database backups shall be copied off the server, and a restore shall be tested on a scratch database before launch. (Supersedes the TBD of NFR-BKP-01 for frequency: daily; recovery targets stay TBD, OQ-25.) | Restore test | Must | [P] | Design 04 |
+| NFR-OPS-03 | The API shall run as one process instance, because the commute cache, the Maps counter and the rate limiter keep state in memory; scaling out needs that state moved first (`backend/README.md`). | Review | Should | [P] | Backend |
 
-### Counts (v0.3)
+### Counts (v0.3.2, recomputed from the tables; the figures printed up to v0.3.1 were stale)
 
 | Measure | Value |
 |---|---|
-| Functional requirements | 82 |
-| Must / Should / Could | 52 / 29 / 1 |
-| Tags [C] / [P] / [TBD] | 26 / 55 / 1 |
-| Non-functional requirements (Must / Should) | 17 (9 / 8) |
-| Business rules (IDs / active) | 32 / 31 |
+| Functional requirements (active) | 164 (81 in release 1 and earlier, 83 in release 2); 4 more are marked removed or not offered |
+| Must / Should / Could | 70 / 92 / 2 |
+| Tags [C] / [P] / [TBD] | 33 / 130 / 1 |
+| Non-functional requirements (Must / Should) | 21 (12 / 9) |
+| Business rules (IDs / active) | 46 / 45 |
 
 ## 9. Data requirements
 
@@ -474,6 +665,16 @@ Retention periods are not stated in the sources for any entity (OQ-24). BR-021 a
 | Service provider | Promoted business | Name, category, description, phone, service areas, languages, promotion dates, status | Serves Areas; has Ad metrics | Admin | Admin only | TBD |
 | Banner slot and Campaign | Ad position and its creative | Slot location and size; campaign image, link, language, dates, status | Slot hosts Campaigns | Admin | Admin only | TBD |
 | Ad metric | Daily ad counts | Subject (campaign or provider), date, impressions, clicks | Belongs to a Campaign or a Provider | System | System; no personal identifiers | TBD |
+| Payment charge, event, refund | M-Pesa payment, its provider log and recorded refunds | Payer, purpose, whole-KES amount, number (masked on erasure), status, receipt | Belongs to a User; grants a Pass or pays an Assisted search | System; Admin for refunds | System; Admin records refunds | 7 years proposed (OQ-59) |
+| Pass | House Hunter Pass | Holder, window, source (payment or Admin), revocation | Belongs to a User and a charge | System; Admin | Created on settlement; revoked by Admin | 7 years proposed |
+| Assisted search (with terms, agreement, candidates, viewings, time entries) | Paid search by an Azkeja agent | Client, requirements, status, agent, outcome, refund; frozen agreement | Belongs to a Client, an Agent and a charge | Client; Admin | Per §5.3 | 7 years proposed |
+| Earning entry and payout | Agent and caretaker pay record | Payee, kind, signed amount, source; payout receipt | Belongs to a User | Admin | Append-only; payout void once | 7 years proposed |
+| Building visit, assignment, reward consent, caretaker report | Weekly verification and caretaker tips | Building, agent, server time, photo, counts; consent; report and decision | Belong to a Building | Agent, Admin | Per FR-VIS, FR-CTR | TBD |
+| Viewing session and queue entry | Viewing windows and the shared queue | Building, window, slots, entries (booking or walk-in label) | Belong to a Building; bookings link to Viewing requests | Maintainer | Per FR-VQ | TBD |
+| Vacancy alert and signal | Saved criteria and the dispatch outbox | Criteria (area or point, rent, category), status | Belongs to a User | The user | Soft delete; erased on account erasure | TBD |
+| Review | Building rating and text | Author, rating, text, status | Belongs to a Building and the qualifying Viewing request | Client; Admin moderates | Per FR-REV | Kept on erasure, author anonymised |
+| Featured placement | Paid placement of a building or provider in an area | Subject, area, dates, agreed price, billing reference | Belongs to a Building or Provider and an Area | Admin | Admin only | TBD |
+| Video tour | Video of a building or space type | Building, space type, status, files, duration, consent time | Belongs to a Building | Agent, Admin | Per FR-VID | TBD |
 
 ```mermaid
 erDiagram
@@ -505,7 +706,7 @@ erDiagram
   SERVICE_PROVIDER ||--o{ AD_METRIC : "measured by"
 ```
 
-A report may also target a single space type; the diagram shows the building link only. A detailed logical or physical data model is not produced at this stage.
+A report may also target a single space type or a review; the diagram shows the building link only. The release 2 entities are drawn in `Documentation/architecture/DATABASE_DESIGN.md` §4.6. A detailed logical or physical data model is not produced at this stage.
 
 ## 10. Interfaces, notifications and reporting
 
@@ -514,9 +715,13 @@ A report may also target a single space type; the diagram shows the building lin
 | Integration | Purpose | Direction | Trigger | Data | Failure handling |
 |---|---|---|---|---|---|
 | Google Maps (A6) | Commute times, routes, place search for the destination, map display | Outbound requests | User sets a destination or time, or opens a listing | Building coordinates, destination, mode, time | FR-CMT-005; cost and quota limit under OQ-18; a user's destination is sent to Google, which is a Data Protection Act point (OQ-15) |
-| Notification channels | Deliver the events in §10.2 | Outbound | Event occurs | Message text, recipient contact | FR-NTF-001; e-mail only, no SMS or WhatsApp (OQ-10) |
+| Notification channels | Deliver the events in §10.2 | Outbound | Event occurs | Message text, recipient contact | FR-NTF-001; e-mail only, no SMS or WhatsApp (OQ-10, D-33) |
 | Existing update interfaces | Unknown | TBD | TBD | TBD | OQ-11 |
-| Ad networks, payment or billing | None assumed | n/a | n/a | n/a | BR-026; third-party ad networks are assumed out of scope |
+| M-Pesa Daraja (D-39) | STK push for the pass and assisted search; status query; callback | Outbound requests; inbound callback | A purchase or an assisted search payment | Whole-KES amount, M-Pesa number, charge reference | FR-PAY-002 to FR-PAY-004; the callback is a hint confirmed by a query; fake provider in development and tests |
+| Cloudflare R2 and CDN cache purge (D-36) | Production file storage; variants; cache purge on delete | Outbound requests; presigned uploads from the browser | Upload, video upload, erasure | Files and keys, never personal fields | FR-STO-001, FR-STO-003; a failed purge is retried nightly |
+| Cloudinary (D-36) | File storage in development and staging; video transcoding on delivery | Outbound requests | Upload | Files | As R2 |
+| Mail (Gmail in staging, Usesendy in production) | Deliver e-mail notifications | Outbound | Event occurs | Message text, recipient address | FR-NTF-001 |
+| Ad networks | None assumed | n/a | n/a | n/a | BR-026; third-party ad networks are assumed out of scope |
 
 ### 10.2 Notification events
 Channels are in-app plus those confirmed under OQ-10. Content follows the recipient's language (FR-LOC-001).
@@ -536,6 +741,28 @@ Channels are in-app plus those confirmed under OQ-10. Content follows the recipi
 | N-12 Data subject request received or completed | FR-PRV-002 | Admin; requester |
 | N-13 Lister verified, building awaiting confirmation | FR-VER-008 | Maintainers |
 | N-14 Campaign or promotion ending soon, or ended | End date approaching or passed | Admin |
+| N-20 Pass receipt | FR-PAS-008 | Buyer |
+| N-21 Pass expiring in 24 hours | FR-PAS-008 | Pass holder |
+| N-22 Payment failed or expired | FR-PAS-008 | Payer |
+| N-23 Refund recorded | FR-PAY-006 | Payer |
+| N-24 Reconciliation anomaly, amount mismatch | FR-PAY-002, FR-PAY-007 | Admin |
+| N-30 Assisted search paid or payment expired | FR-ASS-002 | Client |
+| N-31 Agent assigned | FR-ASS-004 | Client |
+| N-32 Candidate shared, viewing scheduled or changed | FR-ASS-005, FR-ASS-006 | Client |
+| N-33 Outcome: completed, nothing found, refunded, cancelled | FR-ASS-008, FR-ASS-009 | Client |
+| N-35 Assigned, reassigned, outcome rejected, unassigned, cancelled | FR-ASS-004, FR-ASS-008 | Agent |
+| N-36 Paid and unassigned, unassigned over 24 hours, refund pending, dispute, orphan payment, overdue | FR-ASS-010 | Admin |
+| N-40 Earning, reversal, payout recorded, adjustment | FR-ERN-001 to FR-ERN-005 | Agent or caretaker |
+| N-41 Visits due | FR-VIS-003 | Agent |
+| N-43 Vacancy report confirmed or rejected | FR-CTR-002 | Caretaker |
+| N-44 Caretaker rewarded for a confirmed vacancy | FR-CTR-002 | Landlord (the building's lister) |
+| N-50 Vacancy alert | FR-ALR-003 | Alert owner |
+| N-51 Review hidden or restored | FR-REV-005 | Review author |
+| N-52 Campaign, placement or provider ending in 7 days | FR-ADV-010 | Admin |
+| N-53 Viewing booked, reminder, session cancelled, no-show | FR-VQ-001, FR-VQ-006 | Hunter |
+| N-70 Storage soft cap reached | FR-VID-006 | Admin |
+
+Codes N-34, N-37 to N-39, N-42, N-45 to N-49, N-54 to N-69, N-71 to N-79 are spare. The weekly visit earning (KES 50) is deliberately not e-mailed. A hunter who cancels a booking reuses N-07. Allocation: `Documentation/architecture/release2/00-reconciliation.md` §3.
 
 ### 10.3 Reports and dashboards
 **Audience:** Admin sees all metrics. Landlords and Agents see their own buildings (FR-RPT-003). **Filters:** area, space-type category, management type, lister, date range. **Export:** CSV (FR-RPT-002). Ad report: FR-ADV-009.
@@ -721,19 +948,19 @@ MoSCoW priorities are proposals. Counts match §6.
 
 | Priority | Functional requirements | Non-functional requirements |
 |---|---|---|
-| Must | 52 | 9 |
-| Should | 29 | 8 |
-| Could | 1 (FR-ADV-006) | 0 |
+| Must | 70 | 12 |
+| Should | 92 | 9 |
+| Could | 2 (FR-ADV-006, FR-CTR-005) | 0 |
 | Won't (this SRS) | 0 | 0 |
-| **Total** | **82** | **17** |
+| **Total** | **164** | **21** |
 
-Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D] 0, [OUT] 0.
+Tag distribution of the 164 active functional requirements: [C] 33, [P] 130, [TBD] 1, [D] 0. Four more rows are marked [OUT] (FR-ENQ-001, FR-ENQ-005, FR-REV-006, FR-VID-007).
 
 **Proposed MVP (Release 1) [P]:** all Must requirements: the building and space-type catalogue, vacant-count confirmation and freshness, verification of listers and buildings, search and building pages, commute, viewing requests and phone contact, staff follow-up and moderation, admin metrics, both languages and privacy.
 
 *Rationale:* this directly attacks the three problems (data quantity, data freshness, trust). The category rules apply to both residential and commercial space types (D-27, D-30).
 
-**Release 2 [P]:** advertising (FR-ADV-001 to FR-ADV-005, FR-ADV-007 to FR-ADV-009, NFR-PRF-03, RPT-M12, RPT-M13), plus the remaining Should items. Release timing is the stakeholder's call (OQ-30). If adverts must launch with the platform, promote FR-ADV-001 to FR-ADV-005 and FR-ADV-007 to Must. MVP page designs should still reserve banner positions.
+**Release 2 (decided 2026-12-17, D-34): built now.** Payments (FR-PAY), the House Hunter Pass and gating (FR-PAS), assisted search (FR-ASS), earnings (FR-ERN), weekly visits and caretaker reports (FR-VIS, FR-CTR), the viewing queue (FR-VQ), vacancy alerts (FR-ALR), reviews (FR-REV), featured placement and banners (FR-FTR, FR-ADV-010 to FR-ADV-012), video tours (FR-VID), storage and production setup (FR-STO), and advertising (FR-ADV-001 to FR-ADV-005, FR-ADV-007 to FR-ADV-009, NFR-PRF-03, RPT-M12, RPT-M13). The pass gate is behind `PASS_REQUIRED` (default off, so release 1 is free) and assisted search is behind `ASSISTED_SEARCH_ENABLED` (default off). Status and the switch-on steps: `Documentation/release2-status.md`.
 
 **Later:** FR-ADV-006 (Could) and the design suggestions in §11.2.
 
@@ -780,7 +1007,7 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | D-33 | No in-app messages between users; contact is a viewing request or a phone call; notifications are e-mail plus the in-app list, never SMS or WhatsApp | 2026-12-17 | Owner | FR-ENQ-001, FR-ENQ-005, RPT-M06, RPT-M07 |
 
 ### (b) Open questions
-**Blocking: 0.** Open: 43 (High 11, Medium 23, Low 9). Closed: 10 (OQ-01, 27, 38, 39, 41, 42, 44, 45, 46, 49). Total IDs: 53.
+**Blocking: 0.** Open: 48 (High 12, Medium 26, Low 10). Closed: 11 (OQ-01, 27, 30, 38, 39, 41, 42, 44, 45, 46, 49). Total IDs: 59. (The counts printed up to v0.3.1 did not include OQ-10, which was closed on 2026-12-17.)
 
 | ID | Question | Why it matters | Affected | If unanswered | Pri | Suggested default |
 |---|---|---|---|---|---|---|
@@ -813,7 +1040,7 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | OQ-27 | **Closed (D-31):** there is no "Rent on interest"; every space type shows its rent. | | | | | |
 | OQ-28 | What counts as an "update" for a space type, and does a staff confirmation count? | Defines freshness | BR-004 | Freshness metric disputed | Low | As BR-004; staff confirmation counts |
 | OQ-29 | Who owns this document, and who approves it? | Governance | §1 | No sign-off route | Low | Requester names them |
-| OQ-30 | In which release do adverts launch? | Sets the MVP and revenue timing | FR-ADV-001 to FR-ADV-009, §14 | MVP scope unclear | High | Release 2; MVP reserves banner positions |
+| OQ-30 | **Closed (D-34, D-41):** advertising is built in release 2, now, behind no switch; billing stays offline. | | | | | |
 | OQ-31 | Are ads admin-managed or self-service for advertisers, and who invoices? | Roles, billing and the privacy surface | FR-ADV-*, BR-026 | A new role and payments could creep in | High | Admin-managed; no advertiser logins; invoicing outside the system |
 | OQ-32 | How are ads priced, and what are the revenue targets? | BO-05 measure | BO-05, BR-026 | Revenue unmeasurable | Medium | Flat fee per period sold offline; targets after the first campaign |
 | OQ-33 | What other attributes and rent basis do commercial space types need (parking, loading, power; per month or per m²)? Is size mandatory for any category? | Data model and search | FR-UNT-003, FR-UNT-010 | Commercial listings are thin | Medium | Size optional for all categories; rent per month |
@@ -837,6 +1064,12 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | OQ-51 | Should the design-only additions (amenities, floors, features, "what's included", "More buildings in Ngong", live preview) become requirements? | Scope control | DO-01 to DO-09 | They creep in unspecified | Medium | Exclude until approved |
 | OQ-52 | Confirm building statuses (Draft, Published, Suspended). Add Withdrawn, and Pending only if the gate stays? | Lifecycle | §5.3, FR-UNT-008, FR-VER-008 | Status model incomplete | Medium | Add Withdrawn; add Pending only if OQ-03 keeps the gate |
 | OQ-53 | Confirm the building-level Outdated rule (BR-030) and the mixed-currency rent range (one range per currency). | Card behaviour | BR-030, FR-SRC-005 | Cards behave inconsistently | Low | As BR-030 and FR-SRC-005 |
+| OQ-54 | What is the production domain and its host names (app, `api.`, `media.`)? The API and the app must share one registrable domain for the `SameSite=Lax` refresh cookie. | Cloudflare, R2 public bucket, CORS, mail domain | FR-STO-004, `release2/04` | Production cannot be configured | High | `<domain>` and `www` for the app, `api.` for the API, `media.` for R2 |
+| OQ-55 | Has legal advice on the Estate Agents Act (Cap. 533) been received for assisted search? | Precondition in the BRD for selling it | FR-ASS-*, D-37, BR-034 | Assisted search stays switched off | High | Keep `ASSISTED_SEARCH_ENABLED` off |
+| OQ-56 | Who counts as "landlord agrees to priority" (BRD BR6)? | The queue ordering depends on it | FR-VQ-005, BR-038 | Priority is never switched on, or switched on without consent | Medium | An Azkeja agent or Admin sets it after the landlord's consent, kept outside the system; maintainers may also set it |
+| OQ-57 | BRD BR9 (landlords cannot edit data; only Azkeja agents do) is not applied in this release. Should landlords lose edit rights? | Today Landlord and Agent roles both edit; listers are onboarded by invitation (D-32) | §4, FR-UNT-006, FR-AVL-001 | Landlords keep editing | Medium | Leave as is until the owner decides; BR9 is untouched |
+| OQ-58 | Does Azkeja take payments on a Buy Goods till or a paybill? Who holds the Daraja go-live? | Determines `MPESA_TRANSACTION_TYPE` and the credentials | FR-PAY-001 | Daraja cannot go live | Medium | Buy Goods till (`CustomerBuyGoodsOnline`) |
+| OQ-59 | How long are payment, agreement and earnings records kept after account erasure? | Financial record retention | BR-045, FR-PRV-002 | No purge is built | Low | 7 years, then a purge job |
 
 ## 16. Traceability matrix
 
@@ -846,7 +1079,8 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | BO-02 Freshness | US-01, US-03, US-04 | FR-AVL-002 to FR-AVL-006, FR-AVL-008, FR-ADM-001, FR-ADM-002, FR-RPT-003, NFR-USE-02 | FR-AVL-005 (8 days labelled; exactly 7 not), FR-AVL-004 (changed count skipped) | Test; usability test; RPT-M02 |
 | BO-03 Trust | US-01, US-05, US-09 | FR-VER-001 to FR-VER-008, FR-AVL-010, FR-ADM-003, FR-ADM-005, FR-MED-003, FR-UNT-005, FR-UNT-006, BR-014, BR-023 | FR-VER-004 (self-approval refused), FR-VER-007 (map pin change returns to Pending) | Test; RPT-M04, RPT-M08 |
 | BO-04 Engagement | US-01, US-06, US-07 | FR-SRC-001 to FR-SRC-008, FR-CMT-001 to FR-CMT-005, FR-ENQ-002 to FR-ENQ-004, FR-LOC-001, FR-LOC-002, FR-NTF-001 | FR-CMT-005 (maps outage, page still works), FR-ENQ-003 (phone masked for Guests) | Test; RPT-M06, RPT-M07 |
-| BO-05 Revenue | US-10, US-11, US-12 | FR-ADV-001 to FR-ADV-009, NFR-PRF-03 | FR-ADV-002 (past end date not shown), FR-ADV-008 (no personal identifiers stored) | Test; RPT-M12, RPT-M13 |
+| BO-05 Revenue | US-10, US-11, US-12 | FR-ADV-001 to FR-ADV-012, FR-FTR-001 to FR-FTR-006, FR-PAY-001 to FR-PAY-008, FR-PAS-001 to FR-PAS-009, FR-ASS-001 to FR-ASS-010, NFR-PRF-03, NFR-SEC-04 | FR-ADV-002 (past end date not shown), FR-ADV-008 (no personal identifiers stored) | Test; RPT-M12, RPT-M13 |
+| Release 2 operations (D-34 to D-41) | US-01, US-03, US-06 | FR-ERN-001 to FR-ERN-006, FR-VIS-001 to FR-VIS-005, FR-CTR-001 to FR-CTR-005, FR-VQ-001 to FR-VQ-008, FR-ALR-001 to FR-ALR-007, FR-REV-001 to FR-REV-005, FR-VID-001 to FR-VID-006, FR-STO-001 to FR-STO-005, NFR-OPS-01 to NFR-OPS-03 | FR-VIS-002 (second visit in a week refused), FR-VQ-002 (last slot, one winner), FR-ALR-004 (daily cap) | Test; `Documentation/release2-status.md` |
 | Measurement (all BOs) | US-08 | FR-RPT-001, FR-RPT-002 | FR-RPT-001 (60% shown for 60 of 100) | Test |
 | Cross-cutting (BR-020; technical necessity) | US-01, US-04 | FR-ACC-001, FR-ACC-002, FR-ACC-004, FR-ACC-005, FR-PRV-001, FR-PRV-002, FR-ADM-004, FR-ADM-006, FR-ADM-007, NFR-SEC-01 to NFR-SEC-03, NFR-PRV-01, NFR-PRV-02, NFR-AUD-01 | FR-ACC-001 (duplicate email refused), FR-PRV-002 (deletion with Published buildings) | Test; security review; legal sign-off |
 
@@ -856,14 +1090,19 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 |---|---|
 | Admin | Our staff user who verifies, moderates, supports and reports. |
 | Agent / Caretaker | A user who lists and maintains buildings for landlords. One role with a type attribute (OQ-17). |
+| Assisted search | A paid service in which an Azkeja agent searches for a home for a Client (FR-ASS-001). Off until legal advice is received (D-37). |
+| Azkeja agent | An Agent of type Agent, employed or contracted by Azkeja (as opposed to a Caretaker). |
 | Banner / Campaign | An advertising image with a link, shown in a slot between start and end dates. |
 | Building | A building, estate or plot with a map pin, containing one or more space types. Replaces "Property". |
 | Client | A registered searcher. |
 | Commercial space type | An Office, Shop or Warehouse space type (D-11, D-30). |
 | Cover photo | The designated building photo shown on the building card. |
 | Deposit | The amount a renter pays up front for a space type, always shown with its rent. |
+| Featured placement | A paid, labelled promotion of one building or provider in one area for a period (FR-FTR-001). |
 | Freshness | How recently a space type was updated, compared with the BR-001 threshold. |
 | Fully let | A space type whose vacant count is 0. |
+| House Hunter Pass | A KES 200, 14-day pass that unlocks vacancy data, caretaker contact, viewing booking and alerts while `PASS_REQUIRED` is on (BR-033). |
+| Hunter | A Client looking for a space. |
 | Landlord | A registered owner who lists and maintains buildings. |
 | Last update | The time defined in BR-004. |
 | Lister | The account that created a building. |
@@ -877,6 +1116,8 @@ Tag distribution of the 82 functional requirements: [C] 26, [P] 55, [TBD] 1, [D]
 | Vacant | A space type whose vacant count is above 0. |
 | Verified | An Admin-granted indicator for an account or a building; a Verified building covers all its space types. |
 | Viewing request | A client's request to view a space type of a building at a given time. |
+| Viewing session | A window in which a building holds viewings in slots, with a shared queue of bookings and walk-ins (FR-VQ-001). |
+| Walk-in | A person at the building without a booking, recorded in the queue by the maintainer. |
 
 **Appendix A: source materials.** Message 1; message 2 (stories, units paragraph, problems, answers A1–A10, other notes); message 3 (commercial units, revenue model); the v0.3 brief (building-first model, with answers to its 12 questions). Competitor sites named, not reviewed: buyrentkenya.com, houseforrentkenya.com, propertypro.co.ke, pamgolding.co.ke, propertyduka.com, knightfrank.co.ke. The Figma file was not inspected; the SRS follows the brief's description of it.
 
