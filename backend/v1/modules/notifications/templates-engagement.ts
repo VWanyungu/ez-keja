@@ -41,15 +41,14 @@ const reviewNotice: Template = (p, lang) => {
   return { title, body: `${title}.${restored ? '' : reasonLine(p, lang)}` };
 };
 
-// N-52 payload: { subject: 'campaign' | 'placement', name, endsOn }  (to Admins)
+// N-52 payload: { subject: 'campaign' | 'placement' | 'provider', name, endsOn }  (to Admins)
 const adsEnding: Template = (p, lang) => {
   const name = str(p.name) ?? '-';
   const on = str(p.endsOn) ?? '';
-  const campaign = p.subject === 'campaign';
-  const title =
-    lang === 'sw'
-      ? `${campaign ? 'Tangazo' : 'Uwekaji maalum'} la ${name} linaisha ${on}`
-      : `${campaign ? 'Banner campaign' : 'Featured placement'} "${name}" ends on ${on}`;
+  const sw = lang === 'sw';
+  const kind =
+    p.subject === 'campaign' ? (sw ? 'Tangazo' : 'Banner campaign') : p.subject === 'provider' ? (sw ? 'Mtoa huduma' : 'Service provider') : sw ? 'Uwekaji maalum' : 'Featured placement';
+  const title = sw ? `${kind}: ${name} linaisha ${on}` : `${kind} "${name}" ends on ${on}`;
   return { title, body: `${title}.` };
 };
 
