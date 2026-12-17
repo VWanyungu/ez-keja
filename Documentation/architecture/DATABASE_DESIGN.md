@@ -649,6 +649,20 @@ Indexes: PK only, plus `ix_profiles_photo_file_id`, `ix_profiles_suspended_by` (
 Constraints: `ck_user_roles_role` (role IN list); `ck_user_roles_admin_granted` (`role <> 'admin' OR (granted_by IS NOT NULL AND granted_by <> user_id)`, so an `admin` row can never be self-granted). **Limits of this check (review R-11):** it cannot prove the grantor is an Admin, and registration code could still insert an `admin` row naming another user, so "Admin only from an Admin" (FR-ADM-006) is also enforced in the service and tested. The first Admin is created out of band by a one-off script run once by the maintainer, never by registration. Registration inserts `client` plus the chosen lister role (A-02). Role revocation removes the row with an `audit_log` row (`role.grant`, `role.revoke`).
 Indexes: `ux_user_roles_user_role` `UNIQUE (user_id, role)` (one row per role per user; serves per-user lookups); `ix_user_roles_role_user` `(role, user_id)` (list admins, count landlords); `ix_user_roles_granted_by`.
 
+#### `admin_invites` [FR-ACC-006, FR-ADM-006; decision D-31]
+Single-use, expiring invitations by which an Admin onboards every non-hunter account. Public registration only ever creates `client`.
+| Column | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| id | uuid | N | `app_uuidv7()` | **PK** |
+| email | text | N | | Lower case. Only one pending (not accepted, not revoked) invite per email (`ux_admin_invites_pending_email`) |
+| display_name | text | N | | 1 to 120 characters; the invitee may change it on acceptance |
+| role | text | N | | `'landlord'`, `'agent'`, `'caretaker'`, `'admin'` (`ck_admin_invites_role`). On acceptance: landlord gets `client` + `landlord`; agent and caretaker get `client` + `agent` with `profiles.agent_type` = `agent` or `caretaker`; admin gets `admin` only. Every granted `user_roles` row has `granted_by` = the inviting admin |
+| token_hash | text | N | | **UQ**. SHA-256 of the token; the token itself is only in the e-mailed link (and the create response) |
+| invited_by, accepted_user_id, revoked_by | uuid | N / Y / Y | | FK → `auth_users(id)` |
+| expires_at, accepted_at, revoked_at | timestamptz | N / Y / Y | | An invite is terminal once accepted or revoked, never both (`ck_admin_invites_terminal`) |
+
+The table keeps its original name; `role` was added in migration `20261218110023_invite_account_role`.
+
 #### `privacy_notice_versions` [REQ FR-PRV-001]
 | Column | Type | Null | Default | Rules / notes |
 |---|---|---|---|---|
