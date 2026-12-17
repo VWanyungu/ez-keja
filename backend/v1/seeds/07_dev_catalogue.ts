@@ -46,8 +46,7 @@ interface TypeSpec {
   name: string;
   category: string;
   sizeSqm: number;
-  /** null = "rent on interest". */
-  rent: number | null;
+  rent: number;
   vacant: number;
   /** Days since the count was last confirmed; above 7 the type reads "may be outdated". */
   confirmedDaysAgo: number;
@@ -145,7 +144,7 @@ const BUILDINGS: BuildingSpec[] = [
     description: 'Commercial block in the middle of Ngong town: offices upstairs, shops at street level.',
     types: [
       { name: 'Office', category: 'office', sizeSqm: 45, rent: 60000, vacant: 2, confirmedDaysAgo: 5 },
-      { name: 'Shop', category: 'shop', sizeSqm: 30, rent: null, vacant: 1, confirmedDaysAgo: 5 },
+      { name: 'Shop', category: 'shop', sizeSqm: 30, rent: 35000, vacant: 1, confirmedDaysAgo: 5 },
     ],
   },
 ];
@@ -347,10 +346,9 @@ export async function seed(knex: Knex): Promise<void> {
             name: t.name,
             category_id: categoryIds.get(t.category)!,
             size_sqm: t.sizeSqm,
-            rent_mode: t.rent === null ? 'on_interest' : 'fixed',
             currency_id: kes.id,
             rent_amount: t.rent,
-            deposit_amount: t.rent === null ? 0 : t.rent * 2,
+            deposit_amount: t.rent * 2,
             vacant_count: t.vacant,
             last_confirmed_at: trx.raw("now() - (? * interval '1 day')", [t.confirmedDaysAgo]),
             created_by: listerId,

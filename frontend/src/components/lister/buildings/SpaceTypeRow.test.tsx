@@ -18,7 +18,6 @@ const makeType = (overrides: Partial<MyBuildingSpaceType> = {}): MyBuildingSpace
   name: 'Bedsitter · Type C',
   categoryId: 'c',
   sizeSqm: 22,
-  rentMode: 'fixed',
   rentAmount: 7000,
   currencyId: 'kes',
   depositAmount: 7000,

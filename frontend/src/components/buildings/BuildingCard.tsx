@@ -83,18 +83,12 @@ export function BuildingCard({ building, className }: BuildingCardProps) {
       {/* Mobile hierarchy: Primary price (20px bold) → Secondary title (15px medium) → Tertiary area (13px muted). */}
       <div className="relative flex flex-col gap-2 px-4 pb-5 pt-3.5 sm:gap-3 sm:p-0">
         <p className="flex items-baseline justify-between gap-2 leading-6 sm:order-2 sm:items-center sm:justify-start sm:leading-5">
-          {price ? (
-            <span className="flex items-baseline gap-1.5 sm:gap-1">
-              <span className="text-xl font-bold tracking-tight tabular-nums sm:text-base sm:font-semibold">{price}</span>
-              <span className="text-[13px] font-normal text-muted-foreground sm:text-xs sm:text-white/90">
-                {t('card.perMonth')}
-              </span>
+          <span className="flex items-baseline gap-1.5 sm:gap-1">
+            <span className="text-xl font-bold tracking-tight tabular-nums sm:text-base sm:font-semibold">{price}</span>
+            <span className="text-[13px] font-normal text-muted-foreground sm:text-xs sm:text-white/90">
+              {t('card.perMonth')}
             </span>
-          ) : (
-            <span className="text-lg font-bold tracking-tight sm:text-base sm:font-semibold">
-              {t('card.rentOnInterest')}
-            </span>
-          )}
+          </span>
           {outdated && (
             <Glyph
               src={clockUrl}

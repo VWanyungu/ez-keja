@@ -24,7 +24,6 @@ const spaceType = (overrides: Partial<MyBuildingSpaceType>): MyBuildingSpaceType
   name: 'Bedsitter · Type C',
   categoryId: 'c1',
   sizeSqm: null,
-  rentMode: 'fixed',
   rentAmount: 9500,
   currencyId: 'cur',
   depositAmount: 0,

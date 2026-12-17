@@ -11,7 +11,6 @@ import type {
   Photo,
   PublishBlockers,
   PublishResult,
-  RentMode,
   SpaceType,
   VerificationCase,
 } from '@/types/lister';
@@ -57,8 +56,7 @@ export const publishBuilding = (id: string) => api<PublishResult>(`/buildings/${
 export interface SpaceTypeInput {
   name: string;
   categoryId: string;
-  rentMode: RentMode;
-  rentAmount: number | null;
+  rentAmount: number;
   currencyId: string;
   depositAmount: number;
   sizeSqm: number | null;

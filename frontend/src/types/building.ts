@@ -18,8 +18,7 @@ export interface PublicSpaceType {
   category: { id: string; code: string; nameEn: string; nameSw: string };
   sizeSqm: number | null;
   currency: { id: string; code: string };
-  rentOnInterest: boolean;
-  rentAmount: number | null;
+  rentAmount: number;
   depositAmount: number;
   vacantCount: number;
   fullyLet: boolean;

@@ -187,7 +187,6 @@ describe('Verification of accounts and buildings (PostgreSQL integration)', () =
     const res = await call('POST', `/buildings/${buildingId}/space-types`, token, {
       name,
       categoryId,
-      rentMode: 'fixed',
       rentAmount: 15000,
       currencyId,
       depositAmount: 15000,

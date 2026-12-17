@@ -25,7 +25,6 @@ export const enLister = {
   'lister.confirmedDays': 'Confirmed {count} days ago',
   'lister.photoAlt': 'Photo of {name}',
 
-  'lister.rent.onInterest': 'Rent on interest',
   'lister.deposit': 'Deposit {amount}',
 
   'lister.bulk.skipped': '{count} space types were changed in the meantime and were left as they are.',

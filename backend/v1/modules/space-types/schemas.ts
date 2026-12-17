@@ -10,52 +10,18 @@ import {
   rejectUnknownFields,
 } from '../../lib/validation.js';
 
-export const RENT_MODES = ['fixed', 'on_interest'] as const;
-export type RentMode = (typeof RENT_MODES)[number];
-
 const MAX_MONEY = 999_999_999_999.99; // numeric(14,2)
 const MAX_SIZE_SQM = 999_999.99; // numeric(8,2)
 export const MAX_VACANT_COUNT = 1_000_000;
-
-function parseRentMode(value: unknown): RentMode {
-  if (typeof value === 'string' && (RENT_MODES as readonly string[]).includes(value)) {
-    return value as RentMode;
-  }
-  throw badRequest('Field "rentMode" must be "fixed" or "on_interest".');
-}
 
 const parseRent = (value: unknown) => parseAmount(value, 'rentAmount', { allowZero: false, max: MAX_MONEY });
 const parseDeposit = (value: unknown) => parseAmount(value, 'depositAmount', { allowZero: true, max: MAX_MONEY });
 const parseSize = (value: unknown) => parseAmount(value, 'sizeSqm', { allowZero: false, max: MAX_SIZE_SQM });
 
-/**
- * BR-013 / FR-UNT-004: a space type has one rent mode. `fixed` needs a positive amount and
- * `on_interest` has none. Mirrors `ck_space_types_rent`, so the caller gets a message, not a 500.
- * `patch.rentAmount` is `undefined` when not sent and `null` when explicitly cleared.
- */
-export function resolveRent(
-  current: { rentMode: RentMode; rentAmount: number | null },
-  patch: { rentMode?: RentMode | undefined; rentAmount?: number | null | undefined },
-): { rentMode: RentMode; rentAmount: number | null } {
-  const rentMode = patch.rentMode ?? current.rentMode;
-  if (rentMode === 'on_interest') {
-    if (patch.rentAmount !== undefined && patch.rentAmount !== null) {
-      throw badRequest('A space type with rent on interest has no "rentAmount".', { code: 'RENT_INVALID' });
-    }
-    return { rentMode, rentAmount: null };
-  }
-  const rentAmount = patch.rentAmount === undefined ? current.rentAmount : patch.rentAmount;
-  if (rentAmount === null) {
-    throw badRequest('A space type with a fixed rent needs "rentAmount" above zero.', { code: 'RENT_INVALID' });
-  }
-  return { rentMode, rentAmount };
-}
-
 export interface CreateSpaceTypeInput {
   name: string;
   categoryId: string;
-  rentMode: RentMode;
-  rentAmount: number | null;
+  rentAmount: number;
   currencyId: string;
   depositAmount: number;
   sizeSqm: number | null;
@@ -63,20 +29,16 @@ export interface CreateSpaceTypeInput {
 }
 
 const CREATE_FIELDS = [
-  'name', 'categoryId', 'rentMode', 'rentAmount', 'currencyId', 'depositAmount', 'sizeSqm', 'vacantCount',
+  'name', 'categoryId', 'rentAmount', 'currencyId', 'depositAmount', 'sizeSqm', 'vacantCount',
 ] as const;
 
 export function parseCreateSpaceTypeBody(raw: unknown): CreateSpaceTypeInput {
   const obj = asRecord(raw);
   rejectUnknownFields(obj, CREATE_FIELDS);
-  const rentMode = parseRentMode(obj.rentMode);
-  const rentAmount = obj.rentAmount === undefined || obj.rentAmount === null ? null : parseRent(obj.rentAmount);
-  const rent = resolveRent({ rentMode, rentAmount: null }, { rentAmount });
   return {
     name: parseText(obj.name, 'name', 1, 100),
     categoryId: parseRequiredUuid(obj.categoryId, 'categoryId'),
-    rentMode: rent.rentMode,
-    rentAmount: rent.rentAmount,
+    rentAmount: parseRent(obj.rentAmount),
     currencyId: parseRequiredUuid(obj.currencyId, 'currencyId'),
     depositAmount: parseDeposit(obj.depositAmount),
     sizeSqm: obj.sizeSqm === undefined || obj.sizeSqm === null ? null : parseSize(obj.sizeSqm),
@@ -88,8 +50,7 @@ export interface PatchSpaceTypeInput {
   version: number;
   name?: string;
   categoryId?: string;
-  rentMode?: RentMode;
-  rentAmount?: number | null;
+  rentAmount?: number;
   currencyId?: string;
   depositAmount?: number;
   sizeSqm?: number | null;
@@ -105,8 +66,7 @@ export function parsePatchSpaceTypeBody(raw: unknown): PatchSpaceTypeInput {
 
   if (obj.name !== undefined) patch.name = parseText(obj.name, 'name', 1, 100);
   if (obj.categoryId !== undefined) patch.categoryId = parseRequiredUuid(obj.categoryId, 'categoryId');
-  if (obj.rentMode !== undefined) patch.rentMode = parseRentMode(obj.rentMode);
-  if (obj.rentAmount !== undefined) patch.rentAmount = obj.rentAmount === null ? null : parseRent(obj.rentAmount);
+  if (obj.rentAmount !== undefined) patch.rentAmount = parseRent(obj.rentAmount);
   if (obj.currencyId !== undefined) patch.currencyId = parseRequiredUuid(obj.currencyId, 'currencyId');
   if (obj.depositAmount !== undefined) patch.depositAmount = parseDeposit(obj.depositAmount);
   if (obj.sizeSqm !== undefined) patch.sizeSqm = obj.sizeSqm === null ? null : parseSize(obj.sizeSqm);

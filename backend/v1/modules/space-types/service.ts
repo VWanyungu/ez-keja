@@ -16,10 +16,8 @@ import { badRequest, conflict, notFound } from '../../lib/http-error.js';
 import { loadBuildingAccess } from '../../lib/maintainer.js';
 import type { AuthContext } from '../../middlewares/auth.js';
 import {
-  resolveRent,
   type CreateSpaceTypeInput,
   type PatchSpaceTypeInput,
-  type RentMode,
   type RestoreSpaceTypeInput,
 } from './schemas.js';
 
@@ -39,9 +37,8 @@ export interface SpaceTypeItem {
   name: string;
   categoryId: string;
   sizeSqm: number | null;
-  rentMode: RentMode;
   currencyId: string;
-  rentAmount: number | null;
+  rentAmount: number;
   depositAmount: number;
   vacantCount: number;
   lastConfirmedAt: Date;
@@ -57,9 +54,8 @@ interface SpaceTypeRow {
   name: string;
   category_id: string;
   size_sqm: string | null;
-  rent_mode: RentMode;
   currency_id: string;
-  rent_amount: string | null;
+  rent_amount: string;
   deposit_amount: string;
   vacant_count: number;
   last_confirmed_at: Date;
@@ -70,7 +66,7 @@ interface SpaceTypeRow {
 }
 
 export const SPACE_TYPE_COLUMNS = [
-  'id', 'building_id', 'name', 'category_id', 'size_sqm', 'rent_mode', 'currency_id', 'rent_amount',
+  'id', 'building_id', 'name', 'category_id', 'size_sqm', 'currency_id', 'rent_amount',
   'deposit_amount', 'vacant_count', 'last_confirmed_at', 'removed_at', 'version', 'created_at', 'updated_at',
 ] as const;
 
@@ -83,9 +79,8 @@ export function toSpaceTypeItem(row: SpaceTypeRow): SpaceTypeItem {
     name: row.name,
     categoryId: row.category_id,
     sizeSqm: num(row.size_sqm),
-    rentMode: row.rent_mode,
     currencyId: row.currency_id,
-    rentAmount: num(row.rent_amount),
+    rentAmount: Number(row.rent_amount),
     depositAmount: Number(row.deposit_amount),
     vacantCount: row.vacant_count,
     lastConfirmedAt: row.last_confirmed_at,
@@ -181,7 +176,6 @@ export async function createSpaceType(
               name: input.name,
               category_id: input.categoryId,
               size_sqm: input.sizeSqm,
-              rent_mode: input.rentMode,
               currency_id: input.currencyId,
               rent_amount: input.rentAmount,
               deposit_amount: input.depositAmount,
@@ -210,7 +204,7 @@ export async function createSpaceType(
         objectType: 'space_type',
         objectId: id,
         buildingId,
-        changes: { name: input.name, rentMode: input.rentMode, vacantCount: input.vacantCount },
+        changes: { name: input.name, rentAmount: input.rentAmount, vacantCount: input.vacantCount },
       });
       return toSpaceTypeItem(await loadLocked(trx, id));
     });
@@ -236,14 +230,12 @@ export async function updateSpaceType(
       const before = toSpaceTypeItem(row);
       await assertActiveReferences(trx, patch);
 
-      const rent = resolveRent(before, patch);
       const next = {
         name: patch.name ?? before.name,
         categoryId: patch.categoryId ?? before.categoryId,
         currencyId: patch.currencyId ?? before.currencyId,
         sizeSqm: patch.sizeSqm === undefined ? before.sizeSqm : patch.sizeSqm,
-        rentMode: rent.rentMode,
-        rentAmount: rent.rentAmount,
+        rentAmount: patch.rentAmount ?? before.rentAmount,
         depositAmount: patch.depositAmount ?? before.depositAmount,
       };
       const changes = diffChanges({ ...before }, next);
@@ -260,7 +252,6 @@ export async function updateSpaceType(
           category_id: next.categoryId,
           currency_id: next.currencyId,
           size_sqm: next.sizeSqm,
-          rent_mode: next.rentMode,
           rent_amount: next.rentAmount,
           deposit_amount: next.depositAmount,
           version: trx.raw('version + 1'),

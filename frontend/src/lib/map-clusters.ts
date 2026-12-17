@@ -77,10 +77,9 @@ export function clusterBuildings(buildings: readonly BuildingCard[], zoom: numbe
 
 const compactNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
-/** Compact pill label for a map pin, e.g. "KES 7,000" or "Rent on interest". */
-export function formatPinPrice(building: BuildingCard, rentOnInterestLabel: string): string {
+/** Compact pill label for a map pin, e.g. "KES 7,000". Empty if the building has no Vacant rent to show. */
+export function formatPinPrice(building: BuildingCard): string {
   const ranges = building.rent.ranges;
-  if (ranges.length === 0) return rentOnInterestLabel;
-  const primary = ranges.find((r) => r.currencyCode === 'KES') ?? ranges[0]!;
-  return `${primary.currencyCode} ${compactNumber.format(primary.min)}`;
+  const primary = ranges.find((r) => r.currencyCode === 'KES') ?? ranges[0];
+  return primary ? `${primary.currencyCode} ${compactNumber.format(primary.min)}` : '';
 }

@@ -63,7 +63,7 @@ describe('Public pages, lister profiles, contact events and commute (PostgreSQL 
           type({ name: 'Bedsitter A', rentAmount: 12000, deposit: 12000, vacant: 3, sizeSqm: 25, confirmedAt: daysAgo(2), photos: 3 }),
           type({ name: 'Fully let one', vacant: 0 }),
           type({ name: 'Removed one', removed: true }),
-          type({ name: 'Ask USD', currencyId: ref.usd, rentMode: 'on_interest', vacant: 1, confirmedAt: daysAgo(9) }),
+          type({ name: 'Dollar one', currencyId: ref.usd, rentAmount: 90, vacant: 1, confirmedAt: daysAgo(9) }),
         ],
       });
       id = seeded.id;
@@ -90,11 +90,10 @@ describe('Public pages, lister profiles, contact events and commute (PostgreSQL 
       expect(page.photos.surroundings).toHaveLength(1);
       expect('promotedServices' in page).toBe(false); // advertising is on hold
 
-      expect(page.spaceTypes.map((t: Body) => t.name)).toEqual(['Bedsitter A', 'Fully let one', 'Ask USD']);
-      const [a, fullyLet, ask] = page.spaceTypes;
+      expect(page.spaceTypes.map((t: Body) => t.name)).toEqual(['Bedsitter A', 'Fully let one', 'Dollar one']);
+      const [a, fullyLet, dollar] = page.spaceTypes;
       expect(a).toMatchObject({
         id: typeIds[0],
-        rentOnInterest: false,
         rentAmount: 12000,
         depositAmount: 12000,
         currency: { code: 'KES' },
@@ -107,7 +106,7 @@ describe('Public pages, lister profiles, contact events and commute (PostgreSQL 
       expect(a.category.code).toBeString();
       expect(a.photo.thumb).toContain('/320/');
       expect(fullyLet).toMatchObject({ vacantCount: 0, fullyLet: true, confirmedDaysAgo: null, outdated: false });
-      expect(ask).toMatchObject({ rentOnInterest: true, rentAmount: null, currency: { code: 'USD' }, outdated: true });
+      expect(dollar).toMatchObject({ rentAmount: 90, currency: { code: 'USD' }, outdated: true });
     });
 
     it('masks the phone for a Guest and shows it to a logged-in user (BR-009)', async () => {

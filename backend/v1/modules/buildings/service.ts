@@ -24,7 +24,6 @@ import { badRequest, conflict, forbidden, notFound } from '../../lib/http-error.
 import { loadBuildingAccess } from '../../lib/maintainer.js';
 import { photoUrls, type PhotoUrls } from '../../lib/public-catalogue.js';
 import type { AuthContext, UserRole } from '../../middlewares/auth.js';
-import type { RentMode } from '../space-types/schemas.js';
 import { listSpaceTypeRows, type SpaceTypeItem } from '../space-types/service.js';
 import { recordBuildingReopened } from '../verification/service.js';
 import {
@@ -285,8 +284,7 @@ export interface MyBuildingItem {
     name: string;
     categoryId: string;
     sizeSqm: number | null;
-    rentMode: RentMode;
-    rentAmount: number | null;
+    rentAmount: number;
     currencyId: string;
     depositAmount: number;
     vacantCount: number;
@@ -333,7 +331,6 @@ export async function listMyBuildings(auth: AuthContext): Promise<MyBuildingItem
       'name',
       'category_id',
       'size_sqm',
-      'rent_mode',
       'rent_amount',
       'currency_id',
       'deposit_amount',
@@ -347,8 +344,7 @@ export async function listMyBuildings(auth: AuthContext): Promise<MyBuildingItem
     name: string;
     category_id: string;
     size_sqm: string | null;
-    rent_mode: RentMode;
-    rent_amount: string | null;
+    rent_amount: string;
     currency_id: string;
     deposit_amount: string;
     vacant_count: number;
@@ -381,8 +377,7 @@ export async function listMyBuildings(auth: AuthContext): Promise<MyBuildingItem
         name: t.name,
         categoryId: t.category_id,
         sizeSqm: t.size_sqm === null ? null : Number(t.size_sqm),
-        rentMode: t.rent_mode,
-        rentAmount: t.rent_amount === null ? null : Number(t.rent_amount),
+        rentAmount: Number(t.rent_amount),
         currencyId: t.currency_id,
         depositAmount: Number(t.deposit_amount),
         vacantCount: t.vacant_count,

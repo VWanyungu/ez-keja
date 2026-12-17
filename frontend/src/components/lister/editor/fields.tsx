@@ -53,7 +53,7 @@ interface ChipProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   selected: boolean;
 }
 
-/** A pill the lister toggles: Agent / Landlord, a category, Show rent / Rent on interest. */
+/** A pill the lister toggles: Agent / Landlord, a category. */
 export function Chip({ selected, className, ...props }: ChipProps) {
   return (
     <button

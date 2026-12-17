@@ -13,7 +13,6 @@ function makeType(overrides: Partial<PublicSpaceType> = {}): PublicSpaceType {
     category: { id: 'cat-1', code: 'bedsitter', nameEn: 'Bedsitter', nameSw: 'Bedsitter' },
     sizeSqm: 26,
     currency: { id: 'cur-kes', code: 'KES' },
-    rentOnInterest: false,
     rentAmount: 9500,
     depositAmount: 9500,
     vacantCount: 2,

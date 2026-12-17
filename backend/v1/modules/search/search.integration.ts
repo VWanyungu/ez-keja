@@ -110,7 +110,6 @@ describe('Public search (PostgreSQL integration)', () => {
     let r1: string;
     let r2: string;
     let r3: string;
-    let r4: string;
 
     beforeAll(async () => {
       areaId = await makeArea('P7 Rent');
@@ -118,7 +117,6 @@ describe('Public search (PostgreSQL integration)', () => {
       r2 = (await seedBuilding({ areaId, listerId: landlord.id, types: [vacant({ currencyId: ref.usd, rentAmount: 500 })] })).id;
       // A cheap Fully let type must not make the building match a low range.
       r3 = (await seedBuilding({ areaId, listerId: landlord.id, types: [vacant({ rentAmount: 20000 }), vacant({ rentAmount: 5000, vacant: 0 })] })).id;
-      r4 = (await seedBuilding({ areaId, listerId: landlord.id, types: [vacant({ rentMode: 'on_interest' })] })).id;
     });
 
     const kes = (extra: Record<string, string>) => search({ areaId, currencyId: ref.kes, ...extra });
@@ -129,13 +127,6 @@ describe('Public search (PostgreSQL integration)', () => {
       expect(idsOf(await kes({ rentMin: '4000', rentMax: '6000' }))).toEqual([]);
       expect(sorted(idsOf(await kes({})))).toEqual(sorted([r1, r3]));
       expect(idsOf(await kes({ rentMax: '9500' }))).toEqual([r1]);
-    });
-
-    it('lets Rent on interest match only when the user opts in', async () => {
-      expect(idsOf(await kes({ rentMin: '7000', rentMax: '9500' }))).not.toContain(r4);
-      expect(sorted(idsOf(await kes({ rentMin: '7000', rentMax: '9500', includeRentOnInterest: 'true' })))).toEqual(sorted([r1, r4]));
-      expect(idsOf(await kes({ rentMin: '4000', rentMax: '6000', includeRentOnInterest: 'true' }))).toEqual([r4]);
-      expect(idsOf(await kes({ includeRentOnInterest: 'false' }))).not.toContain(r4);
     });
   });
 
@@ -177,10 +168,8 @@ describe('Public search (PostgreSQL integration)', () => {
           vacant({ rentAmount: 7000, confirmedAt: daysAgo(1) }),
           vacant({ rentAmount: 9500, name: 'Bigger', confirmedAt: daysAgo(2) }),
           vacant({ currencyId: ref.usd, rentAmount: 50, name: 'Dollar', confirmedAt: daysAgo(3) }),
-          vacant({ rentMode: 'on_interest', name: 'Ask', confirmedAt: daysAgo(3) }),
         ],
       });
-      const onInterest = await seedBuilding({ areaId, listerId: landlord.id, name: 'Ask only', types: [vacant({ rentMode: 'on_interest' })] });
 
       const items = (await search({ areaId })).body.data.items as Body[];
       const card = items.find((i) => i.id === mixed.id)!;
@@ -192,13 +181,11 @@ describe('Public search (PostgreSQL integration)', () => {
           { currencyId: ref.kes, currencyCode: 'KES', min: 7000, max: 9500 },
           { currencyId: ref.usd, currencyCode: 'USD', min: 50, max: 50 },
         ],
-        rentOnInterest: false,
       });
       expect(card.management).toMatchObject({ type: 'landlord', name: 'p7s-landlord', profileUserId: landlord.id });
       expect(card.latestUpdate).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/);
       expect(card.outdated).toBe(false);
 
-      expect(items.find((i) => i.id === onInterest.id)!.rent).toEqual({ ranges: [], rentOnInterest: true });
       expect(JSON.stringify(items)).not.toContain(PHONE);
       expect(JSON.stringify(items)).not.toContain('phone');
     });
@@ -229,14 +216,13 @@ describe('Public search (PostgreSQL integration)', () => {
       const make = async (types: Body[]) => (await seedBuilding({ areaId, listerId: landlord.id, types })).id;
       const five = await make([vacant({ rentAmount: 5000 })]);
       const nine = await make([vacant({ rentAmount: 9000 })]);
-      const ask = await make([vacant({ rentMode: 'on_interest' })]);
       const seven1 = await make([vacant({ rentAmount: 7000 }), vacant({ rentAmount: 12000, name: 'B' })]);
       const seven2 = await make([vacant({ rentAmount: 7000 })]);
       const sevens = [seven1, seven2].sort().reverse(); // tie: building id descending
-      expectedAsc.push(five, ...sevens, nine, ask);
+      expectedAsc.push(five, ...sevens, nine);
     });
 
-    const base = () => ({ areaId, currencyId: ref.kes, includeRentOnInterest: 'true' });
+    const base = () => ({ areaId, currencyId: ref.kes });
 
     async function walk(query: Record<string, string>, limit: number): Promise<string[]> {
       const seen: string[] = [];
@@ -259,13 +245,13 @@ describe('Public search (PostgreSQL integration)', () => {
       }
     });
 
-    it('sorts by lowest Vacant rent, Rent on interest last, ties by id, stable across pages', async () => {
+    it('sorts by lowest Vacant rent, ties by id, stable across pages', async () => {
       const asc = await search({ ...base(), sort: 'rent_asc' });
       expect(idsOf(asc)).toEqual(expectedAsc);
       expect(await walk({ ...base(), sort: 'rent_asc' }, 2)).toEqual(expectedAsc);
 
-      // descending: 9000, then the 7000 pair (id descending, as in ascending), then 5000, then on interest
-      const expectedDesc = [expectedAsc[3]!, expectedAsc[1]!, expectedAsc[2]!, expectedAsc[0]!, expectedAsc[4]!];
+      // descending: 9000, then the 7000 pair (id descending, as in ascending), then 5000
+      const expectedDesc = [expectedAsc[3]!, expectedAsc[1]!, expectedAsc[2]!, expectedAsc[0]!];
       expect(idsOf(await search({ ...base(), sort: 'rent_desc' }))).toEqual(expectedDesc);
       expect(await walk({ ...base(), sort: 'rent_desc' }, 2)).toEqual(expectedDesc);
     });
@@ -383,7 +369,7 @@ describe('Public search (PostgreSQL integration)', () => {
         { limit: '0' },
         { limit: '51' },
         { rentMin: '5000' }, // no currency
-        { includeRentOnInterest: 'true' }, // no currency
+        { currencyId: generateUuidV7(), includeRentOnInterest: 'true' }, // the filter was removed
         { currencyId: generateUuidV7(), rentMin: '9', rentMax: '1' },
         { management: 'caretaker' },
         { sort: 'newest' },

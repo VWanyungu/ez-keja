@@ -13,7 +13,6 @@ function makeUnit(overrides: Partial<PublicSpaceTypePage> = {}): PublicSpaceType
     category: { id: 'cat-1', code: 'bedsitter', nameEn: 'Bedsitter', nameSw: 'Bedsitter' },
     sizeSqm: 26,
     currency: { id: 'cur-kes', code: 'KES' },
-    rentOnInterest: false,
     rentAmount: 9500,
     depositAmount: 9500,
     vacantCount: 2,
@@ -55,10 +54,10 @@ describe('UnitPriceCard', () => {
     expect(onCall).toHaveBeenCalledTimes(1);
   });
 
-  it('hides the call button when Fully let and labels rent on interest', () => {
-    renderCard(makeUnit({ fullyLet: true, vacantCount: 0, contact: null, rentOnInterest: true, rentAmount: null }));
+  it('hides the call button when Fully let but still shows the rent', () => {
+    renderCard(makeUnit({ fullyLet: true, vacantCount: 0, contact: null }));
 
-    expect(screen.getByText('Rent on interest')).toBeInTheDocument();
+    expect(screen.getByText('KES 9,500')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Call lister/ })).not.toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, type DefaultValues } from 'react-hook-form';
 import { toast } from 'sonner';
 import chevronUpUrl from '@/assets/icons/chevron-up.svg';
 import { Button } from '@/components/ui/button';
@@ -25,13 +25,14 @@ interface SpaceTypeEditorProps {
   onCreated: (id: string) => void;
 }
 
-function toValues(spaceType: SpaceType | undefined, currencies: Currency[]): SpaceTypeFormValues {
+/** A new space type has no rent yet: the box starts empty, so a missing rent is caught instead of saved as zero. */
+function toValues(spaceType: SpaceType | undefined, currencies: Currency[]): DefaultValues<SpaceTypeFormValues> {
   if (spaceType) {
-    const { name, categoryId, sizeSqm, rentMode, rentAmount, currencyId, depositAmount, vacantCount } = spaceType;
-    return { name, categoryId, sizeSqm, rentMode, rentAmount, currencyId, depositAmount, vacantCount };
+    const { name, categoryId, sizeSqm, rentAmount, currencyId, depositAmount, vacantCount } = spaceType;
+    return { name, categoryId, sizeSqm, rentAmount, currencyId, depositAmount, vacantCount };
   }
   const currency = currencies.find((c) => c.code === 'KES') ?? currencies[0];
-  return { name: '', categoryId: '', sizeSqm: null, rentMode: 'fixed', rentAmount: null, currencyId: currency?.id ?? '', depositAmount: 0, vacantCount: 1 };
+  return { name: '', categoryId: '', sizeSqm: null, currencyId: currency?.id ?? '', depositAmount: 0, vacantCount: 1 };
 }
 
 function TypicalPhotos({ spaceTypeId }: { spaceTypeId: string }) {

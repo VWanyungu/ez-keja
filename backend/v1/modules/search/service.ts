@@ -31,10 +31,9 @@ export interface BuildingCard {
   location: { latitude: number; longitude: number };
   coverPhoto: PhotoUrls | null;
   /**
-   * FR-SRC-005: one range per currency over the building's Vacant space types that show a rent.
-   * `rentOnInterest` is true exactly when none of them does (the card says "Rent on interest").
+   * FR-SRC-005: one range per currency over the building's Vacant space types (every space type has a rent).
    */
-  rent: { ranges: RentRange[]; rentOnInterest: boolean };
+  rent: { ranges: RentRange[] };
   management: ManagementDesignation;
   /** FR-VER-005: the lister's account and the building, kept apart. */
   verification: VerificationIndicators;
@@ -80,16 +79,10 @@ function buildSearchConditions(f: SearchFilters): {
   if (f.currencyId) {
     // `bind` order must follow the order the placeholders appear in the SQL text.
     lateral.push(`s.currency_id = ${bind(f.currencyId)}`);
-    const fixed = [`s.rent_mode = 'fixed'`];
-    if (f.rentMin !== null) fixed.push(`s.rent_amount >= ${bind(f.rentMin)}`);
-    if (f.rentMax !== null) fixed.push(`s.rent_amount <= ${bind(f.rentMax)}`);
-    const arms = [`(${fixed.join(' AND ')})`];
-    if (f.includeRentOnInterest) arms.push(`s.rent_mode = 'on_interest'`);
-    lateral.push(`(${arms.join(' OR ')})`);
+    if (f.rentMin !== null) lateral.push(`s.rent_amount >= ${bind(f.rentMin)}`);
+    if (f.rentMax !== null) lateral.push(`s.rent_amount <= ${bind(f.rentMax)}`);
   }
-  const lowestRent = f.currencyId
-    ? `min(s.rent_amount) FILTER (WHERE s.rent_mode = 'fixed')`
-    : 'NULL::numeric';
+  const lowestRent = f.currencyId ? 'min(s.rent_amount)' : 'NULL::numeric';
 
   const where: string[] = [`b.status = 'published'`];
   if (f.areaId) where.push(`b.area_id = ${bind(f.areaId)}`);
@@ -144,20 +137,15 @@ export function buildSearchQuery(f: SearchFilters): { sql: string; bindings: Kne
       where.push(`(u.latest, b.id) < (${bind(cursor.t)}::timestamptz, ${bind(cursor.id)}::uuid)`);
     }
   } else {
-    // FR-SRC-006: lowest Vacant rent, buildings without a fixed rent last whichever way it runs.
+    // FR-SRC-006: lowest Vacant rent. A rent sort needs a currency, so every row has one.
     const asc = f.sort === 'rent_asc';
-    orderBy = `u.min_rent ${asc ? 'ASC' : 'DESC'} NULLS LAST, b.id DESC`;
+    orderBy = `u.min_rent ${asc ? 'ASC' : 'DESC'}, b.id DESC`;
     if (cursor?.kind === 'rent') {
-      if (cursor.r === null) {
-        where.push(`(u.min_rent IS NULL AND b.id < ${bind(cursor.id)}::uuid)`);
-      } else {
-        const op = asc ? '>' : '<';
-        where.push(
-          `(u.min_rent ${op} ${bind(cursor.r)}::numeric
-            OR (u.min_rent = ${bind(cursor.r)}::numeric AND b.id < ${bind(cursor.id)}::uuid)
-            OR u.min_rent IS NULL)`,
-        );
-      }
+      const op = asc ? '>' : '<';
+      where.push(
+        `(u.min_rent ${op} ${bind(cursor.r)}::numeric
+          OR (u.min_rent = ${bind(cursor.r)}::numeric AND b.id < ${bind(cursor.id)}::uuid))`,
+      );
     }
   }
 
@@ -200,18 +188,17 @@ interface RentGroupRow {
   building_id: string;
   currency_id: string;
   currency_code: string;
-  min_rent: string | null;
-  max_rent: string | null;
+  min_rent: string;
+  max_rent: string;
   all_outdated: boolean;
   latest: string;
 }
 
-/** FR-SRC-005 / OQ-53: a range per currency; a currency whose Vacant types are all "on interest" adds none. */
+/** FR-SRC-005: a range per currency over the building's Vacant space types. */
 export function summariseRent(
   groups: ReadonlyArray<Pick<RentGroupRow, 'currency_id' | 'currency_code' | 'min_rent' | 'max_rent'>>,
 ): BuildingCard['rent'] {
   const ranges = groups
-    .filter((g) => g.min_rent !== null && g.max_rent !== null)
     .map((g) => ({
       currencyId: g.currency_id,
       currencyCode: g.currency_code,
@@ -219,7 +206,7 @@ export function summariseRent(
       max: Number(g.max_rent),
     }))
     .sort((a, b) => a.currencyCode.localeCompare(b.currencyCode));
-  return { ranges, rentOnInterest: ranges.length === 0 };
+  return { ranges };
 }
 
 /** FR-SRC-001 to FR-SRC-006, BR-002. */
@@ -236,7 +223,7 @@ export async function searchBuildings(filters: SearchFilters): Promise<SearchPag
       ? encodeSearchCursor(
           filters.sort === 'updated'
             ? { kind: 'updated', t: last.latest_text, id: last.id }
-            : { kind: 'rent', r: last.min_rent, id: last.id },
+            : { kind: 'rent', r: last.min_rent!, id: last.id } // a rent sort needs a currency, so it is set,
         )
       : null;
   if (page.length === 0) return { items: [], nextCursor: null, total };
@@ -254,8 +241,8 @@ export async function searchBuildings(filters: SearchFilters): Promise<SearchPag
         's.building_id',
         's.currency_id',
         'c.code as currency_code',
-        db.raw(`min(s.rent_amount) FILTER (WHERE s.rent_mode = 'fixed')::text AS min_rent`),
-        db.raw(`max(s.rent_amount) FILTER (WHERE s.rent_mode = 'fixed')::text AS max_rent`),
+        db.raw('min(s.rent_amount)::text AS min_rent'),
+        db.raw('max(s.rent_amount)::text AS max_rent'),
         db.raw(`bool_and(${outdatedSql('s')}) AS all_outdated`),
         db.raw(`${isoMicros('max(s.last_confirmed_at)')} AS latest`),
       ) as Promise<RentGroupRow[]>,

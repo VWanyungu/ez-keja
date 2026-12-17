@@ -102,7 +102,6 @@ export const en = {
   'card.verified': 'Verified building',
   'card.outdated': 'Availability may be outdated',
   'card.perMonth': '/ mo',
-  'card.rentOnInterest': 'Rent on interest',
   'card.coverAlt': '{name}, cover photo',
 
   // Building detail page
@@ -380,7 +379,6 @@ export const sw: Partial<Record<MessageKey, string>> = {
   'card.verified': 'Jengo lililothibitishwa',
   'card.outdated': 'Upatikanaji unaweza kuwa umepitwa na wakati',
   'card.perMonth': '/ mwezi',
-  'card.rentOnInterest': 'Uliza kuhusu kodi',
   'card.coverAlt': '{name}, picha ya jalada',
 
   'building.back': 'Rudi kwenye matokeo',

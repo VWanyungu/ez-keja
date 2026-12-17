@@ -127,7 +127,7 @@ async function newBuilding(o: {
   await db('buildings').where({ id: b.id }).update({ contact_user_id: o.lister.id });
   const [st] = await db('space_types')
     .insert({
-      building_id: b.id, name: `${o.name} base`, category_id: o.category, rent_mode: 'fixed', rent_amount: 15000, currency_id: currencyId,
+      building_id: b.id, name: `${o.name} base`, category_id: o.category, rent_amount: 15000, currency_id: currencyId,
       deposit_amount: 15000, vacant_count: 2, created_by: o.lister.id,
     })
     .returning('id');
@@ -145,7 +145,7 @@ async function newBuilding(o: {
   }
   // The gate (T5) only runs when the status changes, so the bulk of the space types goes in afterwards.
   const row = (name: string, age: string) => ({
-    building_id: b.id, name, category_id: o.category, rent_mode: 'fixed', rent_amount: 1000, currency_id: currencyId,
+    building_id: b.id, name, category_id: o.category, rent_amount: 1000, currency_id: currencyId,
     deposit_amount: 0, vacant_count: 2, created_by: o.lister.id, last_confirmed_at: db.raw(`now() - interval '${age}'`),
   });
   const rows = [
@@ -213,10 +213,10 @@ beforeAll(async () => {
   B2 = await newBuilding({ name: 'B2', area: areaA1, category: catC2, lister: L2, agentManaged: true, status: 'published', fresh: 29, stale: 30 });
   // Together: 100 Vacant space types, 60 updated within 7 days. Noise that must NOT be counted:
   await db('space_types').insert({
-    building_id: B1, name: 'Fully let', category_id: catC1, rent_mode: 'fixed', rent_amount: 1000, currency_id: currencyId, deposit_amount: 0, vacant_count: 0, created_by: L1.id,
+    building_id: B1, name: 'Fully let', category_id: catC1, rent_amount: 1000, currency_id: currencyId, deposit_amount: 0, vacant_count: 0, created_by: L1.id,
   });
   await db('space_types').insert({
-    building_id: B1, name: 'Removed', category_id: catC1, rent_mode: 'fixed', rent_amount: 1000, currency_id: currencyId, deposit_amount: 0, vacant_count: 3, created_by: L1.id,
+    building_id: B1, name: 'Removed', category_id: catC1, rent_amount: 1000, currency_id: currencyId, deposit_amount: 0, vacant_count: 3, created_by: L1.id,
     removed_at: db.fn.now(), removed_by: admin.id,
   });
   await newBuilding({ name: 'Draft', area: areaA1, category: catC1, lister: L1, status: 'draft', stale: 5 });

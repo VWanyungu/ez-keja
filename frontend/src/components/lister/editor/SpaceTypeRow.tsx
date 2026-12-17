@@ -18,7 +18,7 @@ export function SpaceTypeRow({ spaceType, category, currencyCode, onOpen }: Spac
   const { t } = useLanguage();
   const photos = useSpaceTypePhotos(spaceType.id);
   const thumb = photos.data?.[0]?.urls.thumb;
-  const { name, sizeSqm, vacantCount, rentMode, rentAmount } = spaceType;
+  const { name, sizeSqm, vacantCount, rentAmount } = spaceType;
 
   return (
     <button
@@ -34,7 +34,7 @@ export function SpaceTypeRow({ spaceType, category, currencyCode, onOpen }: Spac
       </span>
       <span className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <span className="text-sm text-muted-foreground">{vacantCount > 0 ? t('lister.editor.space.vacant', { count: vacantCount }) : t('lister.badge.fullyLet')}</span>
-        <span className="text-sm font-semibold tabular-nums">{rentMode === 'fixed' && rentAmount !== null ? formatMoney(rentAmount, currencyCode) : t('card.rentOnInterest')}</span>
+        <span className="text-sm font-semibold tabular-nums">{formatMoney(rentAmount, currencyCode)}</span>
         {vacantCount > 0 && <ConfirmedLine daysSinceConfirmed={daysSince(spaceType.lastConfirmedAt)} freshness={freshnessOf(spaceType)} />}
       </span>
       <img src={chevUrl} alt="" className="ml-auto size-3.5 shrink-0 dark:invert" />

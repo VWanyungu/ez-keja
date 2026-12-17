@@ -20,7 +20,6 @@ const island =
 
 export function UnitPriceCard({ unit, copied, onCall, onShare, className }: UnitPriceCardProps) {
   const { t } = useLanguage();
-  const hasRent = !unit.rentOnInterest && unit.rentAmount !== null;
 
   return (
     <aside className={cn('flex flex-col gap-6', className)}>
@@ -32,16 +31,12 @@ export function UnitPriceCard({ unit, copied, onCall, onShare, className }: Unit
         </p>
       </div>
 
-      {hasRent ? (
-        <p className="flex items-end gap-1.5">
-          <span className="text-[34px] font-semibold leading-10 tracking-tight tabular-nums text-foreground">
-            {formatMoney(unit.currency.code, unit.rentAmount!)}
-          </span>
-          <span className="pb-1 text-[15px] text-muted-foreground">{t('card.perMonth')}</span>
-        </p>
-      ) : (
-        <p className="text-[34px] font-semibold leading-10 tracking-tight text-foreground">{t('card.rentOnInterest')}</p>
-      )}
+      <p className="flex items-end gap-1.5">
+        <span className="text-[34px] font-semibold leading-10 tracking-tight tabular-nums text-foreground">
+          {formatMoney(unit.currency.code, unit.rentAmount)}
+        </span>
+        <span className="pb-1 text-[15px] text-muted-foreground">{t('card.perMonth')}</span>
+      </p>
 
       <div className="flex flex-col gap-2.5">
         {unit.contact && !unit.fullyLet && (

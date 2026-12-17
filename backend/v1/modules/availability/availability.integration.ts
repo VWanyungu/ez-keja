@@ -128,7 +128,6 @@ describe('Availability counts, freshness, reminders and follow-ups (PostgreSQL i
   const spaceTypeBody = (name: string, extra: Record<string, unknown> = {}) => ({
     name,
     categoryId,
-    rentMode: 'fixed',
     rentAmount: 15000,
     currencyId,
     depositAmount: 15000,

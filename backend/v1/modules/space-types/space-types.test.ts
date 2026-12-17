@@ -8,7 +8,6 @@ import {
   parseCreateSpaceTypeBody,
   parsePatchSpaceTypeBody,
   parseRestoreSpaceTypeBody,
-  resolveRent,
 } from './schemas.js';
 
 const BUILDING_ID = '019363c8-1234-7000-8000-0000000000b1';
@@ -62,7 +61,6 @@ const json = (body: unknown) => ({
 const fixed = {
   name: 'Bedsitter · Type A',
   categoryId: CATEGORY_ID,
-  rentMode: 'fixed',
   rentAmount: 12000,
   currencyId: CURRENCY_ID,
   depositAmount: 12000,
@@ -71,51 +69,31 @@ const fixed = {
 
 const rejects = (fn: () => unknown) => expect(fn).toThrow(HttpError);
 
-describe('rent mode (BR-013, FR-UNT-004)', () => {
-  it('resolves fixed and on-interest rent', () => {
-    const fixedRent = { rentMode: 'fixed', rentAmount: 500 } as const;
-    expect(resolveRent(fixedRent, {})).toEqual(fixedRent);
-    expect(resolveRent(fixedRent, { rentAmount: 700 })).toEqual({ rentMode: 'fixed', rentAmount: 700 });
-    expect(resolveRent(fixedRent, { rentMode: 'on_interest' })).toEqual({ rentMode: 'on_interest', rentAmount: null });
-    expect(resolveRent({ rentMode: 'on_interest', rentAmount: null }, { rentMode: 'fixed', rentAmount: 9 })).toEqual({
-      rentMode: 'fixed',
-      rentAmount: 9,
-    });
-  });
-
-  it('refuses a fixed rent without an amount and on-interest with one', () => {
-    rejects(() => resolveRent({ rentMode: 'on_interest', rentAmount: null }, { rentMode: 'fixed' }));
-    rejects(() => resolveRent({ rentMode: 'fixed', rentAmount: 5 }, { rentAmount: null }));
-    rejects(() => resolveRent({ rentMode: 'fixed', rentAmount: 5 }, { rentMode: 'on_interest', rentAmount: 5 }));
-  });
-});
-
 describe('space type bodies', () => {
-  it('parses a fixed-rent space type and an on-interest one, deposit required in both', () => {
+  it('parses a space type: rent and deposit are required', () => {
     expect(parseCreateSpaceTypeBody({ ...fixed, sizeSqm: 18.5 })).toMatchObject({
       name: 'Bedsitter · Type A',
-      rentMode: 'fixed',
       rentAmount: 12000,
       depositAmount: 12000,
       sizeSqm: 18.5,
       vacantCount: 3,
     });
-    expect(
-      parseCreateSpaceTypeBody({ ...fixed, rentMode: 'on_interest', rentAmount: undefined, depositAmount: 0, vacantCount: 0 }),
-    ).toMatchObject({ rentMode: 'on_interest', rentAmount: null, depositAmount: 0, sizeSqm: null, vacantCount: 0 });
+    expect(parseCreateSpaceTypeBody({ ...fixed, depositAmount: 0, vacantCount: 0 })).toMatchObject({
+      rentAmount: 12000, depositAmount: 0, sizeSqm: null, vacantCount: 0,
+    });
 
     const { depositAmount: _d, ...noDeposit } = fixed;
     rejects(() => parseCreateSpaceTypeBody(noDeposit));
-    rejects(() => parseCreateSpaceTypeBody({ ...noDeposit, rentMode: 'on_interest', rentAmount: undefined }));
   });
 
   it('refuses bad rent, deposit, size, count, name and category', () => {
     rejects(() => parseCreateSpaceTypeBody({ ...fixed, rentAmount: undefined }));
+    rejects(() => parseCreateSpaceTypeBody({ ...fixed, rentAmount: null }));
+    rejects(() => parseCreateSpaceTypeBody({ ...fixed, rentMode: 'fixed' }));
     rejects(() => parseCreateSpaceTypeBody({ ...fixed, rentAmount: 0 }));
     rejects(() => parseCreateSpaceTypeBody({ ...fixed, rentAmount: -5 }));
     rejects(() => parseCreateSpaceTypeBody({ ...fixed, rentAmount: '5000' }));
     rejects(() => parseCreateSpaceTypeBody({ ...fixed, rentAmount: 10.123 }));
-    rejects(() => parseCreateSpaceTypeBody({ ...fixed, rentMode: 'on_interest' }));
     rejects(() => parseCreateSpaceTypeBody({ ...fixed, depositAmount: -1 }));
     rejects(() => parseCreateSpaceTypeBody({ ...fixed, sizeSqm: 0 }));
     rejects(() => parseCreateSpaceTypeBody({ ...fixed, vacantCount: -1 }));

@@ -2,16 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { clusterBuildings, formatPinPrice } from './map-clusters';
 import type { BuildingCard } from '@/types/search';
 
-function makeBuilding(id: string, lat: number, lng: number, minRent?: number): BuildingCard {
+function makeBuilding(id: string, lat: number, lng: number, minRent = 7000): BuildingCard {
   return {
     id,
     name: `Building ${id}`,
     area: { id: 'area-1', name: 'Ngong Town' },
     location: { latitude: lat, longitude: lng },
     coverPhoto: null,
-    rent: minRent
-      ? { ranges: [{ currencyId: 'kes', currencyCode: 'KES', min: minRent, max: minRent + 2000 }], rentOnInterest: false }
-      : { ranges: [], rentOnInterest: true },
+    rent: { ranges: [{ currencyId: 'kes', currencyCode: 'KES', min: minRent, max: minRent + 2000 }] },
     management: { type: 'landlord', name: 'Grace', profileUserId: null },
     verification: { account: 'verified', building: 'verified' },
     latestUpdate: null,
@@ -49,8 +47,10 @@ describe('clusterBuildings', () => {
 });
 
 describe('formatPinPrice', () => {
-  it('formats the lowest KES rent and falls back when rent is on interest', () => {
-    expect(formatPinPrice(makeBuilding('b1', -1.36, 36.65, 7000), 'Rent on interest')).toBe('KES 7,000');
-    expect(formatPinPrice(makeBuilding('b2', -1.36, 36.65), 'Rent on interest')).toBe('Rent on interest');
+  it('formats the lowest KES rent, or the first currency without one, and nothing without a range', () => {
+    expect(formatPinPrice(makeBuilding('b1', -1.36, 36.65, 7000))).toBe('KES 7,000');
+    const usd = { ...makeBuilding('b2', -1.36, 36.65), rent: { ranges: [{ currencyId: 'usd', currencyCode: 'USD', min: 50, max: 80 }] } };
+    expect(formatPinPrice(usd)).toBe('USD 50');
+    expect(formatPinPrice({ ...usd, rent: { ranges: [] } })).toBe('');
   });
 });
