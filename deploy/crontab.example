@@ -49,7 +49,7 @@ KHUNT_LOG_DIR=/home/khunt/logs
 # Every 5 minutes: restart the API if PM2 or /health says it is down (the tech-stack "cron health check").
 */5 * * * * $KHUNT_DIR/deploy/pm2-healthcheck.sh >>$KHUNT_LOG_DIR/healthcheck.log 2>&1
 
-# ---- Release 2 jobs (jobs/*.ts are stubs until their owner fills them in; see
+# ---- Release 2 jobs (see
 # Documentation/architecture/release2/00-reconciliation.md). All are idempotent in the database like the
 # jobs above; run-job.sh adds the per-job flock. Times are Nairobi local time.
 
