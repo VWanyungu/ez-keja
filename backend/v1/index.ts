@@ -1,5 +1,16 @@
 import express from 'express';
 import adminRoutes from './modules/admin/routes.js';
+import adsRoutes from './modules/ads/routes.js';
+import alertsRoutes from './modules/alerts/routes.js';
+import assistedSearchRoutes from './modules/assisted-search/routes.js';
+import earningsRoutes from './modules/earnings/routes.js';
+import passesRoutes from './modules/passes/routes.js';
+import paymentsRoutes from './modules/payments/routes.js';
+import reviewsRoutes from './modules/reviews/routes.js';
+import vacancyReportsRoutes from './modules/vacancy-reports/routes.js';
+import videosRoutes from './modules/videos/routes.js';
+import viewingQueueRoutes from './modules/viewing-queue/routes.js';
+import visitsRoutes from './modules/visits/routes.js';
 import authRoutes from './modules/auth/routes.js';
 import availabilityRoutes from './modules/availability/routes.js';
 import buildingsRoutes from './modules/buildings/routes.js';
@@ -64,6 +75,20 @@ router.use(searchRoutes);
 router.use(publicPagesRoutes);
 router.use(listersRoutes);
 router.use(commuteRoutes);
+// Release 2 (see Documentation/architecture/release2/00-reconciliation.md). Empty routers until their owner
+// fills them in; all paths are absolute. The M-Pesa callback is NOT here: it is mounted in app.ts, outside
+// the api-v check. Admin paths (/admin/...) pass the admin guard of the /admin router above first.
+router.use(paymentsRoutes); // P1
+router.use(passesRoutes); // P1
+router.use(assistedSearchRoutes); // P2 (404 FEATURE_DISABLED while ASSISTED_SEARCH_ENABLED is off)
+router.use(earningsRoutes); // P2
+router.use(visitsRoutes); // P2
+router.use(vacancyReportsRoutes); // P2
+router.use(viewingQueueRoutes); // P3
+router.use(alertsRoutes); // P3
+router.use(reviewsRoutes); // P3
+router.use(adsRoutes); // P3
+router.use(videosRoutes); // P4
 router.use('/areas', areasPublicRoutes);
 router.use('/currencies', currenciesPublicRoutes);
 router.use('/categories', categoriesPublicRoutes);

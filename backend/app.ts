@@ -8,6 +8,7 @@ import { auth } from './v1/lib/auth.js';
 import { HttpError } from './v1/lib/http-error.js';
 import { parseTrustProxy, resolveCorsOrigin } from './v1/lib/http-config.js';
 import healthRoutes from './v1/modules/health/routes.js';
+import paymentsCallbackRoutes from './v1/modules/payments/callback-routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -24,6 +25,8 @@ export function createApp(): Express {
 
   app.use(express.json());
   app.use('/health', healthRoutes);
+  // Safaricom cannot send the api-v header, so the Daraja callback (POST /:secret) sits beside /health.
+  app.use('/payments/mpesa/callback', paymentsCallbackRoutes);
   app.use(checkVersion());
 
   const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {

@@ -1,0 +1,12 @@
+import express, { type Router } from 'express';
+
+/**
+ * Release 2 foundation stub: an empty router, already mounted (v1/index.ts: /me/pass, /passes/purchase, /admin/passes). Owner: Agent P1. Replace the body with
+ * the routes; keep the export names so v1/index.ts needs no edit. Paths are absolute (like the other
+ * routers), so mounting is `router.use(...)` with no prefix.
+ */
+export function createPassesRouter(): Router {
+  return express.Router();
+}
+
+export default createPassesRouter();

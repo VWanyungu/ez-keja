@@ -5,7 +5,7 @@ const DELIVERY_CHANNELS = ['email'] as const;
 
 export interface NotificationInput {
   userId: string;
-  /** SRS §10.2 event code, `N-01` to `N-14`. */
+  /** SRS §10.2 event code, `N-01` to `N-99` (the allocation per area is in release2/00-reconciliation.md). */
   eventCode: string;
   payload: Record<string, unknown>;
 }
@@ -68,6 +68,37 @@ export const EVENT_MODERATION = 'N-10';
 export const EVENT_MAPS_USAGE = 'N-11';
 /** N-12 (FR-PRV-002): a data subject request was received (Admins, requester) or closed (requester). */
 export const EVENT_DATA_REQUEST = 'N-12';
+
+/**
+ * Release 2 event codes. Ranges: payments N-20..N-29 (P1), assisted search, earnings and visits N-30..N-49 (P2),
+ * engagement and advertising N-50..N-69 (P3), storage and video N-70..N-79 (P4), N-80..N-99 spare.
+ * Templates live in notifications/templates-<area>.ts. `ck_notif_event` accepts N-01 to N-99
+ * (migration 20261219080029).
+ */
+// Payments and the pass (P1)
+export const EVENT_PASS_RECEIPT = 'N-20';
+export const EVENT_PASS_EXPIRING = 'N-21';
+export const EVENT_PAYMENT_FAILED = 'N-22';
+export const EVENT_REFUND_RECORDED = 'N-23';
+export const EVENT_RECONCILIATION_ANOMALY = 'N-24';
+// Assisted search, earnings, visits and tips (P2). N-34, N-37 to N-39, N-42 and N-45 to N-49 are spare.
+export const EVENT_ASSISTED_PAID = 'N-30';
+export const EVENT_ASSISTED_ASSIGNED = 'N-31';
+export const EVENT_ASSISTED_CANDIDATE = 'N-32';
+export const EVENT_ASSISTED_OUTCOME = 'N-33';
+export const EVENT_ASSISTED_AGENT = 'N-35';
+export const EVENT_ASSISTED_ADMIN = 'N-36';
+export const EVENT_EARNING = 'N-40';
+export const EVENT_VISITS_DUE = 'N-41';
+export const EVENT_VACANCY_REPORT_DECISION = 'N-43';
+export const EVENT_REWARD_LANDLORD = 'N-44';
+// Engagement and advertising (P3). Renumbered from the design's N-30..N-33.
+export const EVENT_VACANCY_ALERT = 'N-50';
+export const EVENT_REVIEW_NOTICE = 'N-51';
+export const EVENT_ADS_ENDING = 'N-52';
+export const EVENT_VIEWING_BOOKING = 'N-53';
+// Storage and video (P4)
+export const EVENT_STORAGE_BUDGET = 'N-70';
 
 /**
  * Tells every active Admin about `eventCode` at most once per `dedupeKey` (for N-11: threshold and

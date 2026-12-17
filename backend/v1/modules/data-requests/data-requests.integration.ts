@@ -10,7 +10,7 @@ import { createFakeCloudinary } from '../files/fake-cloudinary.js';
 import { purgeFiles } from '../files/purge.js';
 import { deliverNotifications, type EmailSender } from '../notifications/deliver.js';
 import { completeDeletionRequest, setCompletionEmailSender } from './erasure.js';
-import { EXPORT_SECTIONS } from './export.js';
+import { exportSectionNames } from './export.js';
 import { purgeExpiredAuth } from './purge-expired-auth.js';
 import { grantListerRole } from '../auth/test-support.js';
 
@@ -496,7 +496,7 @@ describe('Personal data export (access and portability, NFR-PRV-02)', () => {
     expect(res.status).toBe(200);
     const data = res.body.data;
     expect(data.userId).toBe(client.id);
-    expect(Object.keys(data.sections)).toEqual([...EXPORT_SECTIONS]);
+    expect(Object.keys(data.sections)).toEqual(exportSectionNames());
     const s = data.sections;
     expect(s.account).toMatchObject({ id: client.id, email: client.email, name: 'Chloe Client' });
     expect(s.profile).toMatchObject({ displayName: 'Chloe Client', language: 'en', accountStatus: 'active' });
@@ -548,7 +548,7 @@ describe('Personal data export (access and portability, NFR-PRV-02)', () => {
     const rows = await audits({ action: 'export.run', object_id: clientRequest });
     expect(rows).toHaveLength(before + 2);
     expect(rows[0]).toMatchObject({ actor_user_id: client.id, actor_type: 'user', object_type: 'data_subject_request' });
-    expect(rows[0].changes.sections).toEqual([...EXPORT_SECTIONS]);
+    expect(rows[0].changes.sections).toEqual(exportSectionNames());
     expect(rows[0].changes.counts.viewingRequests).toBe(1);
     const written = JSON.stringify(rows.map((r) => r.changes));
     for (const secretText of [client.email, 'Chloe Client', 'CLIENT-REPORT-COMMENT', 'national-id.pdf']) expect(written).not.toContain(secretText);
