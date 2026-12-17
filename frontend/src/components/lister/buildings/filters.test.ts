@@ -28,7 +28,7 @@ const building = (id: string, name: string, spaceTypes: MyBuildingSpaceType[]): 
   updatedAt: '2026-01-01T00:00:00Z',
   latestUpdate: null,
   freshness: 'fresh',
-  awaitingReplyCount: 0,
+  pendingViewingCount: 0,
   managementType: 'agent',
   coverPhoto: null,
   spaceTypes,
