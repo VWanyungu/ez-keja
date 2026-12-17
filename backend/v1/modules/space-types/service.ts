@@ -22,11 +22,10 @@ import {
 } from './schemas.js';
 
 /**
- * What removing a space type closes and cancels. The brief and TX-01 use 'fully_let'; the schema
- * also allows 'space_type_removed' for both columns, which is the more exact word. Change these
- * two constants to switch. The N-08 notification says "removed" regardless (`cause` below).
+ * What removing a space type cancels. The brief and TX-01 use 'fully_let'; the schema also allows
+ * 'space_type_removed', which is the more exact word. Change this constant to switch. The N-08
+ * notification says "removed" regardless (`cause` below).
  */
-const ENQUIRY_CLOSED_REASON = 'fully_let' as const;
 const VIEWING_CANCEL_REASON = 'fully_let' as const;
 
 type Conn = Knex | Knex.Transaction;
@@ -278,13 +277,12 @@ export async function updateSpaceType(
 export interface RemovedSpaceType {
   id: string;
   removedAt: Date;
-  closedEnquiries: number;
   cancelledViewings: number;
 }
 
 /**
- * TX-13: soft-remove a space type, write the `removed` event, close its open enquiries and cancel
- * its future viewings in the same transaction, and refuse if that would leave a published
+ * TX-13: soft-remove a space type, write the `removed` event, cancel its
+ * future viewings in the same transaction, and refuse if that would leave a published
  * building without a live space type. Notifying clients is Phase 9.
  */
 export async function removeSpaceType(auth: AuthContext, id: string): Promise<RemovedSpaceType> {
@@ -296,7 +294,6 @@ export async function removeSpaceType(auth: AuthContext, id: string): Promise<Re
     if (row.removed_at) throw conflict('This space type is already removed.', { code: 'SPACE_TYPE_REMOVED' });
 
     let removedAt = new Date();
-    let closedEnquiries = 0;
     let cancelledViewings = 0;
     await guardPublishingMinimums(
       trx,
@@ -316,8 +313,7 @@ export async function removeSpaceType(auth: AuthContext, id: string): Promise<Re
           acted_as_staff: access.actsAsStaff,
           source: eventSourceOf(access),
         });
-        ({ closedEnquiries, cancelledViewings } = await closeSpaceTypeDemand(trx, id, {
-          enquiryReason: ENQUIRY_CLOSED_REASON,
+        ({ cancelledViewings } = await closeSpaceTypeDemand(trx, id, {
           viewingReason: VIEWING_CANCEL_REASON,
           cancelledBy: auth.user.id,
           cause: 'space_type_removed',
@@ -333,9 +329,9 @@ export async function removeSpaceType(auth: AuthContext, id: string): Promise<Re
       objectType: 'space_type',
       objectId: id,
       buildingId,
-      changes: { name: row.name, vacantCount: row.vacant_count, closedEnquiries, cancelledViewings },
+      changes: { name: row.name, vacantCount: row.vacant_count, cancelledViewings },
     });
-    return { id, removedAt, closedEnquiries, cancelledViewings };
+    return { id, removedAt, cancelledViewings };
   });
 }
 

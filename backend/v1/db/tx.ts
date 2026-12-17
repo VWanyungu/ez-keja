@@ -8,7 +8,7 @@ import { notFound } from '../lib/http-error.js';
  *
  *   1. the `buildings` row (`FOR UPDATE`), then
  *   2. that building's space types, ascending by `id`, then
- *   3. child rows (photos, enquiries, viewings, maintainers).
+ *   3. child rows (photos, viewings, maintainers).
  *
  * Operations over several buildings lock the buildings ascending by `id`. Single-row count
  * confirmations lock only their own space type row (no building lock; no parent cache exists).

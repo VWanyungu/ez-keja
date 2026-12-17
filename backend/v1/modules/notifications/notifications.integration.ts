@@ -17,7 +17,7 @@ const email = (name: string) => mailTestAddress(`ntf-${name}-${Date.now()}-${(ta
 
 const emailOf = async (userId: string): Promise<string> => ((await db('auth_users').where({ id: userId }).first('email')) as Body).email;
 
-const make = (userId: string, eventCode = 'N-05', payload: Record<string, unknown> = { buildingName: 'Acacia Court', spaceTypeName: 'Shop A' }) =>
+const make = (userId: string, eventCode = 'N-09', payload: Record<string, unknown> = { buildingName: 'Acacia Court', spaceTypeName: 'Shop A' }) =>
   withTx(async (trx) => {
     await createNotifications(trx, [{ userId, eventCode, payload }]);
   });
@@ -79,23 +79,23 @@ describe('Notifications (PostgreSQL integration)', () => {
 
     it('lists only my notifications, newest first, with rendered text in my language', async () => {
       const user = await register(email('lister'), 'client');
-      await make(user.id, 'N-05', { buildingName: 'Acacia Court', spaceTypeName: 'Shop A', enquiryId: 'e1' });
+      await make(user.id, 'N-09', { buildingName: 'Acacia Court', spaceTypeName: 'Shop A', marker: 'e1' });
       await make(user.id, 'N-08', { buildingName: 'Acacia Court', spaceTypeName: 'Shop A', reason: 'fully_let' });
-      await make(bob.id, 'N-05');
+      await make(bob.id, 'N-09');
 
       const res = await call('GET', '/notifications', user.token);
       expect(res.status).toBe(200);
       const items = res.body.data.items as Body[];
-      expect(items.map((i) => i.eventCode)).toEqual(['N-08', 'N-05']);
+      expect(items.map((i) => i.eventCode)).toEqual(['N-08', 'N-09']);
       expect(items[0]).toMatchObject({ read: false, readAt: null, payload: { reason: 'fully_let' } });
       expect(items[0].title).toBe('Shop A at Acacia Court is now fully let');
-      expect(items[1].payload.enquiryId).toBe('e1');
+      expect(items[1].payload.marker).toBe('e1');
       expect(res.body.data.nextCursor).toBeNull();
 
       await db('profiles').where({ user_id: user.id }).update({ language: 'sw' });
       const sw = (await call('GET', '/notifications', user.token)).body.data.items as Body[];
       expect(sw[0].title).toBe('Shop A katika Acacia Court imejaa');
-      expect(sw[1].title).toContain('Ujumbe mpya');
+      expect(sw[1].title).toContain('Ripoti kuhusu');
       // never a raw key, and an event this phase has no wording for still reads as a sentence
       await make(user.id, 'N-14', {});
       const generic = (await call('GET', '/notifications?limit=1', user.token)).body.data.items[0] as Body;
@@ -105,7 +105,7 @@ describe('Notifications (PostgreSQL integration)', () => {
 
     it('pages by keyset and filters unread', async () => {
       const user = await register(email('pager'), 'client');
-      for (let i = 0; i < 5; i += 1) await make(user.id, 'N-05', { enquiryId: `p${i}` });
+      for (let i = 0; i < 5; i += 1) await make(user.id, 'N-09', { marker: `p${i}` });
       const all = (await db('notifications').where({ user_id: user.id }).orderBy('created_at', 'desc').orderBy('id', 'desc').select('id')) as Body[];
 
       const seen: string[] = [];
@@ -171,7 +171,7 @@ describe('Notifications (PostgreSQL integration)', () => {
     const sentTo = (sent: Sent[], address: string) => sent.filter((m) => m.to === address);
 
     it('sends a pending delivery once and marks it sent, in English', async () => {
-      await make(alice.id, 'N-05', { buildingName: 'Acacia <b>Court</b>', spaceTypeName: 'Shop A' });
+      await make(alice.id, 'N-09', { buildingName: 'Acacia <b>Court</b>', spaceTypeName: 'Shop A' });
       const n = await latest(alice.id);
       const { sender, sent } = fakeSender();
       const result = await deliverNotifications({ sender });
@@ -179,7 +179,7 @@ describe('Notifications (PostgreSQL integration)', () => {
 
       const mail = sentTo(sent, await emailOf(alice.id));
       expect(mail).toHaveLength(1);
-      expect(mail[0]!.subject).toBe('New message about Shop A at Acacia <b>Court</b>');
+      expect(mail[0]!.subject).toBe('Report about Shop A at Acacia <b>Court</b>');
       expect(mail[0]!.html).toContain('&lt;b&gt;Court&lt;/b&gt;'); // user-supplied text is escaped in the HTML part
       expect(mail[0]!.html).not.toContain('<b>Court');
       expect(mail[0]!.idempotencyKey).toBe(`notification-delivery-${(await deliveryOf(n.id)).id}`);
@@ -192,12 +192,12 @@ describe('Notifications (PostgreSQL integration)', () => {
     });
 
     it('renders Kiswahili for a Kiswahili recipient and falls back to English otherwise', async () => {
-      await make(kiswahili.id, 'N-06', { buildingName: 'Acacia Court', spaceTypeName: 'Shop A' });
-      await make(bob.id, 'N-06', { buildingName: 'Acacia Court', spaceTypeName: 'Shop A' });
+      await make(kiswahili.id, 'N-08', { buildingName: 'Acacia Court', spaceTypeName: 'Shop A' });
+      await make(bob.id, 'N-08', { buildingName: 'Acacia Court', spaceTypeName: 'Shop A' });
       const { sender, sent } = fakeSender();
       await deliverNotifications({ sender });
-      expect(sentTo(sent, await emailOf(kiswahili.id))[0]!.subject).toBe('Umejibiwa kuhusu Shop A katika Acacia Court');
-      expect(sentTo(sent, await emailOf(bob.id))[0]!.subject).toBe('New reply about Shop A at Acacia Court');
+      expect(sentTo(sent, await emailOf(kiswahili.id))[0]!.subject).toBe('Shop A katika Acacia Court imejaa');
+      expect(sentTo(sent, await emailOf(bob.id))[0]!.subject).toBe('Shop A at Acacia Court is now fully let');
     });
 
     it('delivers the earlier phases\' events unchanged (N-04 reminder, N-01 verification) with no raw keys', async () => {
@@ -219,7 +219,7 @@ describe('Notifications (PostgreSQL integration)', () => {
     });
 
     it('keeps the in-app notification and logs a safe error when sending fails', async () => {
-      await make(alice.id, 'N-05');
+      await make(alice.id, 'N-09');
       const n = await latest(alice.id);
       const address = await emailOf(alice.id);
       const failing = fakeSender((m) => {
@@ -237,12 +237,12 @@ describe('Notifications (PostgreSQL integration)', () => {
 
       // the in-app notification is exactly as it was, and still listed and countable
       const row = await db('notifications').where({ id: n.id }).first();
-      expect(row).toMatchObject({ read_at: null, event_code: 'N-05' });
+      expect(row).toMatchObject({ read_at: null, event_code: 'N-09' });
       expect((await call('GET', '/notifications?limit=100', alice.token)).body.data.items.map((i: Body) => i.id)).toContain(n.id);
     });
 
     it('retries with backoff, and gives up after the attempt cap', async () => {
-      await make(bob.id, 'N-05');
+      await make(bob.id, 'N-09');
       const n = await latest(bob.id);
       const failing = fakeSender(() => {
         throw new Error('smtp down');
@@ -287,7 +287,7 @@ describe('Notifications (PostgreSQL integration)', () => {
 
     it('sends once when two runs overlap', async () => {
       const user = await register(email('overlap'), 'client');
-      await make(user.id, 'N-05');
+      await make(user.id, 'N-09');
       const n = await latest(user.id);
       const address = await emailOf(user.id);
       const slow = fakeSender(async () => {
@@ -306,7 +306,7 @@ describe('Notifications (PostgreSQL integration)', () => {
 
     it('abandons a recipient with no deliverable email without sending, and keeps last_error free of personal data', async () => {
       const erased = await register(email('erased'), 'client');
-      await make(erased.id, 'N-05');
+      await make(erased.id, 'N-09');
       const n = await latest(erased.id);
       await db('auth_users').where({ id: erased.id }).update({ email: `erased+${erased.id}@invalid` });
       await db('profiles').where({ user_id: erased.id }).update({ display_name: 'Deleted user', phone: null, erased_at: db.fn.now() });
@@ -321,22 +321,19 @@ describe('Notifications (PostgreSQL integration)', () => {
     });
 
     it('treats a mailer that skipped sending (no provider configured) as a failed attempt, not a success', async () => {
-      await make(bob.id, 'N-05');
+      await make(bob.id, 'N-09');
       const n = await latest(bob.id);
       await deliverNotifications({ sender: fakeSender(() => ({ sent: false, skipped: true })).sender });
       expect(await deliveryOf(n.id)).toMatchObject({ status: 'failed', attempts: 1, last_error: 'mail_not_configured' });
     });
 
-    it('never touches deliveries for other channels', async () => {
+    it('accepts only the e-mail channel: SMS and WhatsApp are refused by the database', async () => {
       const user = await register(email('sms'), 'client');
-      await make(user.id, 'N-05');
+      await make(user.id, 'N-09');
       const n = await latest(user.id);
-      await db('notification_deliveries').where({ notification_id: n.id }).delete();
-      await db('notification_deliveries').insert({ notification_id: n.id, channel: 'sms', status: 'pending' });
-      const { sender, sent } = fakeSender();
-      await deliverNotifications({ sender });
-      expect(sentTo(sent, await emailOf(user.id))).toHaveLength(0);
-      expect(await deliveryOf(n.id)).toMatchObject({ channel: 'sms', status: 'pending', attempts: 0 });
+      for (const channel of ['sms', 'whatsapp']) {
+        await expect((async () => db('notification_deliveries').insert({ notification_id: n.id, channel, status: 'pending' }))()).rejects.toThrow(/ck_deliveries_channel/);
+      }
     });
   });
 

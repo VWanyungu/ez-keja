@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 import calendarUrl from '@/assets/icons/calendar.svg';
-import mailUrl from '@/assets/icons/mail.svg';
 import phoneUrl from '@/assets/icons/phone.svg';
 import sealUrl from '@/assets/icons/seal.svg';
 import { useLanguage } from '@/hooks/use-language';
@@ -23,7 +22,6 @@ const TABS: { id: AuthTab; to: string; label: MessageKey }[] = [
 ];
 
 const BENEFITS: { icon: string; title: MessageKey; body: MessageKey }[] = [
-  { icon: mailUrl, title: 'auth.benefit.message', body: 'auth.benefit.messageBody' },
   { icon: calendarUrl, title: 'auth.benefit.viewing', body: 'auth.benefit.viewingBody' },
   { icon: phoneUrl, title: 'auth.benefit.phone', body: 'auth.benefit.phoneBody' },
   { icon: sealUrl, title: 'auth.benefit.trust', body: 'auth.benefit.trustBody' },

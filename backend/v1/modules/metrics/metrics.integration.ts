@@ -230,19 +230,21 @@ beforeAll(async () => {
   await decidedCase({ subject: { buildingId: B1 }, submittedBy: L1.id, submittedAgo: '9 hours', decidedAgo: '3 hours', decision: 'approved' }); // 6 h
   await decidedCase({ subject: { buildingId: B2 }, submittedBy: L2.id, submittedAgo: '12 hours', decidedAgo: '4 hours', decision: 'approved' }); // 8 h
 
-  // Enquiries two days ago: E1 (B1) 2 h to reply, E2 (B1) 4 h, E3 (B2) 10 h, E4 (B2) never.
-  const enquiry = async (building: string, name: string, replyAfter: string | null) => {
-    await db('enquiries').insert({
+  // Viewing requests two days ago: V1 (B1) answered after 2 h, V2 (B1) 4 h, V3 (B2) 10 h, V4 (B2) never.
+  const viewing = async (building: string, name: string, replyAfter: string | null) => {
+    await db('viewing_requests').insert({
       space_type_id: await spaceTypeOf(building, name), client_id: c1.id,
-      status: replyAfter ? 'responded' : 'new',
+      requested_for: db.raw("now() + interval '5 days'"),
+      status: replyAfter ? 'accepted' : 'requested',
       created_at: db.raw("now() - interval '2 days'"),
-      first_response_at: replyAfter ? db.raw(`now() - interval '2 days' + interval '${replyAfter}'`) : null,
+      responded_by: replyAfter ? L1.id : null,
+      responded_at: replyAfter ? db.raw(`now() - interval '2 days' + interval '${replyAfter}'`) : null,
     });
   };
-  await enquiry(B1, 'B1 fresh 0', '2 hours');
-  await enquiry(B1, 'B1 fresh 1', '4 hours');
-  await enquiry(B2, 'B2 fresh 0', '10 hours');
-  await enquiry(B2, 'B2 fresh 1', null);
+  await viewing(B1, 'B1 fresh 0', '2 hours');
+  await viewing(B1, 'B1 fresh 1', '4 hours');
+  await viewing(B2, 'B2 fresh 0', '10 hours');
+  await viewing(B2, 'B2 fresh 1', null);
   // Taps: one on a B1 space type, one on B1 as a whole, one in the other area.
   await db('contact_events').insert([
     { building_id: B1, space_type_id: await spaceTypeOf(B1, 'B1 fresh 2') },
@@ -296,19 +298,19 @@ describe('Admin metrics (FR-RPT-001, SRS §10.3) against a hand-built fixture', 
     ]);
   });
 
-  it('RPT-M06 is (enquiries + tap-to-call) over the Vacant space types, and says how the denominator was found (ASM-15)', async () => {
+  it('RPT-M06 is (viewing requests + tap-to-call) over the Vacant space types, and says how the denominator was found (ASM-15)', async () => {
     const m = (await metrics(q(`areaId=${areaA1}`))).metrics['RPT-M06'];
-    // 4 enquiries + 2 taps in the area (the tap in the other area is left out); no snapshot yet, so today's 100.
+    // 4 viewing requests + 2 taps in the area (the tap in the other area is left out); no snapshot yet, so today's 100.
     expect(m).toEqual({
-      enquiries: 4, tapToCallEvents: 2,
+      viewingRequests: 4, tapToCallEvents: 2,
       averageVacantSpaceTypes: { value: 100, method: 'current_count', snapshots: 0 },
       perVacantSpaceType: 0.06,
     });
   });
 
-  it('RPT-M07 is the median time to the first reply, over enquiries that got one', async () => {
+  it('RPT-M07 is the median time to the first response, over viewing requests that got one', async () => {
     const m = (await metrics(q(`areaId=${areaA1}`))).metrics['RPT-M07'];
-    expect(m).toEqual({ enquiries: 4, responded: 3, medianSeconds: 14400, medianHours: 4 }); // 2 h, 4 h, 10 h
+    expect(m).toEqual({ viewingRequests: 4, responded: 3, medianSeconds: 14400, medianHours: 4 }); // 2 h, 4 h, 10 h
   });
 
   it('RPT-M08 counts only "unavailable" reports over the Vacant space types', async () => {
@@ -375,10 +377,10 @@ describe('Admin metrics (FR-RPT-001, SRS §10.3) against a hand-built fixture', 
     expect((await metrics(`areaId=${areaA1}&managementType=agent`)).metrics['RPT-M02']).toEqual({ vacantSpaceTypes: 60, updatedWithinThreshold: 30, percent: 50 });
     expect((await metrics(`areaId=${areaA1}&listerId=${L1.id}`)).metrics['RPT-M02']).toEqual({ vacantSpaceTypes: 40, updatedWithinThreshold: 30, percent: 75 });
     expect((await metrics(`areaId=${areaA1}&categoryId=${catC2}`)).metrics['RPT-M01'].vacantSpaceTypes).toBe(60);
-    // Period metrics follow the filters: only B2 is agent-managed, so only E3 and E4 count.
-    expect((await metrics(q(`areaId=${areaA1}&managementType=agent`))).metrics['RPT-M07']).toEqual({ enquiries: 2, responded: 1, medianSeconds: 36000, medianHours: 10 });
+    // Period metrics follow the filters: only B2 is agent-managed, so only V3 and V4 count.
+    expect((await metrics(q(`areaId=${areaA1}&managementType=agent`))).metrics['RPT-M07']).toEqual({ viewingRequests: 2, responded: 1, medianSeconds: 36000, medianHours: 10 });
     // A category filter keeps taps and reports that name a space type of that category and leaves the building-level ones out.
-    expect((await metrics(q(`areaId=${areaA1}&categoryId=${catC1}`))).metrics['RPT-M06']).toMatchObject({ enquiries: 2, tapToCallEvents: 1 });
+    expect((await metrics(q(`areaId=${areaA1}&categoryId=${catC1}`))).metrics['RPT-M06']).toMatchObject({ viewingRequests: 2, tapToCallEvents: 1 });
     expect((await metrics(q(`areaId=${areaA1}&categoryId=${catC2}`))).metrics['RPT-M08']).toMatchObject({ unavailableReports: 1, ratePercent: 1.67 });
   });
 
@@ -389,8 +391,8 @@ describe('Admin metrics (FR-RPT-001, SRS §10.3) against a hand-built fixture', 
     expect(data.metrics['RPT-M03']).toEqual({ vacantSpaceTypes: 0, medianDays: null });
     expect(data.metrics['RPT-M04']).toEqual({ vacantSpaceTypes: 0, inVerifiedBuilding: { count: 0, percent: null }, listerVerified: { count: 0, percent: null } });
     expect(data.metrics['RPT-M05']).toEqual({ listers: [] });
-    expect(data.metrics['RPT-M06']).toMatchObject({ enquiries: 0, tapToCallEvents: 0, perVacantSpaceType: null });
-    expect(data.metrics['RPT-M07']).toEqual({ enquiries: 0, responded: 0, medianSeconds: null, medianHours: null });
+    expect(data.metrics['RPT-M06']).toMatchObject({ viewingRequests: 0, tapToCallEvents: 0, perVacantSpaceType: null });
+    expect(data.metrics['RPT-M07']).toEqual({ viewingRequests: 0, responded: 0, medianSeconds: null, medianHours: null });
     expect(data.metrics['RPT-M08']).toMatchObject({ unavailableReports: 0, ratePercent: null });
     const noUsers = await metrics('from=2000-01-01&to=2000-01-02');
     expect(noUsers.metrics['RPT-M09'].total).toEqual({ newRegistrations: 0, activeUsers: 0 });

@@ -244,7 +244,6 @@ describe('Availability counts, freshness, reminders and follow-ups (PostgreSQL i
         previousCount: 3,
         vacantCount: 3,
         eventType: 'confirmed',
-        closedEnquiries: 0,
         cancelledViewings: 0,
       });
 
@@ -351,7 +350,7 @@ describe('Availability counts, freshness, reminders and follow-ups (PostgreSQL i
 
   // ---- the >0 to 0 cascade (TX-01, FR-AVL-009, BR-004) -----------------------------------------
 
-  describe('a count falling to 0 closes enquiries and cancels future viewings (FR-AVL-009)', () => {
+  describe('a count falling to 0 cancels future viewings (FR-AVL-009)', () => {
     let buildingId = '';
     let typeId = '';
     let otherTypeId = '';
@@ -387,13 +386,6 @@ describe('Availability counts, freshness, reminders and follow-ups (PostgreSQL i
       );
       responded.responded_by = landlord.id;
 
-      const enquiry = async (spaceTypeId: string, clientId: string, extra: Record<string, unknown> = {}) =>
-        (await db('enquiries').insert({ space_type_id: spaceTypeId, client_id: clientId, ...extra }).returning('id'))[0].id;
-      rows.openNew = await enquiry(typeId, clients[0]!.id);
-      rows.openResponded = await enquiry(typeId, clients[1]!.id, { status: 'responded', first_response_at: db.raw('now()') });
-      rows.alreadyClosed = await enquiry(typeId, clients[2]!.id, { status: 'closed', closed_reason: 'manual', closed_at: db.raw('now()') });
-      rows.otherType = await enquiry(otherTypeId, clients[0]!.id);
-
       rows.futureRequested = await viewing(typeId, clients[0]!.id, 'requested', '2 days');
       rows.futureAccepted = await viewing(typeId, clients[1]!.id, 'accepted', '3 days', responded);
       rows.futureCounter = await viewing(typeId, clients[3]!.id, 'counter_proposed', '-1 day', { ...responded, counter_for: db.raw("now() + interval '4 days'") });
@@ -405,40 +397,31 @@ describe('Availability counts, freshness, reminders and follow-ups (PostgreSQL i
     });
 
     const viewingRow = (id: string) => db('viewing_requests').where({ id }).first();
-    const enquiryRow = (id: string) => db('enquiries').where({ id }).first();
 
-    it('leaves enquiries and viewings alone while the count stays above 0', async () => {
-      expect((await put(landlord.token, typeId, 1)).body.data).toMatchObject({ closedEnquiries: 0, cancelledViewings: 0 });
-      expect((await enquiryRow(rows.openNew!)).status).toBe('new');
+    it('leaves viewings alone while the count stays above 0', async () => {
+      expect((await put(landlord.token, typeId, 1)).body.data).toMatchObject({ cancelledViewings: 0 });
       expect((await viewingRow(rows.futureRequested!)).status).toBe('requested');
     });
 
-    it('closes open enquiries and cancels future viewings only, in the same transaction', async () => {
+    it('cancels future viewings only, in the same transaction', async () => {
       const notificationsBefore = Number((await db('notifications').count({ n: '*' }).first())!.n);
       const res = await fullyLet(landlord.token, typeId);
       expect(res.status).toBe(200);
-      expect(res.body.data).toMatchObject({ previousCount: 1, vacantCount: 0, closedEnquiries: 2, cancelledViewings: 3 });
+      expect(res.body.data).toMatchObject({ previousCount: 1, vacantCount: 0, cancelledViewings: 3 });
 
-      for (const key of ['openNew', 'openResponded']) {
-        expect(await enquiryRow(rows[key]!)).toMatchObject({ status: 'closed', closed_reason: 'fully_let' });
-        expect((await enquiryRow(rows[key]!)).closed_at).not.toBeNull();
-      }
       for (const key of ['futureRequested', 'futureAccepted', 'futureCounter']) {
         expect(await viewingRow(rows[key]!)).toMatchObject({ status: 'cancelled', cancel_reason: 'fully_let', cancelled_by: landlord.id });
         expect((await viewingRow(rows[key]!)).cancelled_at).not.toBeNull();
       }
 
-      // untouched: already closed, past-dated, declined, already cancelled, and other space types
-      expect(await enquiryRow(rows.alreadyClosed!)).toMatchObject({ status: 'closed', closed_reason: 'manual' });
-      expect((await enquiryRow(rows.otherType!)).status).toBe('new');
+      // untouched: past-dated, declined, already cancelled, and other space types
       expect((await viewingRow(rows.pastAccepted!)).status).toBe('accepted');
       expect((await viewingRow(rows.pastRequested!)).status).toBe('requested'); // the expiry job's, below
       expect((await viewingRow(rows.declined!)).status).toBe('declined');
       expect(await viewingRow(rows.cancelled!)).toMatchObject({ status: 'cancelled', cancel_reason: 'client' });
       expect((await viewingRow(rows.otherViewing!)).status).toBe('requested');
 
-      // N-08 (Phase 9): one notification per affected client, whether they had a thread, a viewing or
-      // both (clients a, b and d), written in the same transaction. Nobody else is told.
+      // N-08 (Phase 9): one notification per affected client (clients a, b and d), written in the same transaction. Nobody else is told.
       expect(Number((await db('notifications').count({ n: '*' }).first())!.n)).toBe(notificationsBefore + 3);
       const told = (await db('notifications')
         .where({ event_code: 'N-08' })
@@ -449,7 +432,7 @@ describe('Availability counts, freshness, reminders and follow-ups (PostgreSQL i
 
     it('does nothing more when a Fully let space type is marked fully let again', async () => {
       const res = await fullyLet(landlord.token, typeId);
-      expect(res.body.data).toMatchObject({ previousCount: 0, vacantCount: 0, eventType: 'confirmed', closedEnquiries: 0, cancelledViewings: 0 });
+      expect(res.body.data).toMatchObject({ previousCount: 0, vacantCount: 0, eventType: 'confirmed', cancelledViewings: 0 });
     });
 
     it('expires requested viewings whose time has passed, and only those (TX-01 daily job)', async () => {
@@ -977,18 +960,16 @@ describe('Availability counts, freshness, reminders and follow-ups (PostgreSQL i
       expect((await mine(landlord.token, q1.id)).spaceTypes.find((t: Body) => t.id === b).freshness).toBe('fresh');
     });
 
-    it('applies TX-01 for "fully_let": count 0, enquiries closed, viewings cancelled, out of the queue', async () => {
+    it('applies TX-01 for "fully_let": count 0, viewings cancelled, out of the queue', async () => {
       const a = q1.typeIds[0]!;
-      const [enquiry] = await db('enquiries').insert({ space_type_id: a, client_id: client.id }).returning('id');
       const [viewing] = await db('viewing_requests')
         .insert({ space_type_id: a, client_id: client.id, requested_for: db.raw("now() + interval '3 days'") })
         .returning('id');
 
       const res = await post(admin.token, a, { outcome: 'fully_let', note: 'Let to a tenant' });
       expect(res.status).toBe(201);
-      expect(res.body.data.change).toMatchObject({ previousCount: 3, vacantCount: 0, closedEnquiries: 1, cancelledViewings: 1 });
+      expect(res.body.data.change).toMatchObject({ previousCount: 3, vacantCount: 0, cancelledViewings: 1 });
       expect((await spaceType(a)).vacant_count).toBe(0);
-      expect(await db('enquiries').where({ id: enquiry.id }).first()).toMatchObject({ status: 'closed', closed_reason: 'fully_let' });
       expect(await db('viewing_requests').where({ id: viewing.id }).first()).toMatchObject({ status: 'cancelled', cancel_reason: 'fully_let' });
       expect(await lastEvent(a)).toMatchObject({ source: 'follow_up', acted_as_staff: true, new_count: 0 });
       expect(await inQueue(a)).toBeUndefined();

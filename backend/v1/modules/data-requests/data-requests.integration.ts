@@ -448,9 +448,9 @@ describe('Data subject requests: filing, Admin queue and transitions (FR-PRV-002
 
 // ==============================================================================================
 describe('Personal data export (access and portability, NFR-PRV-02)', () => {
-  let client: Account; // started a thread with the maintainer
-  let maintainer: Account; // wrote in two threads
-  let stranger: Account; // the maintainer's other thread
+  let client: Account; // asked for a viewing
+  let maintainer: Account; // maintains the building, so sees viewing requests but owns none
+  let stranger: Account; // another client's viewing request
   let b1: string;
   let secret = { passwordHash: '', sessionToken: '', refreshHash: '' };
   let clientRequest = '';
@@ -463,16 +463,8 @@ describe('Personal data export (access and portability, NFR-PRV-02)', () => {
     b1 = await newBuilding({ name: 'Export Court', maintainers: [maintainer], contact: maintainer, status: 'published' });
     const st = (await db('space_types').where({ building_id: b1 }).first('id')).id as string;
 
-    const [t1] = await db('enquiries').insert({ space_type_id: st, client_id: client.id }).returning('id');
-    const [t2] = await db('enquiries').insert({ space_type_id: st, client_id: stranger.id }).returning('id');
-    const say = (enquiry: string, sender: Account, body: string) => db('enquiry_messages').insert({ enquiry_id: enquiry, sender_id: sender.id, body });
-    await say(t1.id, client, 'CLIENT-MSG-ONE hello');
-    await say(t1.id, maintainer, 'MAINTAINER-MSG-TO-CLIENT secret-of-the-maintainer');
-    await say(t1.id, client, 'CLIENT-MSG-TWO again');
-    await say(t2.id, stranger, 'STRANGER-MSG private words');
-    await say(t2.id, maintainer, 'MAINTAINER-MSG-TO-STRANGER');
-
     await db('viewing_requests').insert({ space_type_id: st, client_id: client.id, requested_for: new Date(Date.now() + 5 * 86_400_000) });
+    await db('viewing_requests').insert({ space_type_id: st, client_id: stranger.id, requested_for: new Date(Date.now() + 6 * 86_400_000) });
     await db('reports').insert({ building_id: b1, client_id: client.id, reason: 'inaccurate', comment: 'CLIENT-REPORT-COMMENT' });
     await db('contact_events').insert({ building_id: b1, user_id: client.id });
     const evidenceFile = await addFile(client.id, { visibility: 'restricted', name: 'national-id.pdf' });
@@ -529,25 +521,19 @@ describe('Personal data export (access and portability, NFR-PRV-02)', () => {
     expect(text).not.toMatch(/token_hash|token_version|"password"|accessToken|refreshToken/);
   });
 
-  it('returns only the requester\'s own messages in a thread, and nobody else\'s personal data (two users in one thread)', async () => {
-    const own = (await exportOf(client, clientRequest)).body.data.sections.enquiries;
+  it('returns only the requester\'s own viewing requests, and nobody else\'s personal data', async () => {
+    const own = (await exportOf(client, clientRequest)).body.data.sections.viewingRequests;
     expect(own).toHaveLength(1);
-    expect(own[0]).toMatchObject({ asClient: true });
-    expect(own[0].messages.map((m: Body) => m.body)).toEqual(['CLIENT-MSG-ONE hello', 'CLIENT-MSG-TWO again']);
     const clientText = JSON.stringify(own);
-    for (const other of ['MAINTAINER-MSG', 'secret-of-the-maintainer', maintainer.email, 'Mary Maintainer', stranger.email, 'STRANGER-MSG']) {
+    for (const other of [maintainer.email, 'Mary Maintainer', stranger.email, 'Zed Stranger']) {
       expect(clientText).not.toContain(other);
     }
+    expect((await exportOf(client, clientRequest)).body.data.sections.enquiries).toBeUndefined();
 
     const theirs = await exportOf(maintainer, maintainerRequest);
     expect(theirs.status).toBe(200);
-    const threads = theirs.body.data.sections.enquiries;
-    expect(threads).toHaveLength(2);
-    expect(threads.every((t: Body) => t.asClient === false)).toBe(true);
-    expect(threads.flatMap((t: Body) => t.messages.map((m: Body) => m.body)).sort()).toEqual(
-      ['MAINTAINER-MSG-TO-CLIENT secret-of-the-maintainer', 'MAINTAINER-MSG-TO-STRANGER'].sort(),
-    );
-    for (const other of ['CLIENT-MSG', 'STRANGER-MSG', client.email, 'Chloe Client', stranger.email, 'Zed Stranger', 'CLIENT-REPORT-COMMENT']) {
+    expect(theirs.body.data.sections.viewingRequests).toHaveLength(0); // a maintainer is not the client
+    for (const other of [client.email, 'Chloe Client', stranger.email, 'Zed Stranger', 'CLIENT-REPORT-COMMENT']) {
       expect(theirs.text, other).not.toContain(other);
     }
     expect(theirs.body.data.sections.buildings).toMatchObject([{ id: b1, name: 'Export Court', isLister: true, isContact: true }]);
@@ -561,9 +547,9 @@ describe('Personal data export (access and portability, NFR-PRV-02)', () => {
     expect(rows).toHaveLength(before + 2);
     expect(rows[0]).toMatchObject({ actor_user_id: client.id, actor_type: 'user', object_type: 'data_subject_request' });
     expect(rows[0].changes.sections).toEqual([...EXPORT_SECTIONS]);
-    expect(rows[0].changes.counts.enquiries).toBe(1);
+    expect(rows[0].changes.counts.viewingRequests).toBe(1);
     const written = JSON.stringify(rows.map((r) => r.changes));
-    for (const secretText of [client.email, 'Chloe Client', 'CLIENT-MSG', 'CLIENT-REPORT-COMMENT', 'national-id.pdf']) expect(written).not.toContain(secretText);
+    for (const secretText of [client.email, 'Chloe Client', 'CLIENT-REPORT-COMMENT', 'national-id.pdf']) expect(written).not.toContain(secretText);
   });
 
   it('refuses unless the request is the caller\'s own, an export or access request, and completed', async () => {
@@ -597,7 +583,7 @@ describe('Personal data export (access and portability, NFR-PRV-02)', () => {
     const expired = await exportOf(client, clientRequest);
     expect(expired.status).toBe(410);
     expect(expired.body.code).toBe('EXPORT_EXPIRED');
-    expect(expired.text).not.toContain('CLIENT-MSG');
+    expect(expired.text).not.toContain('CLIENT-REPORT-COMMENT');
   });
 
   it('serves "my data" with the account, profile, roles, consents and verification status only', async () => {
@@ -616,7 +602,6 @@ describe('Erasure: TX-10 through the Admin completing a deletion request (design
   let target: Account; // erased in this block
   let other: Account; // active co-maintainer with a phone
   let noPhone: Account; // active co-maintainer without a phone
-  let peer: Account; // the other side of a thread
   let bearer = '';
   let sessionCookie = '';
   let refreshCookie = '';
@@ -625,13 +610,12 @@ describe('Erasure: TX-10 through the Admin completing a deletion request (design
   let evidence: { id: string; public_id: string };
   let result: Body;
   const ids = {} as Record<'sole' | 'draft' | 'pending' | 'coContact' | 'coNoPhone' | 'coOther' | 'adminSuspended' | 'withdrawn', string>;
-  const before = {} as { auditCount: number; notifCount: number; messageCount: number };
+  const before = {} as { auditCount: number; notifCount: number};
 
   beforeAll(async () => {
     target = await register('landlord', { phone: true, name: 'Terry Target' });
     other = await register('landlord', { phone: true });
     noPhone = await register('landlord');
-    peer = await register('client', { name: 'Penny Peer' });
     ids.sole = await newBuilding({ name: 'Erase Sole Published', maintainers: [target], contact: target, status: 'published' });
     ids.draft = await newBuilding({ name: 'Erase Sole Draft', maintainers: [target], contact: target, status: 'draft' });
     ids.pending = await newBuilding({ name: 'Erase Sole Pending', maintainers: [target], contact: target, status: 'pending' });
@@ -648,11 +632,6 @@ describe('Erasure: TX-10 through the Admin completing a deletion request (design
     const [vc] = await db('verification_cases').insert({ subject_type: 'account', subject_user_id: target.id, submitted_by: target.id }).returning('id');
     await db('verification_evidence').insert({ case_id: vc.id, evidence_type: 'title_deed', file_id: evidence.id });
     const st = (await db('space_types').where({ building_id: ids.coOther }).first('id')).id as string;
-    const [thread] = await db('enquiries').insert({ space_type_id: st, client_id: peer.id }).returning('id');
-    await db('enquiry_messages').insert([
-      { enquiry_id: thread.id, sender_id: peer.id, body: 'Is it still free?' },
-      { enquiry_id: thread.id, sender_id: target.id, body: 'TARGET-MSG yes it is' },
-    ]);
     await db('viewing_requests').insert({ space_type_id: st, client_id: target.id, requested_for: new Date(Date.now() + 86_400_000) });
     await db('reports').insert({ building_id: ids.coOther, client_id: target.id, reason: 'suspicious', comment: 'TARGET-REPORT' });
     await db('contact_events').insert([{ building_id: ids.coOther, user_id: target.id }, { building_id: ids.coOther, user_id: target.id }]);
@@ -685,7 +664,6 @@ describe('Erasure: TX-10 through the Admin completing a deletion request (design
 
     before.auditCount = Number((await db('audit_log').where({ actor_user_id: target.id }).count({ n: '*' }).first())!.n);
     before.notifCount = Number((await db('notifications').where({ user_id: target.id }).count({ n: '*' }).first())!.n);
-    before.messageCount = Number((await db('enquiry_messages').where({ sender_id: target.id }).count({ n: '*' }).first())!.n);
   });
 
   it('refuses to erase before the request is in progress, for a non-deletion type and for the Admin\'s own account', async () => {
@@ -842,10 +820,7 @@ describe('Erasure: TX-10 through the Admin completing a deletion request (design
     expect(closed.completed_at).not.toBeNull();
   });
 
-  it('keeps messages (shown as "Deleted user"), viewings, reports, consents, availability and the whole audit trail', async () => {
-    const messages = await db('enquiry_messages as m').join('profiles as p', 'p.user_id', 'm.sender_id').where('m.sender_id', target.id).select('m.body', 'p.display_name');
-    expect(messages).toHaveLength(before.messageCount);
-    expect(messages[0]).toMatchObject({ body: 'TARGET-MSG yes it is', display_name: 'Deleted user' });
+  it('keeps viewings, reports, consents, availability and the whole audit trail', async () => {
     expect(await db('viewing_requests').where({ client_id: target.id })).toHaveLength(1);
     expect(await db('reports').where({ client_id: target.id })).toHaveLength(1);
     expect(await db('consent_records').where({ user_id: target.id })).toHaveLength(1);
@@ -858,7 +833,7 @@ describe('Erasure: TX-10 through the Admin completing a deletion request (design
     expect(erase).toMatchObject({ actor_user_id: admin1.id, actor_type: 'staff' });
     expect(erase.changes).toMatchObject({ requestId: deletionId, completionEmail: 'sent', buildingsSuspended: 2, contactsReassigned: 1 });
     const written = JSON.stringify((await audits({ object_id: target.id })).map((r) => r.changes));
-    for (const secretText of [target.email, 'Terry Target', 'TARGET-NOTE', 'TARGET-MSG']) expect(written).not.toContain(secretText);
+    for (const secretText of [target.email, 'Terry Target', 'TARGET-NOTE']) expect(written).not.toContain(secretText);
   });
 
   it('queues the profile photo and the evidence for deletion, blanks every file name, and leaves catalogue photos alone', async () => {

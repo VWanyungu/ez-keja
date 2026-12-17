@@ -10,7 +10,7 @@ import { relative, resolve } from 'node:path';
 /** Tables that are never deleted from application code. Their history must survive (design 12.1). */
 export const PROTECTED_TABLES = [
   'buildings', 'space_types', 'photos', 'availability_events', 'audit_log', 'consent_records',
-  'enquiries', 'enquiry_messages', 'viewing_requests', 'reports',
+  'viewing_requests', 'reports',
   'verification_cases', 'verification_evidence',
 ] as const;
 

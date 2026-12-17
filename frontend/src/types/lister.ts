@@ -39,7 +39,7 @@ export interface MyBuilding {
   updatedAt: string;
   latestUpdate: string | null;
   freshness: Freshness;
-  awaitingReplyCount: number;
+  pendingViewingCount: number;
   managementType: ManagementType;
   coverPhoto: PhotoUrls | null;
   spaceTypes: MyBuildingSpaceType[];

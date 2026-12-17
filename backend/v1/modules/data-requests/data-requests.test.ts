@@ -62,7 +62,7 @@ describe('constants and helpers', () => {
 
   it('documents the export sections and never lists credentials', () => {
     expect([...EXPORT_SECTIONS]).toEqual([
-      'account', 'profile', 'roles', 'consents', 'buildings', 'enquiries', 'viewingRequests', 'reports',
+      'account', 'profile', 'roles', 'consents', 'buildings', 'viewingRequests', 'reports',
       'contactEvents', 'notifications', 'files', 'verificationCases', 'dataRequests',
     ]);
     expect(EXPORT_SECTIONS.join(' ')).not.toMatch(/password|token|session/i);

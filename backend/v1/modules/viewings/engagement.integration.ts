@@ -31,7 +31,7 @@ const notifs = (userId: string, code: string, containing?: Record<string, unknow
 
 const countNotifs = async (userId: string, code: string): Promise<number> => (await notifs(userId, code)).length;
 
-describe('Engagement (PostgreSQL integration)', () => {
+describe('Viewing requests, Fully let and reports (PostgreSQL integration)', () => {
   let landlord: Account;
   let agent: Account;
   let outsider: Account;
@@ -65,254 +65,6 @@ describe('Engagement (PostgreSQL integration)', () => {
       status,
       types: Array.from({ length: types }, (_, i) => vacant({ name: `Type ${i + 1}` })),
     });
-
-  const enquire = (token: string | null, spaceTypeId: string, body: unknown = { body: 'Is it still available?' }) =>
-    call('POST', `/space-types/${spaceTypeId}/enquiries`, token, body);
-
-  // ---- enquiries ---------------------------------------------------------------------------------
-
-  describe('starting and continuing an enquiry (TX-06, FR-ENQ-001)', () => {
-    it('refuses a Guest with 401 and bad bodies with 400', async () => {
-      const b = await publishedBuilding();
-      expect((await enquire(null, b.typeIds[0]!)).status).toBe(401);
-      expect((await enquire(client.token, b.typeIds[0]!, {})).status).toBe(400);
-      expect((await enquire(client.token, b.typeIds[0]!, { body: '   ' })).status).toBe(400);
-      expect((await enquire(client.token, b.typeIds[0]!, { body: 'x'.repeat(4001) })).status).toBe(400);
-      expect((await enquire(client.token, b.typeIds[0]!, { body: 'hi', extra: 1 })).status).toBe(400);
-      expect((await enquire(client.token, 'not-a-uuid')).status).toBe(400);
-      expect(await db('enquiries').where({ space_type_id: b.typeIds[0] }).first()).toBeUndefined();
-    });
-
-    it('keeps one open thread per client and space type, and tells every maintainer (N-05)', async () => {
-      const b = await publishedBuilding();
-      const first = await enquire(client.token, b.typeIds[0]!, { body: 'First message' });
-      expect(first.status).toBe(201);
-      expect(first.body.data).toMatchObject({ newThread: true, status: 'new' });
-      const second = await enquire(client.token, b.typeIds[0]!, { body: 'Second message' });
-      expect(second.status).toBe(201);
-      expect(second.body.data).toMatchObject({ newThread: false, enquiryId: first.body.data.enquiryId, status: 'new' });
-
-      expect(await db('enquiries').where({ space_type_id: b.typeIds[0], client_id: client.id })).toHaveLength(1);
-      expect(await db('enquiry_messages').where({ enquiry_id: first.body.data.enquiryId })).toHaveLength(2);
-
-      for (const maintainer of [landlord, agent]) {
-        const rows = await notifs(maintainer.id, 'N-05', { spaceTypeId: b.typeIds[0] });
-        expect(rows).toHaveLength(2);
-        expect(rows[0].payload).toMatchObject({ enquiryId: first.body.data.enquiryId, buildingId: b.id, newThread: true });
-        expect(rows[1].payload).toMatchObject({ newThread: false });
-      }
-      // the maintainer who is not on this building, and other clients, are told nothing
-      expect(await countNotifs(outsider.id, 'N-05')).toBe(0);
-      expect(await countNotifs(client2.id, 'N-05')).toBe(0);
-    });
-
-    it('opens exactly one thread when the same client sends twice at once', async () => {
-      const b = await publishedBuilding();
-      const results = await Promise.all([enquire(client.token, b.typeIds[0]!, { body: 'A' }), enquire(client.token, b.typeIds[0]!, { body: 'B' })]);
-      expect(results.map((r) => r.status)).toEqual([201, 201]);
-      expect(await db('enquiries').where({ space_type_id: b.typeIds[0], client_id: client.id })).toHaveLength(1);
-      expect(await db('enquiry_messages').whereIn('enquiry_id', db('enquiries').where({ space_type_id: b.typeIds[0] }).select('id'))).toHaveLength(2);
-    });
-
-    it('gives each client their own thread', async () => {
-      const b = await publishedBuilding();
-      const a = await enquire(client.token, b.typeIds[0]!);
-      const c = await enquire(client2.token, b.typeIds[0]!);
-      expect(a.body.data.enquiryId).not.toBe(c.body.data.enquiryId);
-    });
-
-    it('starts a new thread after the old one was closed (Q-D12)', async () => {
-      const b = await publishedBuilding();
-      const first = await enquire(client.token, b.typeIds[0]!);
-      expect((await call('POST', `/enquiries/${first.body.data.enquiryId}/close`, client.token)).status).toBe(200);
-      const again = await enquire(client.token, b.typeIds[0]!);
-      expect(again.body.data.newThread).toBe(true);
-      expect(again.body.data.enquiryId).not.toBe(first.body.data.enquiryId);
-      const closed = await db('enquiries').where({ id: first.body.data.enquiryId }).first();
-      expect(closed).toMatchObject({ status: 'closed', closed_reason: 'manual' });
-    });
-
-    it('refuses a Fully-let, removed or unpublished space type with 409, and an unknown one with 404', async () => {
-      const fully = await seedBuilding({ areaId, listerId: landlord.id, types: [vacant({ vacant: 0 })] });
-      const removed = await seedBuilding({ areaId, listerId: landlord.id, types: [vacant({ removed: true })] });
-      const draft = await publishedBuilding(1, 'draft');
-      const suspended = await publishedBuilding(1, 'suspended');
-      const cases: Array<[string, string]> = [
-        [fully.typeIds[0]!, 'SPACE_TYPE_FULLY_LET'],
-        [removed.typeIds[0]!, 'SPACE_TYPE_REMOVED'],
-        [draft.typeIds[0]!, 'BUILDING_UNAVAILABLE'],
-        [suspended.typeIds[0]!, 'BUILDING_UNAVAILABLE'],
-      ];
-      for (const [id, code] of cases) {
-        const res = await enquire(client.token, id);
-        expect(res.status).toBe(409);
-        expect(res.body.code).toBe(code);
-      }
-      expect((await enquire(client.token, '019363c8-1234-7000-8000-00000000ffff')).status).toBe(404);
-      expect(await db('enquiries').whereIn('space_type_id', cases.map(([id]) => id)).first()).toBeUndefined();
-    });
-
-    it('stops a maintainer from enquiring about their own building', async () => {
-      const b = await publishedBuilding();
-      const res = await enquire(agent.token, b.typeIds[0]!);
-      expect(res.status).toBe(403);
-      expect(res.body.code).toBe('OWN_BUILDING');
-    });
-  });
-
-  describe('replies, status and time to first response (FR-ENQ-005)', () => {
-    it('sets first_response_at and moves new to responded on the first maintainer message (N-06)', async () => {
-      const b = await publishedBuilding();
-      const started = await enquire(client.token, b.typeIds[0]!);
-      const id = started.body.data.enquiryId as string;
-      expect((await db('enquiries').where({ id }).first()).first_response_at).toBeNull();
-
-      const reply = await call('POST', `/enquiries/${id}/messages`, agent.token, { body: 'Yes, come and see it' });
-      expect(reply.status).toBe(201);
-      expect(reply.body.data.status).toBe('responded');
-      const after = await db('enquiries').where({ id }).first();
-      expect(after.status).toBe('responded');
-      expect(after.first_response_at).not.toBeNull();
-
-      // a second reply keeps the first response time; a client follow-up keeps the status (Q-D7)
-      await call('POST', `/enquiries/${id}/messages`, landlord.token, { body: 'Anything else?' });
-      await call('POST', `/enquiries/${id}/messages`, client.token, { body: 'Thanks, one more thing' });
-      const later = await db('enquiries').where({ id }).first();
-      expect(later.status).toBe('responded');
-      expect(new Date(later.first_response_at).getTime()).toBe(new Date(after.first_response_at).getTime());
-
-      const toClient = await notifs(client.id, 'N-06', { enquiryId: id });
-      expect(toClient).toHaveLength(2); // one per maintainer reply
-      expect(toClient[0].payload).toMatchObject({ buildingId: b.id, spaceTypeId: b.typeIds[0] });
-      // the client's follow-up told the maintainers again (N-05), the replies did not
-      const toMaintainers = await notifs(landlord.id, 'N-05', { enquiryId: id });
-      expect(toMaintainers).toHaveLength(2);
-    });
-
-    it('lets an Admin reply as staff and audits it', async () => {
-      const b = await publishedBuilding();
-      const id = (await enquire(client.token, b.typeIds[0]!)).body.data.enquiryId as string;
-      const reply = await call('POST', `/enquiries/${id}/messages`, admin.token, { body: 'Admin here, on their behalf' });
-      expect(reply.status).toBe(201);
-      expect((await db('enquiries').where({ id }).first()).status).toBe('responded');
-      expect(await db('audit_log').where({ object_id: id, action: 'enquiry.reply', actor_user_id: admin.id, actor_type: 'staff' }).first()).toBeTruthy();
-    });
-
-    it('takes no messages on a closed thread, and only a participant can close one', async () => {
-      const b = await publishedBuilding();
-      const id = (await enquire(client.token, b.typeIds[0]!)).body.data.enquiryId as string;
-      expect((await call('POST', `/enquiries/${id}/close`, outsider.token)).status).toBe(404);
-      expect((await call('POST', `/enquiries/${id}/close`, client2.token)).status).toBe(404);
-      expect((await call('POST', `/enquiries/${id}/close`, agent.token)).status).toBe(200);
-      const twice = await call('POST', `/enquiries/${id}/close`, client.token);
-      expect(twice.status).toBe(409);
-      expect(twice.body.code).toBe('ENQUIRY_CLOSED');
-      for (const who of [client, landlord]) {
-        const res = await call('POST', `/enquiries/${id}/messages`, who.token, { body: 'too late' });
-        expect(res.status).toBe(409);
-        expect(res.body.code).toBe('ENQUIRY_CLOSED');
-      }
-    });
-
-    it('counts enquiries awaiting a reply on the lister dashboard', async () => {
-      const b = await publishedBuilding();
-      const mineCount = async () => {
-        const res = await call('GET', '/buildings/mine', landlord.token);
-        return res.body.data.find((x: Body) => x.id === b.id).awaitingReplyCount as number;
-      };
-      expect(await mineCount()).toBe(0);
-      const one = (await enquire(client.token, b.typeIds[0]!)).body.data.enquiryId as string;
-      await enquire(client2.token, b.typeIds[0]!);
-      expect(await mineCount()).toBe(2);
-      await call('POST', `/enquiries/${one}/messages`, landlord.token, { body: 'Replied' });
-      expect(await mineCount()).toBe(1);
-      await call('POST', `/enquiries/${one}/messages`, client.token, { body: 'And again' }); // does not make it "awaiting" again
-      expect(await mineCount()).toBe(1);
-    });
-  });
-
-  describe('who can read what (NFR-PRV-02)', () => {
-    it('shows a client only their own threads and a maintainer only their buildings', async () => {
-      const mine = await publishedBuilding();
-      const other = await seedBuilding({ areaId, listerId: outsider.id, types: [vacant()] });
-      const t1 = (await enquire(client.token, mine.typeIds[0]!, { body: 'Secret one' })).body.data.enquiryId as string;
-      const t2 = (await enquire(client2.token, mine.typeIds[0]!, { body: 'Secret two' })).body.data.enquiryId as string;
-      const t3 = (await enquire(client.token, other.typeIds[0]!, { body: 'Elsewhere' })).body.data.enquiryId as string;
-
-      const idsFor = async (who: Account, query = '') =>
-        ((await call('GET', `/enquiries?limit=100${query}`, who.token)).body.data.items as Body[]).map((i) => i.id);
-      const clientIds = await idsFor(client);
-      expect(clientIds).toContain(t1);
-      expect(clientIds).toContain(t3);
-      expect(clientIds).not.toContain(t2);
-      const landlordIds = await idsFor(landlord);
-      expect(landlordIds).toContain(t1);
-      expect(landlordIds).toContain(t2);
-      expect(landlordIds).not.toContain(t3);
-      expect(await idsFor(outsider)).toEqual(expect.arrayContaining([t3]));
-      expect(await idsFor(outsider)).not.toContain(t1);
-
-      // reading, replying and closing someone else's thread all look like "not found"
-      for (const stranger of [client2, outsider]) {
-        expect((await call('GET', `/enquiries/${t1}`, stranger.token)).status).toBe(404);
-        expect((await call('POST', `/enquiries/${t1}/messages`, stranger.token, { body: 'hello' })).status).toBe(404);
-        expect((await call('POST', `/enquiries/${t1}/close`, stranger.token)).status).toBe(404);
-      }
-      expect((await call('GET', `/enquiries/${t1}`, null)).status).toBe(401);
-      expect(await db('audit_log').where({ object_id: t1, action: 'pii.view' }).first()).toBeUndefined();
-
-      // participants read the thread in order, with who wrote what
-      const detail = await call('GET', `/enquiries/${t1}`, landlord.token);
-      expect(detail.status).toBe(200);
-      expect(detail.body.data).toMatchObject({ role: 'maintainer', status: 'new', building: { id: mine.id } });
-      expect(detail.body.data.messages.map((m: Body) => m.body)).toEqual(['Secret one']);
-      expect(detail.body.data.messages[0].fromClient).toBe(true);
-      expect((await call('GET', `/enquiries/${t1}`, client.token)).body.data.role).toBe('client');
-      // a maintainer or client reading their own thread is not a PII access by staff
-      expect(await db('audit_log').where({ object_id: t1, action: 'pii.view' }).first()).toBeUndefined();
-    });
-
-    it('lets an Admin read any thread and writes a pii.view audit row for it', async () => {
-      const b = await publishedBuilding();
-      const id = (await enquire(client.token, b.typeIds[0]!, { body: 'Private words' })).body.data.enquiryId as string;
-      const res = await call('GET', `/enquiries/${id}`, admin.token);
-      expect(res.status).toBe(200);
-      expect(res.body.data.role).toBe('staff');
-      const audit = await db('audit_log').where({ object_id: id, action: 'pii.view' });
-      expect(audit).toHaveLength(1);
-      expect(audit[0]).toMatchObject({ actor_user_id: admin.id, actor_type: 'staff', object_type: 'enquiry', building_id: b.id });
-      expect(JSON.stringify(audit[0].changes)).not.toContain('Private words');
-    });
-
-    it('pages "my enquiries" by keyset, filters by status and by side', async () => {
-      const b = await publishedBuilding(3);
-      const ids: string[] = [];
-      for (const typeId of b.typeIds) ids.push((await enquire(client2.token, typeId)).body.data.enquiryId as string);
-      await call('POST', `/enquiries/${ids[0]}/messages`, landlord.token, { body: 'reply' }); // responded, and now the most recent
-
-      const seen: string[] = [];
-      let cursor: string | null = null;
-      let pages = 0;
-      do {
-        const res: { status: number; body: Body } = await call('GET', `/enquiries?limit=2&as=client${cursor ? `&cursor=${cursor}` : ''}`, client2.token);
-        expect(res.status).toBe(200);
-        seen.push(...res.body.data.items.map((i: Body) => i.id));
-        cursor = res.body.data.nextCursor;
-        pages += 1;
-      } while (cursor && pages < 20);
-      expect(new Set(seen).size).toBe(seen.length); // no duplicates across pages
-      for (const id of ids) expect(seen).toContain(id);
-      expect(seen[0]).toBe(ids[0]); // most recently active first
-
-      const newOnly = await call('GET', '/enquiries?status=new&as=maintainer&limit=100', landlord.token);
-      const newIds = newOnly.body.data.items.map((i: Body) => i.id);
-      expect(newIds).toContain(ids[1]);
-      expect(newIds).not.toContain(ids[0]);
-      expect((await call('GET', '/enquiries?status=bogus', landlord.token)).status).toBe(400);
-      expect((await call('GET', '/enquiries?as=admin', landlord.token)).status).toBe(400);
-      expect((await call('GET', '/enquiries?cursor=nonsense', landlord.token)).status).toBe(400);
-    });
-  });
 
   // ---- viewing requests ----------------------------------------------------------------------------
 
@@ -525,29 +277,29 @@ describe('Engagement (PostgreSQL integration)', () => {
     const setup = async () => {
       const b = await publishedBuilding(2);
       const target = b.typeIds[0]!;
-      const e1 = (await enquire(client.token, target)).body.data.enquiryId as string;
+      const v1 = (await call('POST', `/space-types/${target}/viewings`, client.token, { requestedFor: hoursAhead(39) })).body.data.id as string;
       const v2 = (await call('POST', `/space-types/${target}/viewings`, client2.token, { requestedFor: hoursAhead(40) })).body.data.id as string;
-      // client3 has an enquiry and a viewing: one notification, not two
+      // client3 has two viewings: one notification, not two
       const client3 = await register(email('client3'), 'client');
-      await enquire(client3.token, target);
       await call('POST', `/space-types/${target}/viewings`, client3.token, { requestedFor: hoursAhead(41) });
-      // an enquiry on the other space type must be left alone
-      const untouched = (await enquire(client.token, b.typeIds[1]!)).body.data.enquiryId as string;
-      return { b, target, e1, v2, client3, untouched };
+      await call('POST', `/space-types/${target}/viewings`, client3.token, { requestedFor: hoursAhead(42) });
+      // a viewing on the other space type must be left alone
+      const untouched = (await call('POST', `/space-types/${b.typeIds[1]}/viewings`, client.token, { requestedFor: hoursAhead(43) })).body.data.id as string;
+      return { b, target, v1, v2, client3, untouched };
     };
 
     const n08 = (userId: string, spaceTypeId: string) =>
       notifs(userId, 'N-08', { spaceTypeId });
 
-    it('closes, cancels and notifies once per client when the count reaches 0', async () => {
-      const { b, target, e1, v2, client3, untouched } = await setup();
+    it('cancels and notifies once per client when the count reaches 0', async () => {
+      const { b, target, v1, v2, client3, untouched } = await setup();
       const res = await call('POST', `/space-types/${target}/fully-let`, landlord.token);
       expect(res.status).toBe(200);
-      expect(res.body.data).toMatchObject({ closedEnquiries: 2, cancelledViewings: 2 });
+      expect(res.body.data).toMatchObject({ cancelledViewings: 4 });
 
-      expect(await db('enquiries').where({ id: e1 }).first()).toMatchObject({ status: 'closed', closed_reason: 'fully_let' });
+      expect(await db('viewing_requests').where({ id: v1 }).first()).toMatchObject({ status: 'cancelled', cancel_reason: 'fully_let' });
       expect(await db('viewing_requests').where({ id: v2 }).first()).toMatchObject({ status: 'cancelled', cancel_reason: 'fully_let' });
-      expect((await db('enquiries').where({ id: untouched }).first()).status).toBe('new');
+      expect((await db('viewing_requests').where({ id: untouched }).first()).status).toBe('requested');
 
       for (const who of [client, client2, client3]) {
         const rows = await n08(who.id, target);
@@ -571,7 +323,7 @@ describe('Engagement (PostgreSQL integration)', () => {
 
     it('does not notify anyone when the count falls but does not reach 0, or nobody was waiting', async () => {
       const b = await publishedBuilding(1);
-      await enquire(client.token, b.typeIds[0]!);
+      await call('POST', `/space-types/${b.typeIds[0]}/viewings`, client.token, { requestedFor: hoursAhead(44) });
       await call('PUT', `/space-types/${b.typeIds[0]}/vacant-count`, landlord.token, { vacantCount: 1 });
       expect(await notifs(client.id, 'N-08', { spaceTypeId: b.typeIds[0] })).toHaveLength(0);
       const empty = await publishedBuilding(1);

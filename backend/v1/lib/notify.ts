@@ -59,9 +59,7 @@ export async function adminRecipients(trx: Knex.Transaction): Promise<string[]> 
   return rows.map((r) => r.user_id);
 }
 
-/** SRS §10.2 event codes written by Phases 9 to 11. */
-export const EVENT_NEW_ENQUIRY_MESSAGE = 'N-05';
-export const EVENT_ENQUIRY_REPLY = 'N-06';
+/** SRS §10.2 event codes written by Phases 9 to 11. N-05 and N-06 (in-app messages) are retired; do not reuse them. */
 export const EVENT_VIEWING = 'N-07';
 export const EVENT_SPACE_TYPE_UNAVAILABLE = 'N-08';
 export const EVENT_REPORT_RECEIVED = 'N-09';

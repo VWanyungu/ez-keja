@@ -9,7 +9,7 @@ import { EXPORT_WINDOW_DAYS } from './schemas.js';
 /**
  * Personal data export (FR-PRV-002 access and portability, design §10.8), assembled on demand from
  * the tables below, joined on the user id. It is never stored. NFR-PRV-02: nothing about another
- * person is included, so for threads only the requester's OWN messages are returned.
+ * person is included.
  *
  * Sections and columns (see also design §10.8):
  *   account       auth_users: id, email, name, email_verified, created_at
@@ -18,9 +18,6 @@ import { EXPORT_WINDOW_DAYS } from './schemas.js';
  *   roles         user_roles: role, granted_at
  *   consents      consent_records + privacy_notice_versions: version, effective_at, accepted_at
  *   buildings     building_maintainers + buildings: id, name, status, isLister, isContact, addedAt
- *   enquiries     enquiries the user started or wrote in: id, space_type_id, asClient, status,
- *                 closed_reason, created_at, last_message_at; messages: enquiry_messages written by
- *                 the user only (id, body, created_at)
  *   viewingRequests  viewing_requests where the user is the client: id, space_type_id, requested_for,
  *                 counter_for, status, cancel_reason, created_at
  *   reports       reports the user filed: id, building_id, space_type_id, reason, comment, status,
@@ -37,7 +34,7 @@ import { EXPORT_WINDOW_DAYS } from './schemas.js';
  *                 completed_at, outcome
  *
  * Never included: password hashes (`auth_accounts`), sessions, tokens (`auth_sessions`,
- * `auth_refresh_tokens`, `auth_verifications`), other people's messages or profiles, audit rows.
+ * `auth_refresh_tokens`, `auth_verifications`), other people's profiles, audit rows.
  */
 export const EXPORT_SECTIONS = [
   'account',
@@ -45,7 +42,6 @@ export const EXPORT_SECTIONS = [
   'roles',
   'consents',
   'buildings',
-  'enquiries',
   'viewingRequests',
   'reports',
   'contactEvents',
@@ -110,21 +106,6 @@ export async function assemblePersonalData(trx: Knex.Transaction, userId: string
       trx.raw('(b.contact_user_id = m.user_id) AS is_contact'),
     )) as Row[];
 
-  const threads = (await trx('enquiries as e')
-    .where('e.client_id', userId)
-    .orWhereExists(trx('enquiry_messages as x').whereRaw('x.enquiry_id = e.id').where('x.sender_id', userId))
-    .orderBy('e.created_at')
-    .orderBy('e.id')
-    .select('e.id', 'e.space_type_id', 'e.client_id', 'e.status', 'e.closed_reason', 'e.created_at', 'e.last_message_at')) as Row[];
-  const ownMessages = threads.length
-    ? ((await trx('enquiry_messages')
-        .whereIn('enquiry_id', threads.map((t) => t.id as string))
-        .where({ sender_id: userId })
-        .orderBy('created_at')
-        .orderBy('id')
-        .select('id', 'enquiry_id', 'body', 'created_at')) as Row[])
-    : [];
-
   const viewingRequests = (await trx('viewing_requests')
     .where({ client_id: userId })
     .orderBy('created_at')
@@ -182,19 +163,6 @@ export async function assemblePersonalData(trx: Knex.Transaction, userId: string
       consents: mapConsents(consents),
       buildings: buildings.map((b) => ({
         id: b.id, name: b.name, status: b.status, isLister: b.is_lister, isContact: b.is_contact, addedAt: iso(b.added_at),
-      })),
-      enquiries: threads.map((t) => ({
-        id: t.id,
-        spaceTypeId: t.space_type_id,
-        asClient: t.client_id === userId,
-        status: t.status,
-        closedReason: t.closed_reason,
-        createdAt: iso(t.created_at),
-        lastMessageAt: iso(t.last_message_at),
-        // Only what this user wrote (NFR-PRV-02): the other side's messages are their personal data.
-        messages: ownMessages
-          .filter((m) => m.enquiry_id === t.id)
-          .map((m) => ({ id: m.id, body: m.body, createdAt: iso(m.created_at) })),
       })),
       viewingRequests: viewingRequests.map((v) => ({
         id: v.id, spaceTypeId: v.space_type_id, requestedFor: iso(v.requested_for), counterFor: iso(v.counter_for),

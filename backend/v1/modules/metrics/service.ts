@@ -254,16 +254,16 @@ const REGISTRY: Record<MetricCode, MetricDef> = {
     }),
   },
 
-  // RPT-M06 engagement: (enquiries + tap-to-call) in the period / average Vacant space types
+  // RPT-M06 engagement: (viewing requests + tap-to-call) in the period / average Vacant space types
   'RPT-M06': {
     honours: FOUR_AND_DATES,
     async run(c) {
-      const enquiries = inPeriod(
+      const viewings = inPeriod(
         scope(
-          c.conn('enquiries as e').join('space_types as st', 'st.id', 'e.space_type_id').join('buildings as b', 'b.id', 'st.building_id'),
+          c.conn('viewing_requests as v').join('space_types as st', 'st.id', 'v.space_type_id').join('buildings as b', 'b.id', 'st.building_id'),
           c.f,
         ),
-        'e.created_at',
+        'v.created_at',
         c,
       );
       // A tap on a building with no space type cannot be attributed to a category: with a category filter it is left out.
@@ -276,51 +276,51 @@ const REGISTRY: Record<MetricCode, MetricDef> = {
         c,
       );
       const [e, t, avg] = await Promise.all([
-        enquiries.count({ n: '*' }).first() as Promise<{ n: string | number }>,
+        viewings.count({ n: '*' }).first() as Promise<{ n: string | number }>,
         taps.count({ n: '*' }).first() as Promise<{ n: string | number }>,
         averageVacant(c),
       ]);
       const total = Number(e.n) + Number(t.n);
       return {
-        enquiries: Number(e.n),
+        viewingRequests: Number(e.n),
         tapToCallEvents: Number(t.n),
         averageVacantSpaceTypes: avg,
         perVacantSpaceType: avg.value > 0 ? round(total / avg.value, 4) : null,
       };
     },
     table: (r) => ({
-      headers: ['enquiries', 'tap_to_call_events', 'average_vacant_space_types', 'denominator_method', 'per_vacant_space_type'],
-      rows: [[r.enquiries, r.tapToCallEvents, r.averageVacantSpaceTypes.value, r.averageVacantSpaceTypes.method, r.perVacantSpaceType]],
+      headers: ['viewing_requests', 'tap_to_call_events', 'average_vacant_space_types', 'denominator_method', 'per_vacant_space_type'],
+      rows: [[r.viewingRequests, r.tapToCallEvents, r.averageVacantSpaceTypes.value, r.averageVacantSpaceTypes.method, r.perVacantSpaceType]],
     }),
   },
 
-  // RPT-M07 median time from enquiry creation to the first maintainer reply
+  // RPT-M07 median time from viewing request creation to the maintainer's first response (accept, decline or counter-propose)
   'RPT-M07': {
     honours: FOUR_AND_DATES,
     async run(c) {
       const r = (await inPeriod(
         scope(
-          c.conn('enquiries as e').join('space_types as st', 'st.id', 'e.space_type_id').join('buildings as b', 'b.id', 'st.building_id'),
+          c.conn('viewing_requests as v').join('space_types as st', 'st.id', 'v.space_type_id').join('buildings as b', 'b.id', 'st.building_id'),
           c.f,
         ),
-        'e.created_at',
+        'v.created_at',
         c,
       ).first(
         c.conn.raw('count(*)::int AS total'),
-        c.conn.raw('count(e.first_response_at)::int AS responded'),
-        medianSeconds(c, 'e.first_response_at - e.created_at'),
+        c.conn.raw('count(v.responded_at)::int AS responded'),
+        medianSeconds(c, 'v.responded_at - v.created_at'),
       )) as { total: number; responded: number; median_seconds: number | null };
       const seconds = r.median_seconds === null ? null : Number(r.median_seconds);
       return {
-        enquiries: r.total,
+        viewingRequests: r.total,
         responded: r.responded,
         medianSeconds: round(seconds, 1),
         medianHours: seconds === null ? null : round(seconds / 3600, 2),
       };
     },
     table: (r) => ({
-      headers: ['enquiries', 'responded', 'median_response_hours'],
-      rows: [[r.enquiries, r.responded, r.medianHours]],
+      headers: ['viewing_requests', 'responded', 'median_response_hours'],
+      rows: [[r.viewingRequests, r.responded, r.medianHours]],
     }),
   },
 

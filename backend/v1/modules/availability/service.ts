@@ -28,7 +28,6 @@ export interface AvailabilityChange {
   /** ISO-8601 with microseconds: send it back unchanged in a bulk confirm. */
   lastConfirmedAt: string;
   eventType: 'confirmed' | 'count_changed';
-  closedEnquiries: number;
   cancelledViewings: number;
 }
 
@@ -65,7 +64,7 @@ export async function lockLiveSpaceType(
 /**
  * TX-01 steps 2 and 3, on a space type the caller has locked: set the count and `last_confirmed_at`
  * (not `version`, so a confirmation never causes a false edit conflict), write the history row, and
- * when the count falls from above 0 to 0 close its enquiries and cancel its future viewings in the
+ * when the count falls from above 0 to 0 cancel its future viewings in the
  * same transaction. Notifying the affected clients is Phase 9.
  */
 export async function applyVacantCount(
@@ -93,10 +92,9 @@ export async function applyVacantCount(
     source: actor.source,
   });
 
-  let closure = { closedEnquiries: 0, cancelledViewings: 0 };
+  let closure = { cancelledViewings: 0 };
   if (previousCount > 0 && newCount === 0) {
     closure = await closeSpaceTypeDemand(trx, locked.id, {
-      enquiryReason: 'fully_let',
       viewingReason: 'fully_let',
       cancelledBy: actor.userId,
     });

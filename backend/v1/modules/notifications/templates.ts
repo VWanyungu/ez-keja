@@ -102,15 +102,7 @@ const TEMPLATES: Record<string, Template> = {
     };
   },
 
-  // N-05 / N-06: enquiry thread.
-  'N-05': (p, lang) =>
-    lang === 'sw'
-      ? { title: `Ujumbe mpya kuhusu ${where(p, lang)}`, body: `Mteja ameandika kuhusu ${where(p, lang)}. Fungua mazungumzo ujibu.` }
-      : { title: `New message about ${where(p, lang)}`, body: `A client wrote to you about ${where(p, lang)}. Open the conversation to reply.` },
-  'N-06': (p, lang) =>
-    lang === 'sw'
-      ? { title: `Umejibiwa kuhusu ${where(p, lang)}`, body: `Mwenye jengo amejibu ujumbe wako kuhusu ${where(p, lang)}.` }
-      : { title: `New reply about ${where(p, lang)}`, body: `The building's contact replied to your message about ${where(p, lang)}.` },
+  // N-05 and N-06 (in-app messages) were retired on 2026-12-17; do not reuse the codes.
 
   // N-07: viewing request and responses.
   'N-07': (p, lang) => {
@@ -146,12 +138,12 @@ const TEMPLATES: Record<string, Template> = {
     if (lang === 'sw') {
       return {
         title: removed ? `${w} haipatikani tena` : `${w} imejaa`,
-        body: `${removed ? `${w} imeondolewa.` : `${w} haina nafasi tena.`} Mazungumzo na maombi ya kutazama yaliyokuwa wazi yamefungwa.`,
+        body: `${removed ? `${w} imeondolewa.` : `${w} haina nafasi tena.`} Maombi ya kutazama yaliyokuwa wazi yamefutwa.`,
       };
     }
     return {
       title: removed ? `${w} is no longer listed` : `${w} is now fully let`,
-      body: `${removed ? `${w} was removed.` : `${w} has no vacant spaces left.`} Your open conversation and viewing requests about it have been closed.`,
+      body: `${removed ? `${w} was removed.` : `${w} has no vacant spaces left.`} Your open viewing requests about it have been cancelled.`,
     };
   },
 
@@ -290,7 +282,7 @@ const TEMPLATES: Record<string, Template> = {
         title: 'Your personal data has been erased',
         body:
           'As you asked, your personal data has been erased and your account can no longer be used to sign in.\n' +
-          'Records that must be kept (such as the audit log, enquiry messages and viewing requests) remain without your name.',
+          'Records that must be kept (such as the audit log and viewing requests) remain without your name.',
       };
     }
     return { title: 'We received your data request', body: `Your request for ${label} was received. An Admin will handle it and you will be told the outcome.` };
