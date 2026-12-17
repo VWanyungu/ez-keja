@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { HttpError, serviceUnavailable } from './http-error.js';
 
-export type ResourceType = 'image' | 'raw';
+export type ResourceType = 'image' | 'raw' | 'video';
 /** upload = public delivery, authenticated = only reachable through a signed request. */
 export type DeliveryType = 'upload' | 'authenticated';
 
@@ -30,6 +30,14 @@ export interface CloudinaryClient {
   destroy(ref: AssetRef): Promise<void>;
   privateDownloadUrl(ref: AssetRef & { format: string }, ttlSeconds: number): string;
   publicUrl(publicId: string, width?: number): string;
+  /** Video delivery: transcoded on request to 720p H.264 (dev video tours need no job). */
+  videoUrl(publicId: string): string;
+  /** A still from the first second of a video. */
+  videoPosterUrl(publicId: string, width?: number): string;
+  /** Fields for a browser form POST straight to Cloudinary (signed here, so the secret stays on the server). */
+  signUpload(ref: AssetRef): { url: string; fields: Record<string, string | number> };
+  /** Admin API lookup; null when the asset does not exist. */
+  resourceInfo(ref: AssetRef): Promise<{ bytes: number; format: string; duration: number | null; width: number | null; height: number | null } | null>;
 }
 
 export interface CloudinaryConfig {
@@ -151,6 +159,45 @@ export function createCloudinaryClient(
       const transform = width ? `c_limit,w_${width},q_auto,f_auto` : 'q_auto,f_auto';
       return `${DELIVERY_BASE}/${config.cloudName}/image/upload/${transform}/${publicId}`;
     },
+
+    videoUrl(publicId) {
+      return `${DELIVERY_BASE}/${config.cloudName}/video/upload/vc_h264,h_720,c_limit,q_auto/${publicId}.mp4`;
+    },
+
+    videoPosterUrl(publicId, width) {
+      const size = width ? `c_limit,w_${width},` : '';
+      return `${DELIVERY_BASE}/${config.cloudName}/video/upload/so_1,${size}q_auto,f_auto/${publicId}.jpg`;
+    },
+
+    signUpload(ref) {
+      const signed = { public_id: ref.publicId, type: ref.deliveryType, timestamp: nowSeconds() };
+      return {
+        url: `${API_BASE}/${config.cloudName}/${ref.resourceType}/upload`,
+        fields: { ...signed, api_key: config.apiKey, signature: signParams(signed, config.apiSecret) },
+      };
+    },
+
+    async resourceInfo(ref) {
+      let res: Response;
+      try {
+        res = await fetchFn(`${API_BASE}/${config.cloudName}/resources/${ref.resourceType}/${ref.deliveryType}/${ref.publicId}`, {
+          headers: { authorization: `Basic ${Buffer.from(`${config.apiKey}:${config.apiSecret}`).toString('base64')}` },
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+      } catch (err) {
+        throw storageError('File storage is unreachable.', err);
+      }
+      if (res.status === 404) return null;
+      const body = (await res.json().catch(() => ({}))) as Record<string, any>;
+      if (!res.ok) throw storageError('File storage rejected the request.', body?.error?.message);
+      return {
+        bytes: Number(body.bytes),
+        format: String(body.format ?? ''),
+        duration: typeof body.duration === 'number' ? body.duration : null,
+        width: typeof body.width === 'number' ? body.width : null,
+        height: typeof body.height === 'number' ? body.height : null,
+      };
+    },
   };
 
   return client;
@@ -178,7 +225,7 @@ export function getCloudinary(): CloudinaryClient {
   return client;
 }
 
-/** Keeps dev, staging and production assets apart inside one Cloudinary account. */
+/** Keeps dev, staging and production assets apart inside one account or bucket (the storage providers' key prefix). */
 export function assetFolder(): string {
   return `khunt/${process.env.NODE_ENV ?? 'development'}`;
 }
