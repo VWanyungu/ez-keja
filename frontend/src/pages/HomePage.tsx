@@ -1,7 +1,9 @@
 import { Link, useNavigate } from 'react-router-dom';
 import arrowUpRightUrl from '@/assets/icons/arrow-up-right.svg';
 import heroUrl from '@/assets/hero.jpg';
+import { BannerSlot } from '@/components/ads/BannerSlot';
 import { BuildingCard } from '@/components/buildings/BuildingCard';
+import { AssistedSearchEntry } from '@/components/search/AssistedSearchEntry';
 import { SearchPanel } from '@/components/search/SearchPanel';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
@@ -21,6 +23,7 @@ export default function HomePage() {
   const { data: categories = [] } = useCategories();
   const latest = useBuildingSearch({}, PAGE_SIZE);
   const buildings = latest.data?.pages[0]?.items ?? [];
+  const access = latest.data?.pages[0]?.access;
 
   // Picking any filter here is the search: it opens the results with that filter applied.
   const goToResults = (filters: SearchFilters) =>
@@ -48,6 +51,8 @@ export default function HomePage() {
               </ButtonIcon>
             </Link>
           </Button>
+          {/* Above the search form; it takes no space when there is no banner. */}
+          <BannerSlot slot="home_top" className="relative" />
         </div>
       </section>
 
@@ -83,11 +88,13 @@ export default function HomePage() {
             <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
               {buildings.map((b, i) => (
                 <Reveal key={b.id} delay={(i % 3) * 90}>
-                  <BuildingCard building={b} />
+                  <BuildingCard building={b} access={access} />
                 </Reveal>
               ))}
             </div>
           )}
+
+          <AssistedSearchEntry className="mt-8" />
         </div>
       </section>
     </>

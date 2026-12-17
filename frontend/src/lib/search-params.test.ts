@@ -36,6 +36,19 @@ describe('filtersFromParams', () => {
   });
 });
 
+describe('vacantOnly', () => {
+  it('keeps only the opt-out, so a free viewer never sends vacantOnly=true', () => {
+    expect(filtersFromParams(new URLSearchParams('vacantOnly=false'))).toEqual({ vacantOnly: false });
+    expect(filtersFromParams(new URLSearchParams('vacantOnly=true'))).toEqual({});
+    expect(filtersToParams({}).has('vacantOnly')).toBe(false);
+    expect(filtersToParams({ vacantOnly: false }).get('vacantOnly')).toBe('false');
+  });
+
+  it('is sent to the API when switched off', () => {
+    expect(toApiQuery({ vacantOnly: false }, { limit: 12 })).toBe('vacantOnly=false&limit=12');
+  });
+});
+
 describe('toApiQuery', () => {
   it('asks for a page and carries the cursor', () => {
     expect(toApiQuery({}, { limit: 8, cursor: 'abc' })).toBe('limit=8&cursor=abc');

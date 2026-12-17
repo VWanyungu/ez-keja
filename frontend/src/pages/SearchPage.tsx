@@ -1,5 +1,7 @@
-import { useId, useRef, useState } from 'react';
+import { Fragment, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { BannerSlot } from '@/components/ads/BannerSlot';
+import { FeaturedStrip } from '@/components/ads/FeaturedStrip';
 import { BuildingCard } from '@/components/buildings/BuildingCard';
 import { ActiveFilters } from '@/components/search/ActiveFilters';
 import { MobileFiltersSheet } from '@/components/search/MobileFiltersSheet';
@@ -7,6 +9,7 @@ import { countActiveFilters } from '@/components/search/options';
 import { ResultsMap } from '@/components/search/ResultsMap';
 import { ResultsToolbar } from '@/components/search/ResultsToolbar';
 import { SearchBar } from '@/components/search/SearchBar';
+import { SearchExtras } from '@/components/search/SearchExtras';
 import { SearchPanel } from '@/components/search/SearchPanel';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
@@ -47,6 +50,9 @@ export default function SearchPage() {
   const current = Math.min(page, Math.max(pages.length - 1, 0));
   const buildings = pages[current]?.items ?? [];
   const total = pages[current]?.total ?? pages[0]?.total;
+  // `access` tells the free viewer from a pass holder; featured placements ride on page 1 only and are never part of the pages.
+  const access = pages[0]?.access;
+  const featured = current === 0 ? (pages[0]?.featured ?? []) : [];
   const selectedArea = areas.find((a) => a.id === filters.areaId);
 
   const handleSortChange = (sort: SearchSort) => {
@@ -130,7 +136,11 @@ export default function SearchPage() {
           total={total}
           showMap={showMap}
           onToggleMap={setShowMap}
+          access={access}
+          vacantOnly={filters.vacantOnly !== false}
+          onVacantOnlyChange={(vacantOnly) => setFilters({ ...filters, vacantOnly: vacantOnly ? undefined : false })}
         />
+        <SearchExtras access={access} />
 
         <div
           className={cn(
@@ -148,6 +158,12 @@ export default function SearchPage() {
             ) : (
               <>
                 <ActiveFilters values={filters} onChange={setFilters} areas={areas} categories={categories} />
+
+                <FeaturedStrip count={featured.length}>
+                  {featured.map((b) => (
+                    <BuildingCard key={b.id} building={b} access={access} />
+                  ))}
+                </FeaturedStrip>
 
                 {buildings.length === 0 ? (
                   <EmptyState
@@ -168,17 +184,22 @@ export default function SearchPage() {
                     )}
                   >
                     {buildings.map((b, i) => (
-                      <Reveal key={b.id} delay={(i % (showMap ? 2 : 3)) * 90}>
-                        <div
-                          onMouseEnter={() => setHoveredBuildingId(b.id)}
-                          onMouseLeave={() => setHoveredBuildingId((prev) => (prev === b.id ? null : prev))}
-                        >
-                          <BuildingCard
-                            building={b}
-                            className={cn(hoveredBuildingId === b.id && 'ring-primary dark:ring-white')}
-                          />
-                        </div>
-                      </Reveal>
+                      <Fragment key={b.id}>
+                        <Reveal delay={(i % (showMap ? 2 : 3)) * 90}>
+                          <div
+                            onMouseEnter={() => setHoveredBuildingId(b.id)}
+                            onMouseLeave={() => setHoveredBuildingId((prev) => (prev === b.id ? null : prev))}
+                          >
+                            <BuildingCard
+                              building={b}
+                              access={access}
+                              className={cn(hoveredBuildingId === b.id && 'ring-primary dark:ring-white')}
+                            />
+                          </div>
+                        </Reveal>
+                        {/* One sponsored banner per page, after the third card; it takes no space when there is none. */}
+                        {i === 2 && <BannerSlot slot="search_inline" className="sm:col-span-full" />}
+                      </Fragment>
                     ))}
                   </div>
                 )}
