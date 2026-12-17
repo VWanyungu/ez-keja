@@ -228,3 +228,10 @@ The Safaricom developer portal is a single-page app and could not be fetched. Ch
 - Phase B call sites (featured and rating in search and public pages, video and photo wiring): P3 and P4.
 - Admin UI and frontend (WP6, WP7), docs work package (WP8).
 - Real Daraja go-live and credentials.
+
+### 14.1 Phase B wiring (branch `feature/release2-phase-b`)
+
+- **Search:** `searchBuildings` builds every card through one `toCards`, so a featured card is built exactly like an item for the same viewer (a free viewer's featured cards carry no vacancy keys). Page 1 (no cursor) calls `pickFeaturedBuildings` and returns `featured[]` (`label: 'featured'`); `matchBuildings(ids)` is `buildSearchQuery(..., ids)` with every filter plus `b.id = ANY(ids)`. `areaId` is null for a radius search. Items, total, order and cursors are untouched. Every card has `rating { average, count }` from one `ratingSummaries(ids)` call.
+- **Public pages:** the building page adds `rating` (average, count, 1 to 5 distribution) and `videos`; the space-type page adds `videos` (that unit's tours plus whole-building ones). Videos are not gated. The services page calls `applyFeaturedProviders` (items gain `featured` and `label`) and uses the Nairobi date for the schedule window.
+- **Photo driver:** `f.storage_driver` is selected and passed at every `photoUrls` call in `search`, `public-pages` (cover, space-type thumbnail, photo lists, provider logo), `listers` and `buildings`. Not changed (P3 files, outside this scope): `modules/ads/{banners,service,images}.ts` still call `photoUrls(publicId)` with the current upload driver, which is correct while an environment holds one driver.
+- Tests: `search/search-phase-b.integration.ts` (featured in off, free and pass modes, byte-identical free responses with a placement while vacancy counts change, ratings, videos, R2 versus Cloudinary rows, services order).

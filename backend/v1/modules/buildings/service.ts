@@ -23,6 +23,7 @@ import {
 import { badRequest, conflict, forbidden, notFound } from '../../lib/http-error.js';
 import { loadBuildingAccess } from '../../lib/maintainer.js';
 import { photoUrls, type PhotoUrls } from '../../lib/public-catalogue.js';
+import type { StorageDriver } from '../../lib/storage/index.js';
 import type { AuthContext, UserRole } from '../../middlewares/auth.js';
 import { listSpaceTypeRows, type SpaceTypeItem } from '../space-types/service.js';
 import { recordBuildingReopened } from '../verification/service.js';
@@ -358,8 +359,8 @@ export async function listMyBuildings(auth: AuthContext): Promise<MyBuildingItem
     .whereIn('p.building_id', buildings.map((b) => b.id))
     .where('p.category', 'cover')
     .whereNull('p.removed_at')
-    .select('p.building_id', 'f.public_id')) as Array<{ building_id: string; public_id: string }>;
-  const coverOf = new Map(covers.map((c) => [c.building_id, c.public_id]));
+    .select('p.building_id', 'f.public_id', 'f.storage_driver')) as Array<{ building_id: string; public_id: string; storage_driver: StorageDriver }>;
+  const coverOf = new Map(covers.map((c) => [c.building_id, c]));
 
   const awaiting = (await db('viewing_requests as v')
     .join('space_types as st', 'st.id', 'v.space_type_id')
@@ -399,7 +400,7 @@ export async function listMyBuildings(auth: AuthContext): Promise<MyBuildingItem
       freshness: state,
       pendingViewingCount: awaitingOf.get(b.id) ?? 0,
       managementType: b.management_type,
-      coverPhoto: coverOf.has(b.id) ? photoUrls(coverOf.get(b.id)!) : null,
+      coverPhoto: coverOf.has(b.id) ? photoUrls(coverOf.get(b.id)!.public_id, coverOf.get(b.id)!.storage_driver) : null,
       spaceTypes: own.map(({ outdated, ...rest }) => ({ ...rest, freshness: freshnessOf(rest.vacantCount, outdated) })),
     };
   });
