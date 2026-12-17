@@ -1,9 +1,14 @@
 import { badRequest } from '../../lib/http-error.js';
 import { decodeCursor, encodeCursor } from '../../lib/keyset.js';
 import { isUuid } from '../../lib/uuid.js';
+import { entitlementError } from '../../lib/viewer.js';
 import { MANAGEMENT_TYPES, type ManagementType } from '../buildings/schemas.js';
 
-export const SEARCH_SORTS = ['updated', 'rent_asc', 'rent_desc'] as const;
+/**
+ * `updated` (newest vacancy update) and everything that depends on vacancies are for entitled viewers; `listed`
+ * (newest published building first) and `name` work for everyone and reveal nothing about vacancies.
+ */
+export const SEARCH_SORTS = ['updated', 'rent_asc', 'rent_desc', 'listed', 'name'] as const;
 export type SearchSort = (typeof SEARCH_SORTS)[number];
 
 export const MAX_RADIUS_KM = 50;
@@ -25,7 +30,25 @@ export interface RentCursor {
   r: string;
   id: string;
 }
-export type SearchCursor = UpdatedCursor | RentCursor;
+/** `listed` sort: `buildings.published_at::text` and the building id (no vacancy data, so a free viewer's cursor cannot leak). */
+export interface ListedCursor {
+  kind: 'listed';
+  t: string;
+  id: string;
+}
+/** `name` sort: the building name and id. */
+export interface NameCursor {
+  kind: 'name';
+  n: string;
+  id: string;
+}
+export type SearchCursor = UpdatedCursor | RentCursor | ListedCursor | NameCursor;
+
+/** Who is searching: an entitled viewer (pass, staff or switch off) sees vacancies; anyone else gets the free mode. */
+export interface SearchMode {
+  entitled: boolean;
+  loggedIn: boolean;
+}
 
 export interface RadiusFilter {
   lat: number;
@@ -44,6 +67,8 @@ export interface SearchFilters {
   rentMax: number | null;
   management: ManagementType | null;
   verifiedOnly: boolean;
+  /** Only buildings with a Vacant space type. Always false in free mode; default true for entitled viewers. */
+  vacantOnly: boolean;
   sort: SearchSort;
   limit: number;
   cursor: SearchCursor | null;
@@ -51,7 +76,7 @@ export interface SearchFilters {
 
 const ALLOWED_QUERY = [
   'areaId', 'q', 'lat', 'lng', 'radiusKm', 'categoryId', 'currencyId', 'rentMin', 'rentMax',
-  'management', 'verifiedOnly', 'sort', 'limit', 'cursor',
+  'management', 'verifiedOnly', 'vacantOnly', 'sort', 'limit', 'cursor',
 ] as const;
 
 const NUMBER_TEXT = /^-?\d+(\.\d+)?$/;
@@ -81,8 +106,12 @@ function number(value: unknown, name: string, min: number, max: number): number 
 }
 
 function flag(value: unknown, name: string): boolean {
+  return optionalFlag(value, name) ?? false;
+}
+
+function optionalFlag(value: unknown, name: string): boolean | null {
   const v = text(value, name);
-  if (v === undefined) return false;
+  if (v === undefined) return null;
   if (v !== 'true' && v !== 'false') throw badRequest(`Query "${name}" must be "true" or "false".`);
   return v === 'true';
 }
@@ -102,11 +131,37 @@ function decodeRentCursor(value: string): RentCursor {
   throw badRequest('Query "cursor" is not valid. Use the "nextCursor" of the previous page.');
 }
 
-export const encodeSearchCursor = (cursor: SearchCursor): string =>
-  cursor.kind === 'updated' ? encodeCursor({ t: cursor.t, id: cursor.id }) : encodeRentCursor(cursor);
+const encodeNameCursor = (cursor: Omit<NameCursor, 'kind'>): string => Buffer.from(JSON.stringify(cursor)).toString('base64url');
 
-/** FR-SRC-001 to FR-SRC-006. Rejects what it does not know so a mistyped filter is not ignored. */
-export function parseSearchQuery(query: Record<string, unknown>): SearchFilters {
+function decodeNameCursor(value: string): NameCursor {
+  try {
+    const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as { n?: unknown; id?: unknown };
+    if (typeof parsed.n === 'string' && parsed.n.length > 0 && parsed.n.length <= 200 && typeof parsed.id === 'string' && isUuid(parsed.id)) {
+      return { kind: 'name', n: parsed.n, id: parsed.id };
+    }
+  } catch {
+    // fall through to the 400 below
+  }
+  throw badRequest('Query "cursor" is not valid. Use the "nextCursor" of the previous page.');
+}
+
+export const encodeSearchCursor = (cursor: SearchCursor): string =>
+  cursor.kind === 'rent'
+    ? encodeRentCursor(cursor)
+    : cursor.kind === 'name'
+      ? encodeNameCursor(cursor)
+      : encodeCursor({ t: cursor.t, id: cursor.id });
+
+/**
+ * FR-SRC-001 to FR-SRC-006. Rejects what it does not know so a mistyped filter is not ignored.
+ * `mode` decides the defaults: an entitled viewer gets `sort=updated` and `vacantOnly=true` (release 1 behaviour);
+ * a free viewer gets `sort=listed` and no vacancy filter, and asking for `sort=updated` or `vacantOnly=true` is a
+ * 403 `PASS_REQUIRED` (401 for a guest): an explicit request beats silently different results (design 01 section 7).
+ */
+export function parseSearchQuery(
+  query: Record<string, unknown>,
+  mode: SearchMode = { entitled: true, loggedIn: true },
+): SearchFilters {
   for (const key of Object.keys(query)) {
     if (!(ALLOWED_QUERY as readonly string[]).includes(key)) {
       throw badRequest(`Query "${key}" is not a search filter.`);
@@ -146,13 +201,16 @@ export function parseSearchQuery(query: Record<string, unknown>): SearchFilters 
     throw badRequest('Query "management" must be "agent" or "landlord".');
   }
 
-  const sortText = text(query.sort, 'sort') ?? 'updated';
+  const sortText = text(query.sort, 'sort') ?? (mode.entitled ? 'updated' : 'listed');
   if (!(SEARCH_SORTS as readonly string[]).includes(sortText)) {
-    throw badRequest('Query "sort" must be "updated", "rent_asc" or "rent_desc".');
+    throw badRequest('Query "sort" must be "updated", "rent_asc", "rent_desc", "listed" or "name".');
   }
   const sort = sortText as SearchSort;
+  const vacantFlag = optionalFlag(query.vacantOnly, 'vacantOnly');
+  if (!mode.entitled && (sort === 'updated' || vacantFlag === true)) throw entitlementError(mode, 'vacancies');
+  const vacantOnly = mode.entitled ? (vacantFlag ?? true) : false;
   // FR-SRC-006: a rent sort only makes sense inside one currency.
-  if (sort !== 'updated' && !currencyId) {
+  if ((sort === 'rent_asc' || sort === 'rent_desc') && !currencyId) {
     throw badRequest('Sorting by rent needs "currencyId".', { code: 'SORT_REQUIRES_CURRENCY' });
   }
 
@@ -169,7 +227,14 @@ export function parseSearchQuery(query: Record<string, unknown>): SearchFilters 
   const cursorText = text(query.cursor, 'cursor');
   let cursor: SearchCursor | null = null;
   if (cursorText !== undefined) {
-    cursor = sort === 'updated' ? { kind: 'updated', ...decodeCursor(cursorText) } : decodeRentCursor(cursorText);
+    cursor =
+      sort === 'updated'
+        ? { kind: 'updated', ...decodeCursor(cursorText) }
+        : sort === 'listed'
+          ? { kind: 'listed', ...decodeCursor(cursorText) }
+          : sort === 'name'
+            ? decodeNameCursor(cursorText)
+            : decodeRentCursor(cursorText);
   }
 
   return {
@@ -182,6 +247,7 @@ export function parseSearchQuery(query: Record<string, unknown>): SearchFilters 
     rentMax,
     management: (managementText as ManagementType | undefined) ?? null,
     verifiedOnly: flag(query.verifiedOnly, 'verifiedOnly'),
+    vacantOnly,
     sort,
     limit,
     cursor,

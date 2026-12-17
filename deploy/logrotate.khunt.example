@@ -1,0 +1,13 @@
+# Rotation for the logs the cron jobs write ($KHUNT_LOG_DIR: jobs.log from run-job.sh, backup.log, healthcheck.log).
+# The API's own logs are rotated by `pm2 install pm2-logrotate`. Install as /etc/logrotate.d/khunt after replacing
+# the path and user; `logrotate -d /etc/logrotate.d/khunt` shows what it would do.
+/home/khunt/logs/jobs.log /home/khunt/logs/backup.log /home/khunt/logs/healthcheck.log {
+  weekly
+  rotate 8
+  compress
+  delaycompress
+  missingok
+  notifempty
+  copytruncate
+  su khunt khunt
+}

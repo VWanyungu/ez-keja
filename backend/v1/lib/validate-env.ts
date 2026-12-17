@@ -24,7 +24,8 @@ export function findEnvProblems(env: Env = process.env): string[] {
   if (!filled(env, 'BETTER_AUTH_SECRET') && !filled(env, 'AUTH_SECRET')) problems.push('BETTER_AUTH_SECRET (or AUTH_SECRET)');
   need('FRONTEND_URL', 'BETTER_AUTH_URL');
   need(...(production ? ['USESENDY_API_KEY', 'MAIL_FROM'] : ['GMAIL_USER', 'GMAIL_APP_PASSWORD']));
-  need('CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET');
+  // Production stores on R2 (validate-env-storage.ts); Cloudinary stays optional there for legacy rows.
+  if (!production && (env.STORAGE_DRIVER ?? '').trim().toLowerCase() !== 'r2') need('CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET');
 
   const origins = parseCorsOrigins(env.CORS_ORIGIN);
   if (origins.length === 0) problems.push('CORS_ORIGIN');

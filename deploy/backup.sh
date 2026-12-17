@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # Daily PostgreSQL backup: `pg_dump` in custom format, optionally encrypted with gpg, old files pruned.
 #
+# Off-host copy: set BACKUP_RCLONE_REMOTE (for example `r2backups:azkeja-backups/khunt`, an rclone remote on a
+# THIRD R2 bucket, a different provider from the VPS) and the file is copied there after it is written; copies
+# older than BACKUP_REMOTE_RETENTION_DAYS (default 30) are deleted. rclone reads its credentials from its own
+# config file (`rclone config`, chmod 600), never from this script. Unset => the script says the backup is local only.
+# Monitoring: set KUMA_PUSH_BACKUP to an Uptime Kuma push URL and the script pings it on success (and with
+# status=down on failure), so a night that never ran raises an alert.
+#
 # NOT done by this script (it needs the owner, see backend/README.md "Backups"):
-#   - copying the file OFF this host (design section 10.3 says backups must be off-host), and
-#   - TESTING a restore (the design requires a tested restore before launch).
+#   - TESTING a restore (the design requires a tested restore before launch, see deploy/LAUNCH_CHECKLIST.md).
 #
 # No credential is ever put on a command line or printed. Use libpq's own mechanisms:
 #   PGHOST, PGPORT, PGUSER, PGDATABASE   connection (names only; not secret)
@@ -19,6 +25,12 @@
 #                           Unset => the backup is NOT encrypted at rest and the script says so.
 set -euo pipefail
 umask 077
+
+# Tell Uptime Kuma how the run went. A failed ping never fails the backup. The URL is a secret: never echoed.
+kuma() {
+  [[ -n "${KUMA_PUSH_BACKUP:-}" ]] || return 0
+  curl -fsS -m 10 --retry 2 -o /dev/null "${KUMA_PUSH_BACKUP}?status=$1&msg=$2" || echo "backup: could not reach Uptime Kuma" >&2
+}
 
 if [[ -n "${BACKUP_ENV_FILE:-}" ]]; then
   # shellcheck disable=SC1090
@@ -39,6 +51,7 @@ if [[ ! "$retention_days" =~ ^[0-9]+$ ]] || (( retention_days < 1 )); then
   exit 2
 fi
 
+trap 'kuma down backup-failed' ERR
 mkdir -p "$backup_dir"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 final="$backup_dir/khunt-$stamp.dump"
@@ -67,6 +80,16 @@ mv "$partial" "$final"
 trap - EXIT
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) backup: wrote $(basename "$final") ($(stat -c %s "$final") bytes)"
 
+if [[ -n "${BACKUP_RCLONE_REMOTE:-}" ]]; then
+  rclone copyto "$final" "${BACKUP_RCLONE_REMOTE%/}/$(basename "$final")" --s3-no-check-bucket
+  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) backup: copied off-host to ${BACKUP_RCLONE_REMOTE%%:*}"
+  rclone delete "${BACKUP_RCLONE_REMOTE%/}" --min-age "${BACKUP_REMOTE_RETENTION_DAYS:-30}d" --include 'khunt-*.dump*'
+else
+  echo "backup: WARNING BACKUP_RCLONE_REMOTE is not set; this backup exists on this host only" >&2
+fi
+
 # Prune only after a new backup exists, so a failing dump never eats the older ones.
 find "$backup_dir" -maxdepth 1 -type f -name 'khunt-*.dump*' -mtime +"$retention_days" -print -delete |
   sed 's/^/backup: pruned /'
+
+kuma up OK

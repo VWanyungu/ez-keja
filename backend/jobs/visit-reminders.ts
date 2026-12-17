@@ -1,3 +1,12 @@
-// Release 2 foundation stub (owner: Agent P2). It only logs, so the cron line in deploy/crontab.example
-// never fails before the job exists. Replace the body; keep the file name and the JSON log line.
-console.log(JSON.stringify({ job: 'visit-reminders', status: 'not implemented' }));
+import { closeDb } from '../v1/db/knex.js';
+import { sendVisitReminders } from '../v1/modules/visits/reminders.js';
+
+// Daily 08:15 (deploy/crontab.example): one combined N-41 per agent whose assigned buildings are due a visit. Idempotent per Nairobi day.
+try {
+  console.log(JSON.stringify({ job: 'visit-reminders', ...(await sendVisitReminders()) }));
+} catch (err) {
+  console.error('visit-reminders failed', err);
+  process.exitCode = 1;
+} finally {
+  await closeDb();
+}

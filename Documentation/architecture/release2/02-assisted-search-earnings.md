@@ -209,3 +209,31 @@ Order: the foundation (done), then **one agent, P2, does WP-A, WP-B, WP-C and WP
 5. Hunter contact: agent sees the hunter's e-mail and phone while the search is open? Default yes, hidden afterwards.
 6. Spot checks: Admin samples 10% of visits a month. Who performs the physical check? Default the founder or admin.
 7. Keep `ASSISTED_SEARCH_ENABLED` off until Estate Agents Act advice arrives? Default yes.
+
+## 11. Implementation notes (Agent P2)
+
+Branch `feature/release2-assisted-search`. Migrations `20261219120040` to `20261219120046`, seed `09_release2_money_settings.ts`, modules `assisted-search`, `earnings`, `visits`, `vacancy-reports`, libs `earnings.ts` and `agent-guard.ts`, templates in `notifications/templates-assisted.ts`, jobs `assisted-housekeeping`, `accrue-building-earnings`, `visit-reminders`. Everything assisted-search sits behind `ASSISTED_SEARCH_ENABLED` (default off, 404 `FEATURE_DISABLED`, applied per path prefix inside the router). Earnings, visits and vacancy reports are not gated.
+
+**Owner decisions applied.** Full refund (KES 1,500) when the hunter cancels while `paid` or `assigned`; none once the agent starts (Admin can cancel with any refund). The 7-day window starts at the first assignment and is not extended by a reassignment. The agent's KES 600 stays when a completed search is refunded after a dispute. KES 100 per approved building goes to the agent who submitted the case. Spot check: Admin samples 10% (`spot_check_percent`). No geotagging: visit photos carry the server's `created_at` only; the body parser refuses `lat`, `lng`, `location`, `visitedAt` and any other unknown field.
+
+**Deviations from the design.**
+- `building_visits.kind` was dropped: the spot-check outcome lives in `spot_result`, `spot_by`, `spot_at`, `spot_note`; a rejection in `status`, `rejected_*`.
+- `assisted_search_agreements.terms_id` has no foreign key. It is a snapshot, and a table that is the target of a foreign key cannot be refused by the append-only `TRUNCATE` trigger (Postgres errors first), which the T2 schema guard requires of `assisted_search_terms`.
+- `building_reward_consents` has no `revoke_reason`; the revoke is audited.
+- A draft search can be cancelled by the hunter (no refund needed). Admin cancel also covers `draft` and `awaiting_payment`.
+- Photo upload errors come from `validateUpload` (415 `UNSUPPORTED_MEDIA_TYPE`) for consistency with the files module, not 400 `UNSUPPORTED_TYPE`.
+- Extra `kind` values: N-35 `unassigned`, `search_cancelled`, `viewing_cancelled`; N-40 `adjustment`. The weekly KES 50 earning is deliberately not e-mailed.
+- A rejected caretaker report does not revert the count it applied; the maintainers correct it.
+- Rejecting a visit, or failing its spot check, reverses the KES 50 and frees the week; the counts it applied stay.
+- `assisted_agents` rows are created by Admin (`PUT /admin/assisted-agents/:userId`, defaults from settings `assisted_default_max_open` 3 and `assisted_default_weekly_minutes` 480).
+
+**Erasure policy (reconciliation section 10, item 1).** `assisted-search/privacy.ts`. Refuse (409) while the person has an open search as hunter (`ASSISTED_SEARCH_OPEN`), open searches as the assigned agent (`ASSISTED_AGENT_HAS_OPEN_SEARCHES`) or an earnings balance above zero (`EARNINGS_BALANCE_OWED`); refusing beats moving money inside an erasure. Keep as financial and contract records (7 years, matching P1): searches, the agreement snapshot (append-only, including the requirement notes), charges, earning entries, payouts, audit rows. Blank: search `notes` and `dispute_reason`, every candidate `landlord_name` and `landlord_phone` of the person's searches, the agent's time-entry, visit and vacancy-report notes. Mask payout `msisdn` to `erased`. Switch off `assisted_agents` and end building assignments. Visit photos are restricted files the core erasure already queues for purge. Landlord contacts are also cleared when any search closes. The export section `assistedSearch` lists the person's own rows only, never the other party's.
+
+**For the integrator and other areas.**
+1. `AvailabilityEventSource` in `availability/service.ts` is typed `'maintainer' | 'admin' | 'follow_up' | 'bulk_confirm'`; migration 120040 widens the DB check to `agent_visit` and `caretaker_report`, and visits and vacancy-reports cast to that type. Please widen the union.
+2. DATA-LOSS HAZARD in `modules/files/purge.ts` (P4): it purges restricted files older than 24 hours that no table references. It does not know `building_visits.photo_file_id`, `building_reward_consents.evidence_file_id` or `assisted_search_candidates.permission_file_id`, so it would lose visit photos and evidence (and the RESTRICT foreign key would then fail after the storage purge). P4 must add NOT EXISTS checks for those three columns.
+3. The jobs `assisted-housekeeping` (and anything using `getPaymentsPort()`) need the real payments port installed in the cron process. Without it, stale-payment cancellation is skipped and reported as `skippedPaymentsUnavailable`.
+4. `crontab.example` (closed file) needs: `assisted-housekeeping` every 15 minutes, `accrue-building-earnings` hourly, `visit-reminders` daily 08:15.
+5. The test fake `createFakePayments()` writes real `payment_charges` and `payment_refunds` rows (provider `fake`) because `assisted_searches.refund_id` is a real foreign key to `payment_refunds`.
+6. `/me/earnings` is for role `agent` (agents and caretakers); `/agent/visits*` and `POST /buildings/:id/visits` are for agent type `agent`; `/caretaker/vacancy-reports` is for agent type `caretaker`.
+7. Not covered by an automated test: the raw-body `POST /visits/photos` upload (it goes through P4's `uploadEvidence`, which needs a storage client).
