@@ -80,6 +80,7 @@ export default function RegisterPage() {
             type="tel"
             autoComplete="tel"
             placeholder="+254 7XX XXX XXX"
+            hint={t('auth.phoneAlertsOnly')}
             error={errors.phone?.message}
             {...register('phone')}
           />

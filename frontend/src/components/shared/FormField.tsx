@@ -18,12 +18,15 @@ export function NotchLabel({ className, ...props }: React.LabelHTMLAttributes<HT
 interface FormFieldProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label: string;
   error?: string;
+  /** Quiet help text under the field; the error replaces it. */
+  hint?: string;
 }
 
 /** A notched-label input with its error under it, wired for screen readers. Works with react-hook-form's `register`. */
-export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(({ label, error, className, ...props }, ref) => {
+export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(({ label, error, hint, className, ...props }, ref) => {
   const id = useId();
   const errorId = `${id}-error`;
+  const hintId = `${id}-hint`;
   return (
     <div className={className}>
       <div className="relative">
@@ -32,13 +35,18 @@ export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(({ label, 
           id={id}
           ref={ref}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={error ? errorId : hint ? hintId : undefined}
           {...props}
         />
       </div>
       {error && (
         <p id={errorId} role="alert" className="mt-1.5 text-xs text-destructive">
           {error}
+        </p>
+      )}
+      {!error && hint && (
+        <p id={hintId} className="mt-1.5 text-xs text-muted-foreground">
+          {hint}
         </p>
       )}
     </div>

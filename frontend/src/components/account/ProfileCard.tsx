@@ -40,7 +40,6 @@ const toValues = (me: Me): ProfileValues => ({ displayName: me.displayName, phon
 export function ProfileCard({ me }: { me: Me }) {
   const { setLanguage, t } = useLanguage();
   const { mutate, isPending } = useUpdateProfile();
-  const { mutate: logout, isPending: isLoggingOut } = useLogout();
   const resolver = useMemo(() => zodResolver(createProfileSchema(t)), [t]);
   const {
     register,
@@ -65,15 +64,7 @@ export function ProfileCard({ me }: { me: Me }) {
 
   return (
     <section aria-label={t('nav.account')}>
-      <div className="flex items-center gap-5">
-        <UserAvatar name={me.displayName} className="size-20 text-4xl" />
-        <p className="min-w-0 flex-1 truncate text-2xl font-semibold leading-8 tracking-[-0.015em]">{me.displayName}</p>
-        <Button variant="ghost" disabled={isLoggingOut} onClick={() => logout()} className="shrink-0 px-5 py-3 text-muted-foreground">
-          {t('nav.logout')}
-        </Button>
-      </div>
-
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-10 flex flex-col gap-6">
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-6">
         <div className="grid gap-6 sm:grid-cols-2 sm:gap-x-4">
           <Field label={t('auth.field.name')} error={errors.displayName?.message}>
             {(id) => (
@@ -83,7 +74,7 @@ export function ProfileCard({ me }: { me: Me }) {
           <Field label={t('auth.field.email')} hint={t('account.emailLocked')}>
             {(id) => <Input id={id} type="email" value={me.email} readOnly className={`${FIELD} text-muted-foreground`} />}
           </Field>
-          <Field label={t('auth.field.phone')} error={errors.phone?.message}>
+          <Field label={t('auth.field.phone')} hint={t('auth.phoneAlertsOnly')} error={errors.phone?.message}>
             {(id) => (
               <Input
                 id={id}
@@ -130,5 +121,26 @@ export function ProfileCard({ me }: { me: Me }) {
         </div>
       </form>
     </section>
+  );
+}
+
+/** The left column: the avatar overlapping the banner, then who this is. There is no photo or banner upload yet, so both are fixed. */
+export function ProfileSummary({ me }: { me: Me }) {
+  const { t } = useLanguage();
+  const { mutate: logout, isPending } = useLogout();
+
+  return (
+    <div className="flex flex-col gap-4">
+      <UserAvatar name={me.displayName} className="-mt-16 size-32 rounded-3xl border-4 border-background text-5xl" />
+      <div className="min-w-0">
+        <p className="truncate text-xl font-semibold leading-7 tracking-[-0.015em]">{me.displayName}</p>
+        <p className="truncate text-sm text-muted-foreground">{me.email}</p>
+      </div>
+      <div className="border-t pt-4">
+        <Button variant="ghost" disabled={isPending} onClick={() => logout()} className="-ml-4 px-4 py-2 text-muted-foreground">
+          {t('nav.logout')}
+        </Button>
+      </div>
+    </div>
   );
 }
