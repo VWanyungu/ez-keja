@@ -1,3 +1,12 @@
-// Release 2 foundation stub (owner: Agent P2). It only logs, so the cron line in deploy/crontab.example
-// never fails before the job exists. Replace the body; keep the file name and the JSON log line.
-console.log(JSON.stringify({ job: 'accrue-building-earnings', status: 'not implemented' }));
+import { closeDb } from '../v1/db/knex.js';
+import { accrueBuildingEarnings } from '../v1/modules/earnings/accrue.js';
+
+// Every 15 minutes (deploy/crontab.example): KES 100 to the agent who submitted each building Admin approved. Idempotent.
+try {
+  console.log(JSON.stringify({ job: 'accrue-building-earnings', ...(await accrueBuildingEarnings()) }));
+} catch (err) {
+  console.error('accrue-building-earnings failed', err);
+  process.exitCode = 1;
+} finally {
+  await closeDb();
+}
