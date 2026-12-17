@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LanguageProvider } from '@/components/i18n/LanguageProvider';
@@ -28,6 +29,8 @@ const PROVIDERS: PublicServiceProvider[] = [
     },
     languages: ['en', 'sw'],
     category: { id: 'c-wifi', code: 'wifi', nameEn: 'Wi-Fi', nameSw: 'Wi-Fi' },
+    featured: false,
+    label: null,
   },
   {
     id: 'p2',
@@ -40,6 +43,8 @@ const PROVIDERS: PublicServiceProvider[] = [
     logo: null,
     languages: ['en'],
     category: { id: 'c-wifi', code: 'wifi', nameEn: 'Wi-Fi', nameSw: 'Wi-Fi' },
+    featured: false,
+    label: null,
   },
   {
     id: 'p3',
@@ -52,6 +57,8 @@ const PROVIDERS: PublicServiceProvider[] = [
     logo: null,
     languages: ['en', 'sw'],
     category: { id: 'c-water', code: 'water_refill', nameEn: 'Water refill', nameSw: 'Kujaza maji' },
+    featured: false,
+    label: null,
   },
   {
     id: 'p4',
@@ -64,6 +71,8 @@ const PROVIDERS: PublicServiceProvider[] = [
     logo: null,
     languages: ['en', 'sw'],
     category: { id: 'c-gas', code: 'gas_refill', nameEn: 'Gas refill', nameSw: 'Kujaza gesi' },
+    featured: false,
+    label: null,
   },
 ];
 
@@ -96,9 +105,11 @@ describe('NearbyServicesSection', () => {
 
   it('renders contact name, email, phone, optional website link, and filters by category dropdown', async () => {
     render(
-      <LanguageProvider>
-        <NearbyServicesSection areaId="area-1" />
-      </LanguageProvider>,
+      <QueryClientProvider client={new QueryClient()}>
+        <LanguageProvider>
+          <NearbyServicesSection areaId="area-1" />
+        </LanguageProvider>
+      </QueryClientProvider>,
     );
 
     expect(screen.getByRole('heading', { name: 'Nearby services' })).toBeInTheDocument();
