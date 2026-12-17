@@ -1,12 +1,17 @@
+import { AccountLinks } from '@/components/account/AccountLinks';
+import { MyPassCard } from '@/components/account/MyPassCard';
 import { PrivacyCard } from '@/components/account/PrivacyCard';
 import { ProfileCard, ProfileSummary } from '@/components/account/ProfileCard';
 import { Reveal } from '@/components/shared/Reveal';
 import { useSession } from '@/hooks/queries/use-session';
+import { roleLinks } from '@/lib/nav-links';
+import type { MeWithAgentType } from '@/types/visits';
 
 export default function AccountPage() {
   const { user } = useSession();
 
   if (!user) return null; // ProtectedRoute has already sent guests away; this only narrows the type.
+  const me = user as MeWithAgentType; // `/me` carries `agentType`; the shared type does not declare it.
 
   return (
     <>
@@ -18,7 +23,18 @@ export default function AccountPage() {
             <ProfileSummary me={user} />
           </Reveal>
           <div className="flex max-w-3xl flex-col gap-16 lg:pt-8">
-            <Reveal>
+            {/* The pass is a hunter's: listers and staff are never asked for one. */}
+            {user.roles.includes('client') && (
+              <Reveal>
+                <MyPassCard />
+              </Reveal>
+            )}
+            {roleLinks(me).length > 0 && (
+              <Reveal>
+                <AccountLinks me={me} />
+              </Reveal>
+            )}
+            <Reveal delay={60}>
               <ProfileCard me={user} />
             </Reveal>
             <Reveal delay={120}>
