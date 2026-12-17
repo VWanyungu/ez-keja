@@ -7,7 +7,7 @@
 | Target DBMS | PostgreSQL 14 or later, accessed only through Knex (`pg` client already configured in `backend/knexfile.ts`) |
 | Status | **Draft for review and approval. Nothing in this document has been implemented.** No tables, migrations or application code were created or changed. |
 | Date | 2026-11-25 |
-| Revision | v1.4: UUIDv7 surrogate keys on every table, including reference and junction tables (§15.5). v1.3 applied the re-review of v1.2 (§15.6); v1.2 applied your answers to Q-D1, Q-D2, Q-D3, Q-D5, Q-D11; v1.1 applied the first independent review (§15) |
+| Revision | v1.5 (2026-12-18): release 2 schema added (§5.8) and the existing tables it changed updated (`files`, `availability_events`, `buildings`, `viewing_requests`, `reports`, `notifications`, `banner_slots`, `ad_campaigns`, `ad_daily_metrics`, `settings`); the release 2 tables are implemented and the migrations apply and round-trip. v1.4: UUIDv7 surrogate keys on every table, including reference and junction tables (§15.5). v1.3 applied the re-review of v1.2 (§15.6); v1.2 applied your answers to Q-D1, Q-D2, Q-D3, Q-D5, Q-D11; v1.1 applied the first independent review (§15) |
 
 **Tags used throughout**
 
@@ -24,7 +24,7 @@
 
 ### 1.1 What this design delivers
 
-A relational model of **36 tables** in five groups, designed from the SRS business needs and not copied from the SRS's §9 table. The SRS lists 20 entity groups; this design keeps all of them, splits three that mix concerns (user and profile, verification case, notification), and adds 14 tables that the SRS requirements imply but §9 does not list (for example `files`, `reminder_log`, `consent_records`, `settings`, and three further Better Auth tables). §14 gives the reason for every change.
+A relational model of **36 tables** in five groups (release 1; release 2 adds 27 tables and two views in §5.8), designed from the SRS business needs and not copied from the SRS's §9 table. The SRS lists 20 entity groups; this design keeps all of them, splits three that mix concerns (user and profile, verification case, notification), and adds 14 tables that the SRS requirements imply but §9 does not list (for example `files`, `reminder_log`, `consent_records`, `settings`, and three further Better Auth tables). §14 gives the reason for every change.
 
 | Group | Tables |
 |---|---|
@@ -33,6 +33,7 @@ A relational model of **36 tables** in five groups, designed from the SRS busine
 | Catalogue and freshness | `buildings`, `building_maintainers`, `space_types`, `photos`, `files`, `availability_events`, `followups`, `reminder_log`, `verification_cases`, `verification_evidence` |
 | Engagement | `viewing_requests`, `reports`, `contact_events`, `notifications`, `notification_deliveries` |
 | Advertising, audit, metrics | `service_providers`, `provider_areas`, `ad_campaigns`, `ad_daily_metrics`, `audit_log`, `metric_snapshots` |
+| Release 2 (§5.8) | Payments and pass: `payment_charges`, `payment_events`, `payment_refunds`, `payment_reconciliation_runs`, `passes`. Assisted search: `assisted_agents`, `assisted_search_terms`, `assisted_searches`, `assisted_search_agreements`, `assisted_search_charges`, `assisted_search_candidates`, `assisted_search_viewings`, `assisted_search_time_entries`. Earnings: `earning_entries`, `earning_payouts`. Visits and reports: `building_visits`, `agent_building_assignments`, `building_reward_consents`, `caretaker_vacancy_reports`. Engagement: `viewing_sessions`, `viewing_queue_entries`, `vacancy_alerts`, `vacancy_signals`, `vacancy_alert_log`, `building_reviews`, `featured_placements`. Storage: `videos`. Views: `v_payment_ledger`, `earning_balances_v` |
 
 ### 1.2 Headline design decisions
 
@@ -46,6 +47,12 @@ A relational model of **36 tables** in five groups, designed from the SRS busine
 | DD-06 | Cross-table business rules that must never be broken are enforced in the database by a few small triggers (§8, L2). Everything else uses declarative constraints (L1) or the service layer inside a transaction (L3). | Avoids heavy trigger logic while protecting the rules that matter most (publish gate, immutable history, verification state). |
 | DD-07 | **No row-level security in Release 1.** Authorisation is enforced in the Express service layer; the database adds guard triggers (§10.2). An RLS option for `viewing_requests` is documented in §10.4. | One pooled connection serves all users; RLS would need a per-request `SET LOCAL` and adds risk without a second line of defence being asked for in the SRS. Confirmed by you (Q-D1). |
 | DD-08 | **No multi-tenancy.** `areas` are search geography, not tenants. | Single organisation, single country (SRS §2). |
+| DD-09 | **Release 2 money is whole KES in `integer` columns** (`amount_kes`, `price_kes`, `refund_kes`, `*_kes`), not `numeric(14,2)`. Release 1 rent and deposit stay `numeric(14,2)`. | Daraja accepts whole shillings only, and every release 2 price, refund and pay rate is a whole number. A second representation of the same amount would invite rounding bugs. |
+| DD-10 | **Payments and earnings are ledgers.** `payment_events`, `assisted_search_agreements`, `assisted_search_terms` and `earning_entries` are append-only (T2). A reversal is a new negative row that points at the original. Refunds and payouts are *recorded*, never sent by the system (D-39, D-40). | Auditable money without payment rails; a bug cannot pay out. |
+| DD-11 | **Idempotency in the database.** One pending charge per payer, purpose and reference (`ux_pc_one_pending`); a charge settles by compare-and-swap and its handler runs in that transaction; earnings have one accrual per `(kind, source_id)` (`ux_ee_source`); one recorded visit per building and Nairobi week (`ux_visit_week`); one booking per hunter and session. | Replayed callbacks, retried jobs and double taps collapse to a no-op instead of a double grant or double payment. |
+| DD-12 | **The pass is a switch plus data.** Whether a pass is needed is the environment variable `PASS_REQUIRED` (default off), read per call. Whether a user has one is the `passes` table. Nothing in the schema records the switch. | Release 1 ships free with the gate built; flipping the switch is a restart (D-34). |
+| DD-13 | **State machines with a database guard where money moves.** `assisted_searches` has a transition trigger (T9) because a skipped step would lose or invent money. Other release 2 status columns are checked by the service. | Keeps the rule of §12.2 (service validates transitions) except where the cost of a bug is money. |
+| DD-14 | **Polymorphic and cross-module references are not foreign keys** where a foreign key would break an append-only guard or cross a module boundary (`terms_id`, `charge_id`, `availability_event_id`, `earning_entries.source_id`). | See the list in §5.8. |
 
 ### 1.3 Decisions you already made (from the clarifying questions)
 
@@ -581,6 +588,52 @@ erDiagram
 
 ---
 
+### 4.6 Release 2 (relationships only; columns in §5.8)
+
+```mermaid
+erDiagram
+  AUTH_USERS ||--o{ PAYMENT_CHARGES : "pays"
+  PAYMENT_CHARGES ||--o{ PAYMENT_EVENTS : "logs"
+  PAYMENT_CHARGES ||--o{ PAYMENT_REFUNDS : "refunded by"
+  PAYMENT_CHARGES |o--o| PASSES : "grants"
+  AUTH_USERS ||--o{ PASSES : "holds"
+  AUTH_USERS ||--o{ ASSISTED_SEARCHES : "requests (client)"
+  AUTH_USERS |o--o{ ASSISTED_SEARCHES : "works (agent)"
+  ASSISTED_SEARCHES ||--|| ASSISTED_SEARCH_AGREEMENTS : "frozen as"
+  ASSISTED_SEARCHES ||--o{ ASSISTED_SEARCH_CHARGES : "paid by"
+  ASSISTED_SEARCHES ||--o{ ASSISTED_SEARCH_CANDIDATES : "offers"
+  ASSISTED_SEARCHES ||--o{ ASSISTED_SEARCH_VIEWINGS : "arranges"
+  ASSISTED_SEARCHES ||--o{ ASSISTED_SEARCH_TIME_ENTRIES : "logs time"
+  ASSISTED_SEARCH_CANDIDATES ||--o{ ASSISTED_SEARCH_VIEWINGS : "viewed as"
+  PAYMENT_REFUNDS |o--o{ ASSISTED_SEARCHES : "refunds"
+  AUTH_USERS ||--o{ EARNING_ENTRIES : "earns"
+  EARNING_ENTRIES |o--o| EARNING_ENTRIES : "reversed by"
+  AUTH_USERS ||--o{ EARNING_PAYOUTS : "is paid"
+  BUILDINGS ||--o{ BUILDING_VISITS : "visited"
+  FILES ||--|| BUILDING_VISITS : "photo"
+  BUILDINGS ||--o{ AGENT_BUILDING_ASSIGNMENTS : "assigned"
+  BUILDINGS ||--o{ BUILDING_REWARD_CONSENTS : "consents"
+  SPACE_TYPES ||--o{ CARETAKER_VACANCY_REPORTS : "reported"
+  BUILDINGS ||--o{ VIEWING_SESSIONS : "holds"
+  VIEWING_SESSIONS ||--o{ VIEWING_QUEUE_ENTRIES : "queues"
+  VIEWING_SESSIONS |o--o{ VIEWING_REQUESTS : "books"
+  VIEWING_REQUESTS |o--o| VIEWING_QUEUE_ENTRIES : "is"
+  AUTH_USERS ||--o{ VACANCY_ALERTS : "sets"
+  VACANCY_ALERTS ||--o{ VACANCY_ALERT_LOG : "sent as"
+  SPACE_TYPES ||--o{ VACANCY_SIGNALS : "signals"
+  BUILDINGS ||--o{ BUILDING_REVIEWS : "reviewed"
+  VIEWING_REQUESTS ||--o{ BUILDING_REVIEWS : "qualifies"
+  BUILDING_REVIEWS |o--o{ REPORTS : "reported by"
+  BUILDINGS |o--o{ FEATURED_PLACEMENTS : "featured"
+  SERVICE_PROVIDERS |o--o{ FEATURED_PLACEMENTS : "featured"
+  AREAS ||--o{ FEATURED_PLACEMENTS : "in"
+  FEATURED_PLACEMENTS |o--o{ AD_DAILY_METRICS : "counted in"
+  BUILDINGS ||--o{ VIDEOS : "has"
+  SPACE_TYPES |o--o{ VIDEOS : "shows"
+```
+
+`vacancy_signals` is filled by trigger T11 from `availability_events` (no foreign key, §5.8). The exclusive arcs of `featured_placements` (building or provider) and `videos` (whole building or one space type) follow the convention of this section.
+
 ## 5. Table specifications and data dictionary
 
 Reading guide. `Null` is `N` (NOT NULL) or `Y` (nullable). **PK**, **FK**, **UQ**. Every table lists its columns, then **Constraints** (named `ck_`/`ux_`) and **Indexes** (named `ix_`). Foreign keys are `ON DELETE RESTRICT` unless stated. Every `uuid` key is a UUIDv7 with default `app_uuidv7()` (§3.4, §7.4); user-id columns reference `auth_users(id)` (except `buildings.contact_user_id`, which references `building_maintainers`). The SQL fragments are specification text for review, not executable migrations.
@@ -728,6 +781,7 @@ Same shape as `space_categories` without `kind`: `id`, `code` (**UQ**), `name_en
 | code | text | N | | **UQ**, e.g. `home_top`, `building_side` |
 | name | text | N | | |
 | width_px, height_px | integer | N | | `> 0` |
+| list_price_kes | integer | N | `0` | **Release 2.** Offline list price per month, `>= 0` (`ck_banner_slots_price`). Seeded: `home_top` 5,000, `search_inline` 3,500, `building_detail` 2,500. |
 | is_active | boolean | N | `true` | |
 
 #### `settings` [REQ FR-ADM-004, BR-001, BR-010, BR-018, BR-011, BR-025]
@@ -760,21 +814,28 @@ Seed (values are the SRS defaults; [TBD] items marked):
 | `min_surroundings_photos` | 1 | BR-018 [OQ-40] |
 | `min_space_type_photos` | 3 | BR-018 [OQ-40] |
 | `require_verified_lister_to_publish` | 1 (`min_value` 0, `max_value` 1) | BR-005 [TBD, OQ-03] |
+| `pass_price_kes`, `pass_duration_days` | 200 KES, 14 days | Release 2, BR-002 of the BRD; in migration `20261219090031` |
+| `viewing_arrival_grace_min`, `viewing_noshow_limit`, `viewing_noshow_block_days`, `viewing_max_upcoming`, `viewing_priority_streak` | 15, 3, 14, 3, 3 | Release 2 viewing queue; in migration `20261219150051` |
+| `earn_visit_kes`, `earn_building_kes`, `earn_assisted_kes`, `earn_tip_kes` | 50, 100, 600, 100 | Release 2 earnings; `seeds/09_release2_money_settings.ts` |
+| `visit_photo_max_age_minutes`, `visit_reminder_after_days`, `spot_check_percent`, `tip_cooldown_days` | 60, 5, 10, 7 | Release 2 visits and tips; same seed |
+| `assisted_dispute_days`, `assisted_default_max_open`, `assisted_default_weekly_minutes` | 3, 3, 480 | Release 2 assisted search; same seed |
+| `featured_price_building_kes`, `featured_price_provider_kes`, `featured_free_months`, `featured_max_per_search`, `review_min_for_average` | 1,500, 1,000, 3, 3, 3 | Release 2 featured placement and reviews; `seeds/10_engagement_settings.ts` |
 
 ### 5.3 Catalogue
 
 #### `files` [REC] (SRS §9 lists photos only; a shared file table removes duplication)
-Metadata for every object stored in Cloudinary (photos, verification evidence, ad images, profile photos). The bytes are never in the database. *(v1.5: storage moved from SharePoint to Cloudinary, migration `20261125120015_files_cloudinary`.)*
+Metadata for every object held by a storage driver (photos, verification evidence, ad images, profile photos, video files and posters). Release 1 stored everything in Cloudinary; release 2 adds Cloudflare R2 for production (D-36). A photo on R2 is a set of three WebP variants generated at upload with `sharp` (long edge 320, 800 and 1600 px, metadata including GPS dropped); the row's `size_bytes` is that of the `full` variant and its `mime_type` is `image/webp`. The bytes are never in the database. *(v1.5: storage moved from SharePoint to Cloudinary, migration `20261125120015_files_cloudinary`.)*
 
 | Column | Type | Null | Default | Rules / notes |
 |---|---|---|---|---|
 | id | uuid | N | `app_uuidv7()` | **PK** |
-| public_id | text | N | | Cloudinary public id, e.g. `khunt/production/photos/<file id>`. Raw assets (PDFs) keep their `.pdf` extension. The folder prefix separates environments. |
-| resource_type | text | N | | `'image'` or `'raw'` (`ck_files_resource_type`). PDFs are stored as `raw`. |
+| public_id | text | N | | Driver key. Cloudinary: the public id, e.g. `khunt/production/photos/<file id>`; raw assets (PDFs) keep their `.pdf` extension. R2: the object key (for a photo the folder key, with `thumb.webp`, `medium.webp`, `full.webp` below it). The folder prefix separates environments. *(Release 2: the name is kept on purpose; renaming would touch purge, erasure and tests for no behaviour gain.)* |
+| storage_driver | text | N | `'cloudinary'` | `'cloudinary'` or `'r2'` (`ck_files_storage_driver`). **Release 2, migration `20261219180060`.** Reads resolve the provider by this column; new uploads use `STORAGE_DRIVER`. The default stays so seeds and tests that insert rows without a driver keep working; the files service always sets it. |
+| resource_type | text | N | | `'image'`, `'raw'` or `'video'` (`ck_files_resource_type`; `video` added in release 2). PDFs are stored as `raw`. |
 | delivery_type | text | N | | `'upload'` (publicly deliverable) or `'authenticated'` (reachable only through a signed request) (`ck_files_delivery_type`) |
-| format | text | N | | `'jpg'`, `'png'` or `'pdf'` (`ck_files_format`), derived from the detected file type |
+| format | text | N | | `'jpg'`, `'png'`, `'pdf'`, `'webp'`, `'mp4'` or `'mov'` (`ck_files_format`; the last three added in release 2), derived from the detected file type |
 | original_name | text | N | | Display only; never a storage path. Blanked on erasure because file names can contain personal names. |
-| mime_type | text | N | | `CHECK (mime_type IN ('image/jpeg','image/png','application/pdf'))` per OQ-20 default, evidence may be PDF [ASM] |
+| mime_type | text | N | | `CHECK (mime_type IN ('image/jpeg','image/png','application/pdf','image/webp','video/mp4','video/quicktime'))` (WebP and the two video types added in release 2); per OQ-20 default, evidence may be PDF [ASM] |
 | size_bytes | bigint | N | | `> 0`. Upper bound is a service limit (OQ-20). |
 | width_px, height_px | integer | Y | | Images only |
 | visibility | text | N | | `'public'` (photos, ad images) or `'restricted'` (verification evidence, ID documents). Drives the Cloudinary delivery type: public files are `upload`, restricted files are `authenticated`. |
@@ -783,7 +844,7 @@ Metadata for every object stored in Cloudinary (photos, verification evidence, a
 | purge_requested_at | timestamptz | Y | | "Delete this object" marker set by the erasure procedure (§10.6 step 6, Phase 11, migration `20261126120017_data_subject_requests_privacy`). The purge job destroys every file with a marker and no `purged_at`, then sets `purged_at`. Until then the file cannot be downloaded (410). |
 | created_at | timestamptz | N | `now()` | |
 
-Constraints: `ux_files_public_id` `UNIQUE (public_id)`; `ck_files_visibility_delivery` (`visibility = 'public'` only with `delivery_type = 'upload'`, and `'restricted'` only with `'authenticated'`, so evidence can never be stored as a publicly deliverable asset); `ck_files_visibility` (`visibility IN ('public','restricted')`); `ck_files_mime` (`mime_type IN ('image/jpeg','image/png','application/pdf')`); `ck_files_size` (`size_bytes > 0`); `ux_files_id_visibility` `UNIQUE (id, visibility)`, the target of the composite foreign keys that force photos to reference `public` files and verification evidence to reference `restricted` files (review R-15).
+Constraints: `ux_files_public_id` `UNIQUE (public_id)`; `ck_files_visibility_delivery` (`visibility = 'public'` only with `delivery_type = 'upload'`, and `'restricted'` only with `'authenticated'`, so evidence can never be stored as a publicly deliverable asset); `ck_files_visibility` (`visibility IN ('public','restricted')`); `ck_files_mime` (the six types above); `ck_files_size` (`size_bytes > 0`); `ux_files_id_visibility` `UNIQUE (id, visibility)`, the target of the composite foreign keys that force photos to reference `public` files and verification evidence to reference `restricted` files (review R-15).
 Indexes: `ix_files_uploaded_by`; `ix_files_purge_candidates` `(created_at) WHERE visibility = 'restricted' AND purged_at IS NULL` (retention job); `ix_files_purge_requested` `(purge_requested_at) WHERE purge_requested_at IS NOT NULL AND purged_at IS NULL` (erasure marker).
 
 #### `buildings` [REQ FR-UNT-001, FR-UNT-005, BR-012, §5.3 building status]
@@ -810,6 +871,8 @@ Indexes: `ix_files_uploaded_by`; `ix_files_purge_candidates` `(created_at) WHERE
 | suspended_by | uuid | Y | | FK → `auth_users(id)` |
 | verification_status | text | N | `'unverified'` | Same values and **trigger-maintained cache** as `profiles.verification_status` (T3) |
 | published_at | timestamptz | Y | | First publication time |
+| viewing_priority_agreed | boolean | N | `false` | **Release 2.** The landlord agrees that hunters with a booked slot go first in the viewing queue (BRD BR6). Set by a maintainer or an Admin (an agent records the landlord's consent), audited; copied to `viewing_sessions.priority_enabled` when a session is created. |
+| viewing_priority_agreed_at | timestamptz | Y | | **Release 2.** When it was set |
 | version | integer | N | `1` | Optimistic lock (FR-UNT-007) |
 | created_at, updated_at | timestamptz | N | `now()` | |
 
@@ -823,6 +886,7 @@ Constraints:
 - Withdrawn buildings keep all rows and history (BR-021). There is **no** `deleted_at`: `status='withdrawn'` is the soft delete.
 
 Indexes:
+- `ix_buildings_published_listed` `(published_at DESC, id DESC) WHERE status = 'published'` (release 2: the free search order, §5.8).
 - `ix_buildings_area_published` `(area_id) WHERE status = 'published'`: search by area (FR-SRC-001). The default sort (most recently updated building first) is computed from `space_types` per query (§11.1 QP-01); there is no cached sort column (review R-20).
 - `ix_buildings_published_latlng` `(latitude, longitude) WHERE status = 'published'`: radius search bounding box.
 - `ix_buildings_lister_id`, `ix_buildings_landlord_user_id`, `ix_buildings_contact_user_id` `(contact_user_id, id)` (also covers the composite foreign key), `ix_buildings_created_by`, `ix_buildings_suspended_by` (FK indexes).
@@ -909,11 +973,12 @@ Photos belong to the type, not to individual spaces (FR-MED-001).
 | new_count | integer | Y | | `>= 0`. Required for `created`, `confirmed`, `count_changed`. |
 | actor_user_id | uuid | Y | | FK → `auth_users(id)`. Null only when `source = 'system'` (scheduled jobs). |
 | acted_as_staff | boolean | N | | Snapshot: actor was an Admin acting on behalf (FR-ADM-001). Stored because roles can change later. |
-| source | text | N | | `'maintainer'`, `'admin'`, `'follow_up'`, `'bulk_confirm'`, `'import'`, `'system'` |
+| source | text | N | | `'maintainer'`, `'admin'`, `'follow_up'`, `'bulk_confirm'`, `'import'`, `'system'`, `'agent_visit'`, `'caretaker_report'` (the last two added by release 2, migration `20261219120040`) |
 | created_at | timestamptz | N | `now()` | |
 
 Constraints: `ck_avail_counts` (counts non-negative; `new_count IS NOT NULL` for `created`, `confirmed`, `count_changed`, `published`; `old_count IS NOT NULL` for `count_changed`); `ck_avail_actor` (`actor_user_id IS NOT NULL OR source = 'system'`). Update and delete forbidden (T2). A `published` event is written for every live space type each time its building is published or republished, and `restored` on restore, so BR-004 holds (review R-13).
 Indexes: `ix_avail_space_type_time` `(space_type_id, created_at DESC)`; `ix_avail_created_at` `(created_at)` (date-range reports); `ix_avail_actor` `(actor_user_id)`.
+Release 2: trigger T11 on this table feeds `vacancy_signals` for vacancy alerts (§5.8); it treats every `source` as a normal count change.
 [REC] This table is the authoritative history of counts. `audit_log` does not duplicate it; the audit search (FR-ADM-007) reads both through the view `audit_trail_v` (§7.2).
 
 #### `followups` [REQ FR-ADM-002]
@@ -1005,10 +1070,13 @@ Indexes: `ix_ve_case_id`; `ix_ve_file_id`. [REC] The national ID **number** is n
 | cancelled_by | uuid | Y | | FK → `auth_users(id)`. Null when the system cancelled (Fully let). |
 | cancelled_at | timestamptz | Y | | |
 | cancel_reason | text | Y | | `'client'`, `'maintainer'`, `'client_declined_counter'`, `'fully_let'`, `'space_type_removed'`, `'expired'` |
+| session_id | uuid | Y | | **Release 2.** FK → `viewing_sessions(id)`, `ix_vr_session`. Set for a booking made into a viewing session; such a request is created already `accepted` and can only be cancelled (409 `SESSION_BOOKING` on accept, counter or decline). |
+| reminder_sent_at | timestamptz | Y | | **Release 2.** The 3-hour reminder (N-53) is sent once, claimed with `UPDATE ... WHERE reminder_sent_at IS NULL RETURNING` |
 | created_at, updated_at | timestamptz | N | `now()` | |
 
 Agreed time when `accepted` = `COALESCE(counter_for, requested_for)`.
 Constraints: `ck_vr_counter` `status <> 'counter_proposed' OR counter_for IS NOT NULL`; `ck_vr_responded` `status NOT IN ('accepted','declined','counter_proposed') OR (responded_by IS NOT NULL AND responded_at IS NOT NULL)`; `ck_vr_cancelled` `(status = 'cancelled' AND cancelled_at IS NOT NULL AND cancel_reason IS NOT NULL) OR (status <> 'cancelled' AND cancelled_at IS NULL AND cancel_reason IS NULL)`; value sets `ck_vr_status`, `ck_vr_cancel_reason`.
+Release 2 adds `ux_vr_session_client` `UNIQUE (session_id, client_id) WHERE session_id IS NOT NULL AND status IN ('requested','accepted','counter_proposed')`.
 Indexes: `ix_vr_open_by_space_type` `(space_type_id) WHERE status IN ('requested','accepted','counter_proposed')` (cancel on Fully let); `ix_vr_client_time` `(client_id, created_at DESC)`; FK indexes on `responded_by`, `cancelled_by`.
 Viewing requests are standalone: there was never an enquiry link, and the `enquiries` and `enquiry_messages` tables were dropped on 2026-12-17 (migration `20261218100022_remove_in_app_messaging`; owner decision: no in-app messaging). [Q-D9 closed]
 
@@ -1019,7 +1087,8 @@ Viewing requests are standalone: there was never an enquiry link, and the `enqui
 | building_id | uuid | Y | | FK → `buildings(id)` |
 | space_type_id | uuid | Y | | FK → `space_types(id)` |
 | client_id | uuid | N | | FK → `auth_users(id)` |
-| reason | text | N | | `'unavailable'`, `'inaccurate'`, `'suspicious'` |
+| review_id | uuid | Y | | **Release 2.** FK → `building_reviews(id)`, `ix_reports_review_id`. A hunter, or the lister, reports a review through the same queue. |
+| reason | text | N | | `'unavailable'`, `'inaccurate'`, `'suspicious'`, and since release 2 `'abusive'`, `'fake'`, `'personal_info'` (`ck_reports_reason`) |
 | comment | text | Y | | `CHECK (length(comment) <= 2000)`. Private to maintainers and Admin (OQ-50 default). |
 | status | text | N | `'open'` | `'open'`, `'actioned'`, `'dismissed'` |
 | resolved_by | uuid | Y | | FK → `auth_users(id)` |
@@ -1027,7 +1096,7 @@ Viewing requests are standalone: there was never an enquiry link, and the `enqui
 | resolution_note | text | Y | | |
 | created_at | timestamptz | N | `now()` | |
 
-Constraints: `ck_reports_target` `num_nonnulls(building_id, space_type_id) = 1`; `ck_reports_resolved` `(status = 'open' AND resolved_at IS NULL AND resolved_by IS NULL) OR (status IN ('actioned','dismissed') AND resolved_at IS NOT NULL AND resolved_by IS NOT NULL)`; `ux_reports_open_building` `UNIQUE (client_id, building_id) WHERE status = 'open' AND building_id IS NOT NULL`; `ux_reports_open_space_type` `UNIQUE (client_id, space_type_id) WHERE status = 'open' AND space_type_id IS NOT NULL` (repeat report counted once, FR-AVL-010).
+Constraints: `ck_reports_target` `num_nonnulls(building_id, space_type_id, review_id) = 1` (release 2 added `review_id`); `ck_reports_resolved` `(status = 'open' AND resolved_at IS NULL AND resolved_by IS NULL) OR (status IN ('actioned','dismissed') AND resolved_at IS NOT NULL AND resolved_by IS NOT NULL)`; `ux_reports_open_building` `UNIQUE (client_id, building_id) WHERE status = 'open' AND building_id IS NOT NULL`; `ux_reports_open_space_type` `UNIQUE (client_id, space_type_id) WHERE status = 'open' AND space_type_id IS NOT NULL`; `ux_reports_open_review` `UNIQUE (client_id, review_id) WHERE status = 'open' AND review_id IS NOT NULL` (repeat report counted once, FR-AVL-010).
 Indexes: `ix_reports_open_queue` `(created_at) WHERE status = 'open'`; `ix_reports_building_id`; `ix_reports_space_type_id`; `ix_reports_resolved_by`; RPT-M08 reads `(created_at, reason)`.
 
 #### `contact_events` [REQ FR-ENQ-004, RPT-M06]
@@ -1048,7 +1117,7 @@ The in-app notification, which always exists, independent of external delivery.
 |---|---|---|---|---|
 | id | uuid | N | `app_uuidv7()` | **PK** |
 | user_id | uuid | N | | FK → `auth_users(id)` |
-| event_code | text | N | | `ck_notif_event`: `CHECK (event_code ~ '^N-(0[1-9]\|1[0-4])$')` (N-01 to N-14) |
+| event_code | text | N | | `ck_notif_event`: `CHECK (event_code ~ '^N-[0-9]{2}$')` (N-01 to N-99; widened once from N-01 to N-14 by release 2, migration `20261219080029`; allocation of codes by area is in `release2/00-reconciliation.md` §3) |
 | payload | jsonb | N | `'{}'` | Identifiers needed to render the message (building, space types). Holds ids only, **no personal data** (a combined BR-010 reminder lists several space-type ids). |
 | read_at | timestamptz | Y | | |
 | created_at | timestamptz | N | `now()` | |
@@ -1112,6 +1181,8 @@ Columns: `id` (uuid, **PK**, `app_uuidv7()`), `provider_id` (FK, `ON DELETE CASC
 | language | text | N | `'any'` | `'en'`, `'sw'`, `'any'` |
 | starts_on, ends_on | date | Y | | |
 | status | text | N | `'draft'` | `'draft'`, `'active'`, `'paused'`, `'ended'` |
+| monthly_price_kes | integer | N | `0` | **Release 2.** Agreed price, recorded only (BR-026); `>= 0` (`ck_ac_price`) |
+| billing_reference, notes, status_reason | text | Y | | **Release 2.** Offline invoice or M-Pesa code, free notes, and the reason for a pause or end. A renewal is an audited change of `ends_on`. |
 | created_by | uuid | N | | FK → `auth_users(id)` |
 | created_at, updated_at | timestamptz | N | `now()` | |
 
@@ -1127,10 +1198,11 @@ Indexes: `ix_ac_slot_active` `(slot_id, starts_on, ends_on) WHERE status = 'acti
 | id | uuid | N | `app_uuidv7()` | **PK** |
 | campaign_id | uuid | Y | | FK → `ad_campaigns(id)` |
 | provider_id | uuid | Y | | FK → `service_providers(id)` |
+| placement_id | uuid | Y | | **Release 2.** FK → `featured_placements(id)`, `ix_adm_placement` |
 | metric_date | date | N | | |
 | impressions, clicks, phone_taps | integer | N | `0` | `>= 0` each. `phone_taps` applies to providers; zero for banners. |
 
-Constraints: `ck_adm_subject` `num_nonnulls(campaign_id, provider_id) = 1`; `ux_adm_campaign_day` `UNIQUE (campaign_id, metric_date) WHERE campaign_id IS NOT NULL`; `ux_adm_provider_day` `UNIQUE (provider_id, metric_date) WHERE provider_id IS NOT NULL`. Counting uses `INSERT … ON CONFLICT (…) DO UPDATE SET impressions = ad_daily_metrics.impressions + EXCLUDED.impressions`.
+Constraints: `ck_adm_subject` `num_nonnulls(campaign_id, provider_id, placement_id) = 1` (release 2 added `placement_id`); `ux_adm_placement_day` `UNIQUE (placement_id, metric_date) WHERE placement_id IS NOT NULL`; `ux_adm_campaign_day` `UNIQUE (campaign_id, metric_date) WHERE campaign_id IS NOT NULL`; `ux_adm_provider_day` `UNIQUE (provider_id, metric_date) WHERE provider_id IS NOT NULL`. Counting uses `INSERT … ON CONFLICT (…) DO UPDATE SET impressions = ad_daily_metrics.impressions + EXCLUDED.impressions`.
 Indexes: the two unique indexes cover subject-and-period reports.
 
 ### 5.7 Audit and metrics
@@ -1168,6 +1240,386 @@ Point-in-time freshness cannot be reconstructed cheaply from current state, so a
 | created_at | timestamptz | N | `now()` | |
 
 Constraints: a unique **expression index** `ux_snapshots_key` on `(snapshot_date, metric_code, COALESCE(area_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(category_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(management_type, ''))`. Weekly history is filterable by area, category and management type (FR-RPT-001); the lister filter applies to live metrics only (ASM-15, review R-19). Foreign-key indexes: `ix_snapshots_area_id`, `ix_snapshots_category_id`.
+
+### 5.8 Release 2 [REQ SRS §6.12 to §6.19; decisions D-34 to D-41; designs in `Documentation/architecture/release2/`]
+
+Built on 2026-12-17 and 2026-12-18 in 18 migrations (`20261219080029` to `20261219180061`, in the order of `release2/00-reconciliation.md` §4.1). They add 27 tables, two views and five triggers, and change ten existing tables (§5.1 to §5.6 carry a "Release 2" note where a table changed). Conventions are unchanged: `app_uuidv7()` keys, `timestamptz`, text plus named `CHECK`, `RESTRICT` foreign keys, every foreign key indexed, no application `DELETE` (status columns instead). Two differences from the rest of the schema:
+
+- **Money is whole KES in `integer` columns** (`*_kes`), not `numeric(14,2)`. Daraja takes whole shillings only, and every release 2 price, refund and pay rate is a whole number (DD-09).
+- **The notification check was widened once**, in `20261219080029` (`ck_notif_event` is now `^N-[0-9]{2}$`, N-01 to N-99). No other migration touches it. Codes by area are in `release2/00-reconciliation.md` §3 (N-20 to N-24 payments, N-30 to N-44 assisted search and earnings, N-50 to N-53 engagement, N-70 storage).
+
+Foreign-key policy: every new foreign key has a plain index, so the nine accepted exceptions of §7.3 are unchanged. Four references are deliberately **not** foreign keys, each for a stated reason: `assisted_search_agreements.terms_id`, `assisted_search_charges.charge_id` and `vacancy_signals.availability_event_id` (a target of an append-only table cannot be refused `TRUNCATE` by the T2 trigger, because PostgreSQL errors first on the foreign key), and `earning_entries.source_id` (polymorphic).
+
+#### Payments [REQ FR-PAY-001 to FR-PAY-008; D-39]
+
+##### `payment_charges`
+One row per M-Pesa STK push. Created `pending` before the provider is called, so a fast callback always finds it.
+
+| Column | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| id | uuid | N | `app_uuidv7()` | **PK** |
+| user_id | uuid | N | | FK → `auth_users(id)`. The payer. |
+| purpose | text | N | | `'pass'` or `'assisted_search'` (`ck_pc_purpose`) |
+| reference_id | uuid | N | | What the charge is for: the buyer's user id for a pass, the search id for an assisted search |
+| amount_kes | integer | N | | `BETWEEN 1 AND 150000` (`ck_pc_amount`), whole shillings |
+| msisdn | text | N | | `+254` then `7` or `1` then 8 digits, or the literal `erased` after account erasure (`ck_pc_msisdn`) |
+| provider | text | N | | `'daraja'` or `'fake'` (`ck_pc_provider`). Production boot refuses `fake`. |
+| status | text | N | `'pending'` | `'pending'`, `'succeeded'`, `'failed'`, `'expired'`. Moves `pending` to a final state, plus `expired` to `succeeded` when real money arrives late. |
+| merchant_request_id, checkout_request_id | text | Y | | Daraja identifiers. A charge whose initiation timed out has no checkout id. |
+| mpesa_receipt | text | Y | | Set by the callback or a statement; null when only the status query settled it |
+| failure_code, failure_desc | text | Y | | `failure_code` required when `failed` (`ck_pc_failed`) |
+| paid_at, settled_at, callback_at, last_queried_at | timestamptz | Y | | `settled_at` required when `succeeded` (`ck_pc_succeeded`) |
+| query_count | integer | N | `0` | STK status queries made |
+| created_at, updated_at | timestamptz | N | `now()` | |
+
+Indexes: `ux_pc_checkout` `UNIQUE (checkout_request_id) WHERE checkout_request_id IS NOT NULL`; `ux_pc_receipt` `UNIQUE (mpesa_receipt) WHERE mpesa_receipt IS NOT NULL`; **`ux_pc_one_pending` `UNIQUE (user_id, purpose, reference_id) WHERE status = 'pending'`** (a double tap cannot create two charges); `ix_pc_pending_sweep` `(created_at) WHERE status = 'pending'` (the settle job); `ix_pc_user_time` `(user_id, created_at, id)`; `ix_pc_purpose_ref` `(purpose, reference_id)`.
+Settlement is a compare-and-swap `UPDATE ... WHERE status IN ('pending','expired') RETURNING`, and the purpose handler (`onSucceeded`) runs in the same transaction only when a row came back, so a replayed callback, a second process or the sweeper cannot grant twice (TX-16).
+
+##### `payment_events` append-only
+Every provider interaction: initiation, callback, status query, sweep. Phone numbers are masked **when the event is written** (erasure never updates events).
+
+| Column | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| id | uuid | N | `app_uuidv7()` | **PK** |
+| charge_id | uuid | Y | | FK → `payment_charges(id)`. Null for a callback that matched no charge. |
+| kind | text | N | | `'initiate'`, `'callback'`, `'query'`, `'sweep'` |
+| checkout_request_id | text | Y | | |
+| result_code | integer | Y | | Provider result code |
+| payload | jsonb | N | `'{}'` | Phone masked |
+| outcome | text | N | | `'applied'`, `'duplicate'`, `'amount_mismatch'`, `'unknown_charge'`, `'rejected'`, `'late_success'`, `'verify_failed'` |
+| source_ip | inet | Y | | |
+| created_at | timestamptz | N | `now()` | |
+
+Update, delete and truncate forbidden (T2). Indexes: `ix_pe_charge_time` `(charge_id, created_at)`; `ix_pe_checkout` `(checkout_request_id)`.
+
+##### `payment_refunds`
+Refunds are **recorded**, not sent (D-39): the Admin pays from the M-Pesa portal and enters the reference. The service locks the charge `FOR UPDATE` and keeps the sum of refunds at or below the charge amount.
+
+| Column | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| id | uuid | N | `app_uuidv7()` | **PK** |
+| charge_id | uuid | N | | FK → `payment_charges(id)`, indexed |
+| amount_kes | integer | N | | `> 0` |
+| reason | text | N | | 3 to 500 characters after trimming |
+| status | text | N | `'recorded'` | `'recorded'`, `'paid_out'` |
+| payout_reference | text | Y | | |
+| requested_by | uuid | N | | FK → `auth_users(id)` |
+| paid_out_by | uuid | Y | | FK → `auth_users(id)` |
+| paid_out_at | timestamptz | Y | | |
+| created_at, updated_at | timestamptz | N | `now()` | |
+
+Constraint `ck_pr_paid_out`: `paid_out` needs `payout_reference`, `paid_out_by` and `paid_out_at`. Full refund of a pass charge revokes that pass (service).
+
+##### `v_payment_ledger` (view)
+`UNION ALL` of every `succeeded` charge (`+amount_kes`, `occurred_at = settled_at`) and every refund (`-amount_kes`, `occurred_at = created_at`), with `entry_id`, `kind` (`'charge'`, `'refund'`), `charge_id`, `user_id`, `purpose`. The admin summary and reconciliation read it.
+
+##### `payment_reconciliation_runs` append-only
+One row per run: the daily invariant job (`run_by` null, `kind = 'invariants'`) or an Admin uploading the M-Pesa portal statement CSV (`kind = 'statement'`).
+
+Columns: `id` (**PK**), `run_by` (FK → `auth_users(id)`, null = the job), `kind` (`'invariants'`, `'statement'`), `period_from`, `period_to` (timestamptz, null), `statement_rows` (integer, `0`), `matched` (integer, `0`), `summary` (jsonb, `'{}'`: missing in ledger, missing in statement, amount mismatch, anomalies), `created_at`. `ck_prr_counts` `statement_rows >= 0 AND matched >= 0 AND matched <= statement_rows`. Indexes `ix_prr_run_by`, `ix_prr_time` `(created_at, id)`.
+
+#### The House Hunter Pass [REQ FR-PAS-001 to FR-PAS-006; D-34]
+
+##### `passes`
+| Column | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| id | uuid | N | `app_uuidv7()` | **PK** |
+| user_id | uuid | N | | FK → `auth_users(id)`; plain index `ix_passes_user` |
+| charge_id | uuid | Y | | FK → `payment_charges(id)`, **UQ** (`ux_passes_charge`) |
+| source | text | N | | `'payment'` or `'admin_grant'` |
+| starts_at, expires_at | timestamptz | N | | `expires_at > starts_at` (`ck_passes_window`) |
+| revoked_at | timestamptz | Y | | |
+| revoked_reason | text | Y | | Set together with `revoked_at` (`ck_passes_revoked`) |
+| revoked_by, granted_by | uuid | Y | | FK → `auth_users(id)`. `admin_grant` requires `granted_by` (`ck_passes_granted`). |
+| created_at, updated_at | timestamptz | N | `now()` | |
+
+Constraint `ck_passes_charge`: `(source = 'payment') = (charge_id IS NOT NULL)`. Active means `revoked_at IS NULL AND starts_at <= now() < expires_at`. A purchase while a pass runs **extends** it: `starts_at` is the later of the settlement time and the latest `expires_at` of the user's non-revoked passes, serialised by `pg_advisory_xact_lock(hashtext('pass:' || user_id))`; refused with 409 `PASS_ALREADY_ACTIVE` when more than one period remains. Index `ix_passes_user_active` `(user_id, expires_at DESC) WHERE revoked_at IS NULL`, `ix_passes_revoked_by`, `ix_passes_granted_by`.
+`settings` rows seeded by the migration: `pass_price_kes` 200 (1 to 150,000) and `pass_duration_days` 14 (1 to 365). Whether the pass is demanded at all is **not** in the database: it is the environment switch `PASS_REQUIRED` (default off), read per call (D-34).
+
+##### Search indexes (migration `20261219090032`)
+`ix_space_types_building_live` `(building_id) INCLUDE (category_id, currency_id, rent_amount) WHERE removed_at IS NULL` serves the free search mode's lateral by index-only scan. It deliberately omits `vacant_count` and `last_confirmed_at`, so a confirmation still updates the row HOT. `ix_buildings_published_listed` `(published_at DESC, id DESC) WHERE status = 'published'` serves the free default sort `listed`.
+
+#### Assisted search [REQ FR-ASS-001 to FR-ASS-010; D-37]
+
+All of these sit behind `ASSISTED_SEARCH_ENABLED` in the API; the tables exist either way.
+
+##### `assisted_agents`
+Capacity of the Azkeja agents (`profiles.agent_type = 'agent'`, checked by the service) who work assisted searches. Columns: `id`, `user_id` (FK, **UQ** `ux_assisted_agents_user`), `is_active` (`true`), `max_open` (smallint, `1 to 50`), `weekly_minutes_cap` (integer, `60 to 6000`), `created_at`, `updated_at`. Created by an Admin; defaults come from `settings` `assisted_default_max_open` and `assisted_default_weekly_minutes`.
+
+##### `assisted_search_terms` append-only
+Versioned terms. A hunter must send the `termsId` they were shown; a newer version answers 409 `TERMS_OUTDATED`.
+
+Columns: `id`, `version` (text, **UQ** `ux_terms_version`, 1 to 40), `price_kes`, `refund_kes` (integers), `max_viewings` (smallint, 1 to 20), `window_days` (smallint, 1 to 60), `body_en`, `body_sw` (text), `effective_at` (`now()`), `published_by` (FK → `auth_users(id)`, null), `created_at`. `ck_ast_amounts`: `price_kes > 0 AND refund_kes > 0 AND refund_kes < price_kes`. Indexes `ix_ast_published_by`, `ix_ast_effective`.
+
+##### `assisted_searches`
+| Column | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| id | uuid | N | `app_uuidv7()` | **PK** |
+| client_id | uuid | N | | FK → `auth_users(id)`. The hunter. |
+| status | text | N | `'draft'` | `'draft'`, `'awaiting_payment'`, `'paid'`, `'assigned'`, `'searching'`, `'viewings_arranged'`, `'refund_pending'`, `'completed'`, `'refunded'`, `'cancelled'` (`ck_as_status`) |
+| area_id | uuid | N | | FK → `areas(id)` |
+| budget_kes | integer | N | | `1,000 to 100,000,000` |
+| space_category_id | uuid | N | | FK → `space_categories(id)` |
+| move_in_date | date | N | | |
+| notes | text | Y | | At most 1,000 characters |
+| agent_id | uuid | Y | | FK → `auth_users(id)`. The assigned Azkeja agent. |
+| paid_at, assigned_at, due_at, started_at | timestamptz | Y | | `due_at` = first `assigned_at` plus `window_days`; set together with `assigned_at` (`ck_as_due`). A reassignment does not extend it. |
+| outcome | text | Y | | `'found'` or `'nothing_found'` |
+| outcome_summary | text | Y | | |
+| outcome_at, closed_at | timestamptz | Y | | |
+| refund_kes | integer | Y | | Set together with `refund_id` (`ck_as_refund`) |
+| refund_id | uuid | Y | | FK → `payment_refunds(id)` |
+| refunded_at, disputed_at | timestamptz | Y | | |
+| dispute_reason, cancel_reason | text | Y | | `cancelled` needs `cancel_reason` and `closed_at` (`ck_as_cancelled`) |
+| cancelled_by | uuid | Y | | FK → `auth_users(id)` |
+| created_at, updated_at | timestamptz | N | `now()` | |
+
+Constraints: `ck_as_assigned` (`agent_id` and `assigned_at` set for every status from `assigned` on; a `cancelled` row may never have been assigned). **`ux_as_one_open_per_client`** `UNIQUE (client_id) WHERE status NOT IN ('completed','refunded','cancelled')`: one open search per hunter. Indexes: `ix_as_queue` `(status, created_at)`; `ix_as_agent_open` `(agent_id) WHERE status IN ('assigned','searching','viewings_arranged','refund_pending')`; plain FK indexes `ix_as_client`, `ix_as_agent`, `ix_as_area`, `ix_as_space_category`, `ix_as_cancelled_by`, `ix_as_refund`.
+Trigger **T9** (below) freezes the requirement columns after `draft` and allows only the legal status transitions: `draft` to `awaiting_payment` or `cancelled`; `awaiting_payment` to `paid` or `cancelled`; `paid` to `assigned` or `cancelled`; `assigned` to `searching` or `cancelled`; `searching` to `viewings_arranged`, `completed`, `refund_pending` or `cancelled`; `viewings_arranged` to `completed`, `refund_pending` or `cancelled`; `refund_pending` to `refunded` or back to `searching`; `completed` to `refunded`. Every transition is one `UPDATE ... WHERE id = $1 AND status IN (expected)`; zero rows is 409 `ASSISTED_STATE_CHANGED`.
+
+##### `assisted_search_agreements` append-only
+A frozen snapshot written in the same transaction that creates the charge (accept-and-pay). It is the evidence in a dispute.
+
+Columns: `id`, `search_id` (FK, **UQ** `ux_asa_search`, 1:1), `terms_id` (uuid, **no foreign key**), `client_id` (FK), `lang` (`'en'`, `'sw'`), `area_id` (FK), `area_name` (text, copied), `budget_kes`, `space_category_id` (FK), `move_in_date`, `notes`, `price_kes`, `refund_kes`, `retained_kes`, `max_viewings`, `window_days`, `accepted_at` (`now()`), `created_at`. `ck_asa_money`: `retained_kes = price_kes - refund_kes AND retained_kes > 0`. Indexes `ix_asa_terms`, `ix_asa_client`, `ix_asa_area`, `ix_asa_space_category`.
+
+##### `assisted_search_charges`
+Links a search to its payment charge. Columns: `id`, `charge_id` (uuid, **UQ** `ux_asc_charge`, **no foreign key**: the payments module owns `payment_charges`), `search_id` (FK), `applied_at` (null = orphan), `created_at`. A late success on a search that is no longer `awaiting_payment` leaves `applied_at` null and alerts the Admins (N-36 `orphan_payment`). Indexes `ix_asc_search`, `ix_asc_orphans` `(created_at) WHERE applied_at IS NULL`.
+
+##### `assisted_search_candidates`
+| Column | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| id | uuid | N | `app_uuidv7()` | **PK** |
+| search_id | uuid | N | | FK → `assisted_searches(id)` |
+| kind | text | N | | `'listed'` or `'unlisted'` |
+| space_type_id | uuid | Y | | FK → `space_types(id)`. Listed candidates only. |
+| title, address_text, description | text | Y | | Unlisted candidates |
+| rent_kes | integer | Y | | `> 0` |
+| landlord_name, landlord_phone | text | Y | | Agent and Admin only, never returned to the hunter; cleared when the search closes (§10.6) |
+| agent_checked_at, agent_checked_note | timestamptz, text | Y | | The agent saw the unit |
+| shared_at | timestamptz | Y | | When the hunter was shown it |
+| landlord_permission | text | N | `'not_asked'` | `'not_asked'`, `'granted'`, `'refused'` |
+| permission_file_id | uuid | Y | | FK → `files(id)`, a restricted file |
+| promoted_building_id | uuid | Y | | FK → `buildings(id)` |
+| created_at, updated_at | timestamptz | N | `now()` | |
+
+Constraints: `ck_cand_kind` (listed needs `space_type_id`; unlisted needs none and needs `title`, `address_text`, `rent_kes`); **`ck_cand_shared`** (an unlisted candidate is shared only after the agent checked it: `agent_checked_at <= shared_at`); `ck_cand_promote` (promotion to a listing needs permission `granted` and a permission file). `ux_cand_listed` `UNIQUE (search_id, space_type_id) WHERE space_type_id IS NOT NULL`. FK indexes `ix_asc_cand_search`, `ix_asc_cand_space_type`, `ix_asc_cand_file`, `ix_asc_cand_building`.
+
+##### `assisted_search_viewings`
+Columns: `id`, `search_id` (FK), `candidate_id` (FK), `scheduled_for` (timestamptz), `status` (`'scheduled'`, `'done'`, `'no_show'`, `'cancelled_by_hunter'`, `'cancelled_by_agent'`), `arranged_by` (FK → `auth_users(id)`), `created_at`, `updated_at`. The limit (`max_viewings`, not counting `cancelled_by_agent`) is enforced by the service under the search row lock. Indexes `ix_asv_search`, `ix_asv_candidate`, `ix_asv_arranged_by`.
+
+##### `assisted_search_time_entries`
+Columns: `id`, `search_id` (FK), `agent_id` (FK → `auth_users(id)`), `worked_on` (date), `minutes` (integer, 1 to 600), `note` (at most 500), `created_at`. Indexes `ix_aste_search`, `ix_aste_agent_day` `(agent_id, worked_on)` (weekly capacity). A nothing-found outcome needs at least one entry (service).
+
+#### Earnings [REQ FR-ERN-001 to FR-ERN-006; D-40]
+
+##### `earning_entries` append-only
+A signed ledger. An earning is a positive row; a reversal is a negative row that points at the original; only an `adjustment` may go either way.
+
+| Column | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| id | uuid | N | `app_uuidv7()` | **PK** |
+| user_id | uuid | N | | FK → `auth_users(id)`. The agent or caretaker. |
+| kind | text | N | | `'weekly_verification'`, `'building_approved'`, `'assisted_search'`, `'caretaker_vacancy_report'`, `'adjustment'` |
+| amount_kes | integer | N | | Signed, `<> 0` (`ck_ee_amount`) |
+| source_type, source_id | text, uuid | Y | | What earned it. Required unless `adjustment` (`ck_ee_source`). **No foreign key** (polymorphic). |
+| building_id | uuid | Y | | FK → `buildings(id)` |
+| reversal_of | uuid | Y | | FK → `earning_entries(id)`, self |
+| note | text | Y | | An `adjustment` needs a note of at least 3 characters (`ck_ee_adjustment_note`) |
+| created_by | uuid | Y | | FK → `auth_users(id)`. Null = system. |
+| created_at | timestamptz | N | `now()` | |
+
+Constraints: `ck_ee_sign` `kind = 'adjustment' OR ((reversal_of IS NULL) = (amount_kes > 0))`. **`ux_ee_source`** `UNIQUE (kind, source_id) WHERE reversal_of IS NULL AND kind <> 'adjustment'` makes `recordEarning` idempotent (`ON CONFLICT DO NOTHING`): a retry or a repeated job never pays twice. `ux_ee_reversal_of` `UNIQUE (reversal_of) WHERE reversal_of IS NOT NULL` allows one reversal per entry. Indexes `ix_ee_user_time` `(user_id, created_at, id)`, `ix_ee_building`, `ix_ee_created_by`, `ix_ee_reversal_of` (plain, for the foreign key). Rates are read from `settings` when the entry is created and stored on the row (`earn_visit_kes` 50, `earn_building_kes` 100, `earn_assisted_kes` 600, `earn_tip_kes` 100).
+
+##### `earning_payouts`
+A recorded payout. **Nothing here moves money** (D-40): the Admin pays from the M-Pesa portal and records the receipt.
+
+Columns: `id`, `user_id` (FK), `amount_kes` (`> 0`), `msisdn` (text, copied from `profiles.phone` by the server; E.164, or `erased`), `mpesa_receipt` (text, **UQ** `ux_ep_receipt`, 6 to 30 characters), `paid_at` (timestamptz, M-Pesa time), `period_from`, `period_to` (dates, `from <= to`), `note`, `recorded_by` (FK), `voided_at`, `voided_by` (FK), `void_reason` (all three or none, `ck_ep_void`), `created_at`, `updated_at`. Never deleted: a void is a second recorded decision. Trigger **T10** allows only the void (once) and the erasure mask of `msisdn`. A payout above the balance is refused by the service under a per-user advisory lock (409 `PAYOUT_EXCEEDS_BALANCE`). Indexes `ix_ep_user_time` `(user_id, created_at, id)`, `ix_ep_recorded_by`, `ix_ep_voided_by`.
+
+##### `earning_balances_v` (view)
+Per user with any entry or payout: `earned_kes` (sum of positive entries), `reversed_kes` (sum of negative entries, as a positive number), `paid_kes` (non-voided payouts), `balance_kes = earned - reversed - paid`.
+
+#### Weekly verification visits and caretaker reports [REQ FR-VIS-001 to FR-VIS-007, FR-CTR-001 to FR-CTR-005; D-38]
+
+##### `building_visits`
+A visit is a bulk vacancy confirmation of every live space type of one building, by an Azkeja agent, with a photo. The time is the server's; **no client time and no location is accepted, read or stored** (D-38).
+
+| Column | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| id | uuid | N | `app_uuidv7()` | **PK** |
+| building_id | uuid | N | | FK → `buildings(id)` |
+| agent_id | uuid | N | | FK → `auth_users(id)` |
+| visited_at | timestamptz | N | `now()` | Server time only |
+| visit_week | date | N | generated | `GENERATED ALWAYS AS (Monday of the Africa/Nairobi week of visited_at) STORED` |
+| photo_file_id | uuid | N | | FK → `files(id)`, **UQ** (`ux_visit_photo`): one photo, one visit. A restricted file uploaded at most `visit_photo_max_age_minutes` (60) before. |
+| note | text | Y | | At most 500 |
+| confirmed_types, changed_types | smallint | N | | Counts for the report |
+| status | text | N | `'recorded'` | `'recorded'` or `'rejected'` (`ck_visit_reject`: rejected needs `rejected_by`, `rejected_at`, `rejected_reason`) |
+| rejected_by, rejected_at, rejected_reason | uuid, timestamptz, text | Y | | |
+| spot_result | text | Y | | `'ok'` or `'failed'`, with `spot_by` and `spot_at` (`ck_visit_spot`) |
+| spot_by, spot_at, spot_note | uuid, timestamptz, text | Y | | Spot check by an Admin |
+| created_at, updated_at | timestamptz | N | `now()` | |
+
+**`ux_visit_week`** `UNIQUE (building_id, visit_week) WHERE status = 'recorded'`: one recorded visit per building and Nairobi week; a rejected visit frees the week. Indexes `ix_visit_building_time` `(building_id, visited_at DESC)`, `ix_visit_agent_time` `(agent_id, visited_at)`, `ix_visit_rejected_by`, `ix_visit_spot_by`. A visit writes `availability_events` with `source = 'agent_visit'` for every live space type (a count of 0 correctly closes demand), then `recordEarning(weekly_verification)`. Rejecting a visit or failing its spot check reverses the earning and frees the week; the counts it applied stay.
+
+##### `agent_building_assignments`
+Which agent is due to visit which building. For reminders and the coverage report only; any agent may record a visit and is paid for it. Columns: `id`, `building_id`, `agent_id`, `assigned_by` (FKs), `ended_at`, `created_at`, `updated_at`. **`ux_aba_active`** `UNIQUE (building_id) WHERE ended_at IS NULL`. Indexes `ix_aba_building`, `ix_aba_agent`, `ix_aba_assigned_by`.
+
+##### `building_reward_consents`
+The landlord's consent, recorded by an agent, that a caretaker may be rewarded for vacancy reports at this building (BRD BR8). Columns: `id`, `building_id` (FK), `agreed_at`, `recorded_by` (FK), `evidence_file_id` (FK → `files(id)`, restricted, optional), `revoked_at`, `revoked_by` (both or neither, `ck_brc_revoked`), `created_at`, `updated_at`. **`ux_brc_active`** `UNIQUE (building_id) WHERE revoked_at IS NULL`. Indexes `ix_brc_building`, `ix_brc_recorded_by`, `ix_brc_evidence`, `ix_brc_revoked_by`. There is no revoke reason column; the revoke is audited.
+
+##### `caretaker_vacancy_reports`
+A caretaker's report that a space type now has vacancies. The count change is applied at once (source `caretaker_report`, as a maintainer can already do); the reward waits for an agent's decision. A rejected report does not revert the count.
+
+Columns: `id`, `space_type_id`, `building_id`, `reporter_id` (FKs), `old_count`, `new_count` (`>= 0`), `note` (at most 500), `reward_eligible` (`false`: old 0, new above 0, and no rewarded report for that space type within `tip_cooldown_days`), `status` (`'submitted'`, `'confirmed'`, `'rejected'`), `decided_by` (FK), `decided_at`, `decision_note`, `landlord_notified_at`, `created_at`, `updated_at`. `ck_cvr_decided`: `(status = 'submitted') = (decided_by IS NULL AND decided_at IS NULL)`. Indexes `ix_cvr_queue` `(created_at) WHERE status = 'submitted'`, `ix_cvr_space_type` `(space_type_id, created_at)`, `ix_cvr_building`, `ix_cvr_reporter` `(reporter_id, created_at)`, `ix_cvr_decided_by`.
+
+#### Viewing queue [REQ FR-VQ-001 to FR-VQ-008]
+
+##### `viewing_sessions`
+A window in which a building holds viewings in slots. Publishing a window is the maintainer's pre-approval of its bookings.
+
+Columns: `id`, `building_id` (FK), `starts_at`, `ends_at` (`ends_at > starts_at` and at most 8 hours later, `ck_vsess_window`), `slot_minutes` (smallint, `15`, 5 to 120), `capacity_per_slot` (smallint, `2`, 1 to 10), `priority_enabled` (`false`, copied from `buildings.viewing_priority_agreed` at creation so a later change cannot reorder people already waiting), `status` (`'open'`, `'cancelled'`; `cancelled_at` set exactly when cancelled), `created_by` (FK), `created_at`, `updated_at`. Indexes `ix_vsess_building_start` `(building_id, starts_at)`, `ix_vsess_open` `(building_id, starts_at) WHERE status = 'open'`, `ix_vsess_created_by`.
+
+##### `viewing_queue_entries`
+Booked hunters and walk-ins share one queue. **Queue order is a pure function computed on read and never stored.**
+
+| Column | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| id | uuid | N | `app_uuidv7()` | **PK** |
+| session_id | uuid | N | | FK → `viewing_sessions(id)` |
+| kind | text | N | | `'booking'` or `'walk_in'` |
+| viewing_request_id | uuid | Y | | FK → `viewing_requests(id)`, **UQ** (`ux_vqe_request`). Bookings only. |
+| walk_in_label | text | Y | | 1 to 40 characters: a first name or "Hunter 3", never a phone or e-mail (the service rejects phone-like and e-mail-like text). Walk-ins only. |
+| space_type_id | uuid | Y | | FK → `space_types(id)` |
+| status | text | N | `'waiting'` | `'waiting'`, `'called'`, `'viewed'`, `'no_show'`, `'cancelled'` |
+| arrived_at, called_at, finished_at | timestamptz | Y | | `ck_vqe_times`: `called` needs `called_at`; `viewed`, `no_show`, `cancelled` need `finished_at`; `waiting` and `called` have none |
+| recorded_by | uuid | N | | FK → `auth_users(id)`. The maintainer. |
+| created_at, updated_at | timestamptz | N | `now()` | |
+
+`ck_vqe_shape`: a booking has a request and no label; a walk-in has a label, no request and `arrived_at`. Indexes `ix_vqe_session_status` `(session_id, status)`, `ix_vqe_space_type`, `ix_vqe_recorded_by`.
+
+##### Changes to existing tables
+- `buildings`: `viewing_priority_agreed boolean NOT NULL DEFAULT false` and `viewing_priority_agreed_at timestamptz`. Set by a maintainer or an Admin (an agent records the landlord's consent), audited.
+- `viewing_requests`: `session_id uuid` (FK → `viewing_sessions(id)`, `ix_vr_session`) and `reminder_sent_at timestamptz`. A booking is a normal request, already `accepted`, with `session_id` set; `requested_for` is the slot start. **`ux_vr_session_client`** `UNIQUE (session_id, client_id) WHERE session_id IS NOT NULL AND status IN ('requested','accepted','counter_proposed')`: one live booking per hunter and session.
+- `settings` seeded by the migration: `viewing_arrival_grace_min` 15, `viewing_noshow_limit` 3, `viewing_noshow_block_days` 14, `viewing_max_upcoming` 3, `viewing_priority_streak` 3.
+
+#### Vacancy alerts [REQ FR-ALR-001 to FR-ALR-007]
+
+##### `vacancy_alerts`
+| Column | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| id | uuid | N | `app_uuidv7()` | **PK** |
+| user_id | uuid | N | | FK → `auth_users(id)`. At most 5 live alerts per user (service). |
+| area_id | uuid | Y | | FK → `areas(id)` |
+| center_lat, center_lng | numeric(9,6) | Y | | |
+| radius_km | numeric(5,2) | Y | | `0.5` to `25` |
+| rent_min, rent_max | numeric(14,2) | Y | | `>= 0`, `min <= max`; both need `currency_id` |
+| currency_id | uuid | Y | | FK → `currencies(id)` |
+| category_id | uuid | Y | | FK → `space_categories(id)` |
+| is_active | boolean | N | `true` | |
+| deleted_at | timestamptz | Y | | Soft delete |
+| created_at, updated_at | timestamptz | N | `now()` | |
+
+`ck_va_location`: a live alert has **exactly one** of an area or a centre-with-radius; a deleted alert may have its location cleared (erasure). Indexes `ix_va_user` `(user_id, created_at)`, `ix_va_live_area` `(area_id) WHERE is_active AND deleted_at IS NULL`, `ix_va_area`, `ix_va_currency`, `ix_va_category`. The unsubscribe link carries a stateless token, `HMAC-SHA256(auth secret, 'alert:' || alert id)`; nothing is stored or erased for it.
+
+##### `vacancy_signals` (outbox)
+One row per space type that goes from no vacancy to vacancy. Columns: `id`, `space_type_id`, `building_id` (FKs), `availability_event_id` (uuid, **UQ** `ux_vsig_event`, **no foreign key**), `new_count`, `created_at`, `processed_at`. Index `ix_vsig_unprocessed` `(created_at) WHERE processed_at IS NULL`, `ix_vsig_space_type`, `ix_vsig_building`. Written by trigger **T11**; read by the dispatch job, which ignores signals older than 6 hours.
+
+##### `vacancy_alert_log`
+Columns: `id`, `alert_id`, `space_type_id` (FKs), `notification_id` (FK → `notifications(id)`, null), `created_at`. Index `ix_val_cooldown` `(alert_id, space_type_id, created_at DESC)` (one mail per alert and space type per 24 hours), `ix_val_space_type`, `ix_val_notification`.
+
+#### Reviews [REQ FR-REV-001 to FR-REV-006]
+
+##### `building_reviews`
+| Column | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| id | uuid | N | `app_uuidv7()` | **PK** |
+| building_id | uuid | N | | FK → `buildings(id)` |
+| author_id | uuid | N | | FK → `auth_users(id)` |
+| viewing_request_id | uuid | N | | FK → `viewing_requests(id)`. The qualifying viewing, kept as evidence. |
+| rating | smallint | N | | `1` to `5`, whole stars |
+| body | text | Y | | Null or 10 to 2,000 characters after trimming |
+| status | text | N | `'published'` | `'published'`, `'hidden'`, `'withdrawn'` |
+| hidden_reason, hidden_by, hidden_at | text, uuid, timestamptz | Y | | `ck_br_hidden`: all three when `hidden`, none otherwise |
+| edited_at | timestamptz | Y | | |
+| created_at, updated_at | timestamptz | N | `now()` | |
+
+**`ux_br_building_author`** `UNIQUE (building_id, author_id)`: one review per hunter and building (a withdrawn review is re-posted on the same row). Index `ix_br_list` `(building_id, created_at DESC, id DESC) WHERE status = 'published'`, `ix_br_author`, `ix_br_viewing`, `ix_br_hidden_by`. Withdraw blanks the body and keeps the row. Averages are computed per page of ids in one grouped read; there is no cache table.
+
+##### Changes to `reports`
+`review_id uuid` (FK → `building_reviews(id)`, `ix_reports_review_id`); `ck_reports_target` is now `num_nonnulls(building_id, space_type_id, review_id) = 1`; `ck_reports_reason` adds `'abusive'`, `'fake'`, `'personal_info'` to `'unavailable'`, `'inaccurate'`, `'suspicious'`; `ux_reports_open_review` `UNIQUE (client_id, review_id) WHERE status = 'open' AND review_id IS NOT NULL`.
+
+#### Featured placement and banners [REQ FR-FTR-001 to FR-FTR-006, FR-ADV-010 to FR-ADV-012; D-41]
+
+##### `featured_placements`
+One row is one subject (a building **or** a provider), one area, one period and one price. Billing is offline (BR-026): the system records the agreed price and a reference only.
+
+| Column | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| id | uuid | N | `app_uuidv7()` | **PK** |
+| building_id | uuid | Y | | FK → `buildings(id)` |
+| provider_id | uuid | Y | | FK → `service_providers(id)` |
+| area_id | uuid | N | | FK → `areas(id)`. The location where it is featured. A building's own area; a provider must serve it (`provider_areas`). |
+| starts_on, ends_on | date | Y | | `Africa/Nairobi` days; `ends_on >= starts_on` |
+| status | text | N | `'draft'` | `'draft'`, `'active'`, `'paused'`, `'ended'`; `active` and `paused` need both dates (`ck_fp_active_complete`) |
+| price_kes_per_month | integer | N | `0` | `>= 0` |
+| free_until | date | Y | | Free period of the launch offer |
+| billing_reference, notes, status_reason | text | Y | | Offline invoice or M-Pesa code; reason for pause or end |
+| created_by | uuid | N | | FK → `auth_users(id)` |
+| created_at, updated_at | timestamptz | N | `now()` | |
+
+`ck_fp_subject` `num_nonnulls(building_id, provider_id) = 1`. Overlap of subject and area is refused by the service under `pg_advisory_xact_lock` (409 `PLACEMENT_OVERLAP`); no `btree_gist` is used. Indexes `ix_fp_area_active` `(area_id, starts_on, ends_on) WHERE status = 'active'`, `ix_fp_building`, `ix_fp_provider`, `ix_fp_area`, `ix_fp_created_by`. Eligible for display: `status = 'active'` and the Nairobi date inside the window (the nightly job only tidies the status).
+
+##### Changes to advertising tables
+- `ad_campaigns`: `monthly_price_kes integer NOT NULL DEFAULT 0` (`ck_ac_price` `>= 0`), `billing_reference`, `notes`, `status_reason` (text, null). A renewal is an audited change of `ends_on`.
+- `banner_slots`: `list_price_kes integer NOT NULL DEFAULT 0` (`ck_banner_slots_price`). Seeded slots: `home_top` 5,000, `search_inline` 3,500, `building_detail` 2,500 (`seeds/11_banner_slots.ts`).
+- `ad_daily_metrics`: `placement_id` (FK → `featured_placements(id)`, `ix_adm_placement`); `ck_adm_subject` is now `num_nonnulls(campaign_id, provider_id, placement_id) = 1`; `ux_adm_placement_day` `UNIQUE (placement_id, metric_date) WHERE placement_id IS NOT NULL`. Still **no user column** (BR-024). Impressions count when the server hands an item out ("served", not "seen").
+- `settings` seeded (`seeds/10_engagement_settings.ts`): `featured_price_building_kes` 1,500, `featured_price_provider_kes` 1,000, `featured_free_months` 3, `featured_max_per_search` 3, `review_min_for_average` 3.
+
+#### Video tours and storage [REQ FR-VID-001 to FR-VID-007, FR-STO-001 to FR-STO-005; D-36]
+
+##### `videos`
+Not an extension of `photos`: a video has a lifecycle.
+
+| Column | Type | Null | Default | Rules / notes |
+|---|---|---|---|---|
+| id | uuid | N | `app_uuidv7()` | **PK** |
+| building_id | uuid | N | | FK → `buildings(id)` |
+| space_type_id | uuid | Y | | FK → `space_types(id)`. Null = a whole-building tour. Must belong to the building (service rule). |
+| title | text | Y | | 1 to 80 characters |
+| status | text | N | `'uploading'` | `'uploading'`, `'processing'`, `'ready'`, `'failed'`, `'removed'` |
+| fail_reason | text | Y | | Set exactly when `failed` (`ck_videos_failed`) |
+| source_key | text | N | | Storage key of the raw upload (private) |
+| source_file_id, file_id, poster_file_id | uuid | Y | | FK → `files(id)`: the restricted source, the public MP4 and the poster image set. `ready` needs `file_id` and `duration_seconds` (`ck_videos_ready`). |
+| duration_seconds | smallint | Y | | `> 0` |
+| width_px, height_px | integer | Y | | |
+| recorded_at | timestamptz | Y | | From the video's creation time (ffprobe), shown to hunters as "Filmed on" |
+| sort_order | smallint | N | `0` | |
+| attempts | smallint | N | `0` | A video that crashes the processing job three times becomes `failed` |
+| consent_confirmed_at | timestamptz | N | | The uploader confirmed the landlord permits filming and no identifiable people appear |
+| uploaded_by | uuid | N | | FK → `auth_users(id)` |
+| removed_at, removed_by, removed_reason | timestamptz, uuid, text | Y | | `(status = 'removed') = (removed_at IS NOT NULL)` (`ck_videos_removed`) |
+| created_at, updated_at | timestamptz | N | `now()` | |
+
+Indexes `ix_videos_building_status` `(building_id, status)` and a plain index on every foreign key (`ix_videos_space_type`, `_source_file`, `_file`, `_poster_file`, `_uploaded_by`, `_removed_by`).
+
+##### Changes to `files`
+- `storage_driver text NOT NULL DEFAULT 'cloudinary'` with `ck_files_storage_driver` (`'cloudinary'`, `'r2'`). **The default stays** (the design said to drop it): seeds and other areas' tests insert `files` rows without naming a driver, and Cloudinary is what development uses. The files service always sets it explicitly. Reads resolve the provider **by row**; new uploads use `STORAGE_DRIVER`.
+- `public_id` keeps its name and now means "driver key": the Cloudinary public id, or the R2 key (for a photo, the folder key with `thumb.webp`, `medium.webp`, `full.webp` below it).
+- `ck_files_resource_type` adds `'video'`; `ck_files_format` adds `'webp'`, `'mp4'`, `'mov'`; `ck_files_mime` adds `'image/webp'`, `'video/mp4'`, `'video/quicktime'`.
+- `down` refuses while any non-Cloudinary or video row exists.
+
+#### Release 2 triggers and guards
+
+| ID | Object | When | What it does | Why in the database |
+|---|---|---|---|---|
+| T2 (extended) | `forbid_mutation()` | Row-level `BEFORE UPDATE OR DELETE` and statement-level `BEFORE TRUNCATE` | Added to `payment_events`, `payment_reconciliation_runs`, `assisted_search_terms`, `assisted_search_agreements`, `earning_entries` | Money history and the dispute snapshot cannot be altered |
+| T9 | `guard_assisted_search_update()` | `BEFORE UPDATE` on `assisted_searches` | Rejects a change to `area_id`, `budget_kes`, `space_category_id`, `move_in_date`, `notes` or `client_id` once the status is not `draft` (account erasure may blank `notes` with `SET LOCAL khunt.erasure = 'on'`); rejects any status change outside the transition list above | A bug or a hand-written `UPDATE` cannot skip a step of a paid, refundable process |
+| T10 | `guard_earning_payout_update()` and `forbid_mutation()` on delete | `BEFORE UPDATE` and `BEFORE DELETE` on `earning_payouts` | Allows only the void (once) and the erasure mask of `msisdn` to `'erased'`; never a delete | A payout record is evidence of money paid |
+| T11 | `enqueue_vacancy_signal()` | `AFTER INSERT` on `availability_events` `WHEN` the event type is `created`, `count_changed`, `restored` or `published` and `coalesce(old_count, 0) = 0 AND new_count > 0`; trigger `trg_availability_vacancy_signal` | Inserts one `vacancy_signals` row with the building id | Sees every count path (set, confirm, follow-up, visit, caretaker report, create, restore, publish) in the same transaction without editing those services |
+
+`availability_events.source` accepts every value the trigger sees; the check was widened with `'agent_visit'` and `'caretaker_report'` (§5.3).
+
+**Transactions added (§9.2).** TX-16 *Settle a charge*: `SELECT ... FOR UPDATE` the charge, compare-and-swap to `succeeded`, run the purpose handler (grant or extend the pass, or mark the search `paid`) in the same transaction, audit as `system`, write N-20 or N-30; if the handler throws, everything rolls back and the charge stays `pending` for the sweeper. TX-17 *Close an assisted search*: lock the search row, compare-and-swap the status, `recordEarning` (KES 600), optional `payments.refund` in the same transaction (`ctx.trx`). TX-18 *Record a visit*: lock the building row, then its live space types ascending, `applyVacantCount` for each, insert the visit, `recordEarning`. TX-19 *Book a viewing slot*: `SELECT ... FOR UPDATE` on the session row, count the slot, insert the request and the queue entry; two hunters racing for the last place give one `SLOT_FULL`. Lock order is unchanged (§9.3): building row, space types ascending, then child rows.
 
 ---
 
@@ -1216,8 +1668,27 @@ Notation: parent (one) → child (many). **Opt** = the child's foreign key is nu
 | R40 | `auth_users` → `audit_log` | 1:N | `actor_user_id` | **Opt** (system) | |
 | R41 | `buildings` → `audit_log` | 1:N | `building_id` | **Opt** | Denormalised search key |
 | R42 | `building_maintainers` → `buildings` (designated contact) | 1:N, optional | `buildings.(id, contact_user_id)` composite | **Opt** | The contact must be a maintainer of that building; blocks removing the contact |
+| R43 | `payment_charges` → `payment_events`, `payment_refunds` | 1:N | `charge_id` | events **Opt** | Events are append-only |
+| R44 | `payment_charges` → `passes` | 1:0..1 | `passes.charge_id` UNIQUE | **Opt** | Null for an admin grant |
+| R45 | `auth_users` → `assisted_searches` (client; agent) | 1:N | `client_id`; `agent_id` | agent **Opt** | One open search per client (`ux_as_one_open_per_client`) |
+| R46 | `assisted_searches` → agreements, charges, candidates, viewings, time entries | 1:1 (agreement), 1:N (others) | `search_id` | N | The charge and terms links are not foreign keys (§5.8) |
+| R47 | `payment_refunds` → `assisted_searches` | 1:0..1 | `refund_id` | **Opt** | |
+| R48 | `auth_users` → `earning_entries`, `earning_payouts` | 1:N | `user_id` | N | A reversal points at its entry through `reversal_of` (self, at most one) |
+| R49 | `buildings` → `building_visits`, `agent_building_assignments`, `building_reward_consents`, `caretaker_vacancy_reports` | 1:N | `building_id` | N | One recorded visit per building and week; one active assignment and one active consent per building |
+| R50 | `files` → `building_visits` | 1:1 | `photo_file_id` UNIQUE | N | A photo backs one visit |
+| R51 | `buildings` → `viewing_sessions` → `viewing_queue_entries` | 1:N, 1:N | `building_id`; `session_id` | N | |
+| R52 | `viewing_sessions` → `viewing_requests` | 1:N | `session_id` | **Opt** | A booking |
+| R53 | `viewing_requests` → `viewing_queue_entries` | 1:0..1 | `viewing_request_id` UNIQUE | **Opt** | Walk-ins have none |
+| R54 | `auth_users` → `vacancy_alerts` → `vacancy_alert_log` | 1:N, 1:N | `user_id`; `alert_id` | N | |
+| R55 | `space_types` → `vacancy_signals` | 1:N | `space_type_id` | N | Written by T11 |
+| R56 | `buildings` → `building_reviews` | 1:N | `building_id` | N | One per author (`ux_br_building_author`) |
+| R57 | `viewing_requests` → `building_reviews` | 1:N | `viewing_request_id` | N | The qualifying viewing |
+| R58 | `building_reviews` → `reports` | 1:N | `reports.review_id` | **Opt** (exclusive with R27, R28) | |
+| R59 | `buildings` or `service_providers` → `featured_placements` | 1:N | `building_id` / `provider_id` | **Opt** (exclusive) | `num_nonnulls = 1` |
+| R60 | `featured_placements` → `ad_daily_metrics` | 1:N | `placement_id` | **Opt** (exclusive with R38, R39) | One row per day |
+| R61 | `buildings` → `videos`; `space_types` → `videos` | 1:N | `building_id`; `space_type_id` | space type **Opt** | `files` back the source, the MP4 and the poster (three FKs) |
 
-Many-to-many relationships and their junctions: users ↔ roles (`user_roles`), buildings ↔ users (`building_maintainers`), providers ↔ areas (`provider_areas`). No other many-to-many exists; the SRS "Notification" is a one-to-many chain, not many-to-many.
+Many-to-many relationships and their junctions: users ↔ roles (`user_roles`), buildings ↔ users (`building_maintainers`), providers ↔ areas (`provider_areas`). Release 2 adds none. No other many-to-many exists; the SRS "Notification" is a one-to-many chain, not many-to-many.
 
 ---
 
@@ -1235,6 +1706,8 @@ The full column-level constraints and every index are in §5 next to their table
 | `CHECK` cross-column | about 25 | Rent, management designation, verification decision shape, suspension shape, exclusive arcs, activation completeness |
 | Partial `UNIQUE` | 10 | Open report (2), pending verification (2), approved verification (2), one Cover, live space-type name, ad metric per day (2) |
 | Plain `UNIQUE` | about 14 | `auth_users.email`, `areas.slug` and lower name, category and slot codes, `files(public_id)`, `photos.file_id`, `reminder_log` cycle, `consent_records`, `notification_deliveries` channel, `metric_snapshots` key |
+
+Release 2 adds roughly 27 primary keys, 40 foreign keys (all indexed), 20 partial unique indexes and 60 checks; the exact objects are listed per table in §5.8 and are verified by the schema guard (`v1/db/schema-guards.integration.ts`, nine accepted unindexed foreign keys, unchanged) and the migration round trip.
 
 ### 7.2 Database functions, triggers and the view
 
@@ -1260,6 +1733,8 @@ The full column-level constraints and every index are in §5 next to their table
 - **`audit` search.** `userId` matches rows the user ACTED in and rows ABOUT the user (`object_type = 'user'`). A plain-date `to` covers the whole UTC day. CSV exports are capped at 10,000 rows (`X-Export-Truncated: true` when more matched).
 - **`pii.view`.** One row per list page and per detail view, written in the same transaction as the read. `changes` holds field names, a count and user ids; never an email, name, phone or the search text.
 - **`metric_snapshots`.** The weekly job (`snapshotMetrics`, `snapshot_date` = the Monday of the UTC week) writes RPT-M02 (value = percent, numerator/denominator = fresh/Vacant), RPT-M03 (value = median days), RPT-M04 (value = percent in a Verified building; the lister-verified figure has no code in `ck_snapshots_metric`) and RPT-M09 (value = users who logged in during the last 7 days; the table has no role dimension). Slices are all, then each area, category and management type on its own (never crossed); a slice with no Vacant space type writes no row. RPT-M06 and M08 use the mean of the matching RPT-M02 snapshot denominators inside the period as "average Vacant space types", falling back to today's count when there is none (ASM-15).
+
+*Release 2.* T2 now also covers `payment_events`, `payment_reconciliation_runs`, `assisted_search_terms`, `assisted_search_agreements` and `earning_entries`. Three triggers are new: T9 (assisted search guard), T10 (payout guard) and T11 (vacancy signal outbox). They are specified in §5.8, "Release 2 triggers and guards".
 
 **Not triggers (service layer, in one transaction):** cancelling pending or future viewings when a count reaches 0 (FR-AVL-009), the user-suspension cascade and session removal (FR-ADM-003), the photo-minimum guard on removal and the space-type removal and creation guards on published buildings (FR-MED-004, TX-13), the maintainer role check, "at least one service area" for an active provider, and the BR-014 "edited" and multi-role checks.
 
@@ -1485,7 +1960,12 @@ One transaction (TX-10). **Owner decision, overriding the FR-PRV-002 AC:** erasu
 8. Free text written by or about the user (`reports.comment`, `followups.note`, `verification_cases.decision_reason`) is retained, as the default; this needs legal confirmation.
 9. Keep: `audit_log`, `availability_events`, `viewing_requests`, `reports` (actor references now point at an anonymised user), `consent_records` and the `data_subject_requests` row itself.
 10. **Notify before the transaction starts.** Send the N-12 completion email first, outside any transaction (a slow mail provider would otherwise hold locks and hit the idle-in-transaction timeout), record that it was sent, then run TX-10, which marks the request `completed`. The delivery worker is asynchronous and would otherwise read the placeholder address (review R-07, re-review N-06).
-11. Backups made before erasure still contain the data until they expire; state the backup retention window in the privacy notice (OQ-15).
+11. **Release 2 data** (decided by the two areas that own it, recorded in their implementation notes; each area fills its `PrivacyHook` in `lib/privacy-hooks.ts`, so `modules/data-requests/*` is not edited):
+    - **Payments** (`modules/payments/privacy.ts`): refuse (409) while a charge is `pending`. Revoke the user's running passes (`revoked_reason = 'account_erased'`). Set `payment_charges.msisdn := 'erased'`. Keep every ledger row (7 years, financial record; recorded only, no purge job exists yet). `payment_events` is never updated: phones were masked when written.
+    - **Assisted search, earnings, visits** (`modules/assisted-search/privacy.ts`): refuse (409) while the person has an open search as hunter (`ASSISTED_SEARCH_OPEN`) or as assigned agent (`ASSISTED_AGENT_HAS_OPEN_SEARCHES`), or an earnings balance above zero (`EARNINGS_BALANCE_OWED`): refusing beats moving money inside an erasure. Keep searches, the agreement snapshot (append-only, including requirement notes), charges, earning entries, payouts and audit rows (7 years). Blank search `notes` and `dispute_reason` (T9 allows it under `khunt.erasure = 'on'`), every candidate `landlord_name` and `landlord_phone` of the person's searches, and the agent's time-entry, visit and vacancy-report notes. Mask `earning_payouts.msisdn := 'erased'` (T10 allows it). Switch off the person's `assisted_agents` row and end their building assignments. Visit photos are restricted files that step 6 already queues for purge. Landlord contacts are also cleared when any search closes.
+    - **Alerts, viewings, reviews** (`modules/alerts/privacy.ts`): switch off and soft-delete every alert and clear its criteria; cancel upcoming booked viewings (`cancel_reason = 'client'`) so slots and queue places are freed. Reviews are kept as published (rating and text; the author already reads "Deleted user"), so averages do not move; an Admin can still hide one that names a third party. Walk-in labels are not linked to an account and hold no phone or e-mail. Banner and featured metrics have no user column.
+    - The export has sections `payments`, `assistedSearch` and `engagement`; they list the person's own rows only, never the other party's.
+12. Backups made before erasure still contain the data until they expire; state the backup retention window in the privacy notice (OQ-15).
 
 *As built (Phase 11, `modules/data-requests/erasure.ts`).* The Admin completes a `deletion` request that is `in_progress` (any other state, another type, the Admin's own account, an already erased user, `ALREADY_ERASED`, and the last active Admin, `LAST_ADMIN`, are refused). Order: (1) checks without locks; (2) the completion e-mail, outside any transaction, claimed with a lease in `completion_email_claimed_at`, sent with an injectable sender and recorded in `completion_email_sent_at` (a failed send aborts the completion with 503 and nothing is erased); (3) one transaction `withTx`: compare-and-swap of the request to `completed` (so the request row is locked first), the user's buildings (the ones they maintain or listed) locked ascending by id, then the profile row (the same order as TX-09; erasure races a publish without deadlock because publish takes the building row first too), then the steps above. Buildings: every building the user maintains that is `published`, or `suspended` from `published`, with other active maintainers keeps running and, if the user was its contact, gets another active maintainer with a phone as contact (with none it is suspended as `owner_suspended` and the contact is cleared); a Published building with no other active maintainer is suspended the same way. Draft, Pending and already-suspended buildings keep their status (an Admin-suspended one keeps its cause), and **nothing is withdrawn**: the lister can be reassigned (owner decision, overriding the FR-PRV-002 AC that said Published buildings are withdrawn first). The result lists them as `buildings.suspended`. `landlord_name` becomes `'Deleted user'` on buildings the user listed or solely maintained when the management is `landlord` and no other user is the landlord account. Credentials: `revokeAllUserTokens` (reused from TX-09: bumps `token_version`), then `auth_refresh_tokens`, `auth_sessions`, `auth_accounts` and `auth_verifications` (rows keyed by the real address in `identifier`, or by the user id in `value`) are deleted. Also: `data_subject_requests.note` of the user is blanked (free text), and the user's other open requests are closed as `rejected` with the outcome "Closed because the account was erased." No notification row is written for the user. Audit rows: `user.erase`, `data_request.complete`, `building.withdraw` / `building.contact.set` (cause `account_erased`), `account.logout_all`; none holds a personal value.
 
@@ -1504,6 +1984,9 @@ One transaction (TX-10). **Owner decision, overriding the FR-PRV-002 AC:** erasu
 | `audit_log`, `availability_events` | Indefinite until legal review; table-size monitored | OQ-24 default |
 | Withdrawn buildings and their history | Retained (BR-021) | [REQ] |
 | `consent_records` | Life of account plus statutory period | Legal |
+| Payment ledger rows (`payment_charges`, `payment_refunds`), assisted-search agreements, `earning_entries`, `earning_payouts` | 7 years as financial and contract records | **Recorded only**; no purge job exists (owner question, `Documentation/release2-status.md`) |
+| Alerts, `vacancy_signals`, `vacancy_alert_log` | Alerts: until deleted or erased. Signals and log: not purged | Table growth monitored; add a purge job if needed |
+| Raw video uploads (`uploads/` key) | Deleted after processing; bucket rule expires the prefix after 1 day | Operational, not a legal rule |
 
 ### 10.8 Data Protection Act of Kenya: where the schema helps [REQ BR-020]
 
@@ -1590,6 +2073,12 @@ Enable `pg_stat_statements` if the host allows it (it needs a server setting); r
 | Campaign and provider | Status `ended` | Metrics must remain reportable |
 | Viewing, report | Closed or resolved, never deleted | Counts for RPT-M06 to M08 |
 | History tables | Append-only | FR-AVL-008, NFR-AUD-01 |
+| Payment charge, refund, pass | Status; never deleted. A pass ends by `expires_at` or `revoked_at`. | Money and access history (D-39) |
+| Assisted search, earning entry, payout | Status; reversal row; void; never deleted | Money and dispute evidence (D-40) |
+| Alert | `deleted_at` (soft) | Stops sending, keeps the log |
+| Review | Status `hidden` or `withdrawn`; the row stays | Moderation record; one review per author and building |
+| Video | Status `removed` with reason; files purged by the job | Storage cost and takedown record |
+| Featured placement | Status `ended` | Metrics must remain reportable |
 
 ### 12.2 Status models and where they live
 
@@ -1603,6 +2092,12 @@ Enable `pg_stat_statements` if the host allows it (it needs a server setting); r
 | Report | `open`, `actioned`, `dismissed` | `reports.status` | `ck_reports_resolved` |
 | Campaign and provider | `draft`, `active`, `paused`, `ended` | `status` | Service; `ck_*_active_complete`; daily job ends expired items |
 | Freshness | Fresh, May be outdated, Hidden (BR-011 TBD) | **Derived** | n/a |
+| Payment charge | `pending`, `succeeded`, `failed`, `expired` | `payment_charges.status` | Compare-and-swap settlement (TX-16) |
+| Assisted search | `draft` to `completed`, `refunded` or `cancelled` (ten values, §5.8) | `assisted_searches.status` | Compare-and-swap plus guard trigger T9 |
+| Video | `uploading`, `processing`, `ready`, `failed`, `removed` | `videos.status` | Service; the job's final update is a compare-and-swap |
+| Review | `published`, `hidden`, `withdrawn` | `building_reviews.status` | `ck_br_hidden`; service |
+| Viewing session; queue entry | `open`, `cancelled`; `waiting`, `called`, `viewed`, `no_show`, `cancelled` | `status` | Service; `ck_vqe_times` |
+| Featured placement | `draft`, `active`, `paused`, `ended` | `featured_placements.status` | Service; `ck_fp_active_complete`; daily job ends expired rows |
 
 [REC] Allowed transitions are validated by the service, not by a trigger, to keep the database simple. If a transition bug causes an invalid state in practice, add a `BEFORE UPDATE` transition trigger for that table.
 
