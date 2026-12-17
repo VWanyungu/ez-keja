@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
+import { loginPath } from '@/components/pass/links';
 import { LanguageSwitch } from '@/components/layout/LanguageSwitch';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { UserAvatar } from '@/components/shared/UserAvatar';
@@ -29,7 +30,7 @@ const CTA = 'rounded-lg border-0 bg-white text-primary shadow-none hover:bg-whit
 
 /** A flat full-width bar fixed to the top. AppLayout pulls the page up by its 64px height so each page can start at the very top. */
 export function SiteHeader() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const { t } = useLanguage();
   const { user, isPending } = useSession();
   // "Find a rental" is the section both the home page and the search results belong to.
@@ -82,7 +83,7 @@ export function SiteHeader() {
           // Nothing while the session is still loading, so a signed-in visitor never sees these flash.
           !isPending && (
             <>
-              <Link to="/login" className={cn(LINK, 'text-sm font-medium text-muted-foreground')}>
+              <Link to={loginPath(`${pathname}${search}`)} className={cn(LINK, 'text-sm font-medium text-muted-foreground')}>
                 {t('nav.login')}
               </Link>
               <Button asChild variant="solid" className={CTA}>

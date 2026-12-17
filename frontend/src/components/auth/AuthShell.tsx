@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import calendarUrl from '@/assets/icons/calendar.svg';
 import phoneUrl from '@/assets/icons/phone.svg';
 import sealUrl from '@/assets/icons/seal.svg';
@@ -53,6 +53,8 @@ function Benefits() {
 /** Hunter sign-up and log in share one page frame: tabs, the form, and the benefits panel beside it. */
 export function AuthShell({ active, title, subtitle, footer, children }: AuthShellProps) {
   const { t } = useLanguage();
+  // The tabs keep the query, so a `returnTo` survives a switch between log in and register.
+  const { search } = useLocation();
   return (
     <section className="px-4 pb-14 pt-[164px] md:px-10 lg:px-20">
       <div className="mx-auto flex max-w-[1280px] flex-col gap-12 lg:flex-row">
@@ -61,7 +63,7 @@ export function AuthShell({ active, title, subtitle, footer, children }: AuthShe
             {TABS.map(({ id, to, label }) => (
               <Link
                 key={id}
-                to={to}
+                to={`${to}${search}`}
                 aria-current={id === active ? 'page' : undefined}
                 className={cn(
                   'flex flex-col gap-2.5 text-sm font-medium transition-colors duration-300 ease-fluid',
