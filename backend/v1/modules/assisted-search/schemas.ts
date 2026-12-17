@@ -223,13 +223,13 @@ export function parseRejectOutcomeBody(raw: unknown): { reason: string | null } 
   return { reason: parseOptionalText(obj.reason, 'reason', 500) ?? null };
 }
 
-export function parseAdminCancelBody(raw: unknown): { reason: string; refundKes: number; payAgent: boolean } {
+export function parseAdminCancelBody(raw: unknown): { reason: string; refundKes: number | null; payAgent: boolean } {
   const obj = asRecord(raw);
   rejectUnknownFields(obj, ['reason', 'refundKes', 'payAgent']);
   if (obj.payAgent !== undefined && typeof obj.payAgent !== 'boolean') throw badRequest('Field "payAgent" must be true or false.');
   return {
     reason: parseText(obj.reason, 'reason', 3, 500),
-    refundKes: obj.refundKes === undefined ? 0 : parseWholeNumber(obj.refundKes, 'refundKes', 0, 150_000),
+    refundKes: obj.refundKes === undefined ? null : parseWholeNumber(obj.refundKes, 'refundKes', 0, 150_000),
     payAgent: obj.payAgent === true,
   };
 }
