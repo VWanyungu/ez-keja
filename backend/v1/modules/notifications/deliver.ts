@@ -1,6 +1,8 @@
 import type { Knex } from 'knex';
 import db from '../../db/knex.js';
+import { hasActivePass } from '../../lib/entitlement.js';
 import { sendEmail, type SendEmailPayload, type SendEmailResult } from '../../lib/mailer.js';
+import { EVENT_VACANCY_ALERT } from '../../lib/notify.js';
 import { EMAIL_REGEX } from '../../lib/validation.js';
 import { renderEmail, renderNotification } from './templates.js';
 
@@ -48,6 +50,8 @@ export function safeErrorReason(err: unknown): string {
 
 export const NO_EMAIL_REASON = 'no_deliverable_email';
 export const NOT_CONFIGURED_REASON = 'mail_not_configured';
+/** A vacancy alert (N-50) whose recipient lost their pass between dispatch and delivery is dropped, not sent (design 03 section 3.2). */
+export const PASS_INACTIVE_REASON = 'pass_inactive';
 
 /** An erased account carries `erased+<id>@invalid` (design §10.6 step 2). */
 export const hasDeliverableEmail = (email: string | null, erasedAt: unknown): boolean =>
@@ -60,6 +64,7 @@ interface ClaimedRow {
 
 interface WorkRow {
   id: string;
+  user_id: string;
   event_code: string;
   payload: unknown;
   email: string | null;
@@ -108,7 +113,7 @@ export async function deliverNotifications(options: DeliverOptions = {}): Promis
     .leftJoin('profiles as p', 'p.user_id', 'n.user_id')
     .whereIn('d.id', [...attemptsOf.keys()])
     .orderBy('d.id')
-    .select('d.id', 'n.event_code', 'n.payload', 'u.email', 'p.language', 'p.erased_at')) as WorkRow[];
+    .select('d.id', 'n.user_id', 'n.event_code', 'n.payload', 'u.email', 'p.language', 'p.erased_at')) as WorkRow[];
 
   const abandon = async (id: string, reason: string) => {
     await conn('notification_deliveries').where({ id }).update({ status: 'abandoned', last_error: reason, next_attempt_at: null });
@@ -127,6 +132,10 @@ export async function deliverNotifications(options: DeliverOptions = {}): Promis
   for (const row of work) {
     if (!hasDeliverableEmail(row.email, row.erased_at)) {
       await abandon(row.id, NO_EMAIL_REASON);
+      continue;
+    }
+    if (row.event_code === EVENT_VACANCY_ALERT && !(await hasActivePass(row.user_id, conn))) {
+      await abandon(row.id, PASS_INACTIVE_REASON);
       continue;
     }
     try {
