@@ -83,7 +83,9 @@ export async function up(knex: Knex): Promise<void> {
   await knex.schema.createTable('assisted_search_agreements', (t) => {
     pk(knex, t);
     fk(t, 'search_id', 'assisted_searches');
-    fk(t, 'terms_id', 'assisted_search_terms');
+    // No FK on purpose: the agreement is a full snapshot of the terms, and a table that is the target of a foreign key cannot be
+    // TRUNCATEd through the append-only trigger (Postgres refuses first), which the T2 schema guard requires of assisted_search_terms.
+    t.uuid('terms_id').notNullable();
     fk(t, 'client_id', 'auth_users');
     t.text('lang').notNullable();
     fk(t, 'area_id', 'areas');

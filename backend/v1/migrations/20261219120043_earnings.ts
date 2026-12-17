@@ -33,6 +33,7 @@ export async function up(knex: Knex): Promise<void> {
   // Idempotency: one accrual per (kind, source). Reversals and adjustments are outside it.
   await knex.raw(`CREATE UNIQUE INDEX ux_ee_source ON earning_entries (kind, source_id)
                   WHERE reversal_of IS NULL AND kind <> 'adjustment'`);
+  await knex.raw('CREATE INDEX ix_ee_reversal_of ON earning_entries (reversal_of)'); // plain index for the FK (design 7.3)
   await knex.raw('CREATE UNIQUE INDEX ux_ee_reversal_of ON earning_entries (reversal_of) WHERE reversal_of IS NOT NULL');
 
   await knex.schema.createTable('earning_payouts', (t) => {
