@@ -45,7 +45,7 @@ export function SpaceTypeRow({ spaceType, buildingId, currencyCode, selected, on
   const money = (amount: number) => formatMoney(amount, currencyCode).trim();
 
   return (
-    <li className={cn(ROW_GRID, 'items-start rounded-2xl px-5 py-4 transition-colors duration-500 ease-fluid md:items-center md:px-7', selected && 'bg-accent/30')}>
+    <li className={cn(ROW_GRID, 'items-start rounded-2xl px-5 py-4 transition-colors duration-500 ease-fluid hover:bg-muted/40 md:items-center md:px-5', selected && 'bg-accent/30')}>
       <Checkbox
         checked={selected}
         disabled={count < 1}

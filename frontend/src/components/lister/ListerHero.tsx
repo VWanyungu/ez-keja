@@ -14,15 +14,15 @@ interface ListerHeroProps {
 }
 
 /**
- * The top of every lister page: a washed-out skyline behind a large title.
+ * The top of every lister page: a soft skyline behind a large title.
  * The floating header sits on top of it (AppLayout pulls the page up under the header).
  */
 export function ListerHero({ title, actions, titleAddon, children, className }: ListerHeroProps) {
   return (
     <section className={cn('relative overflow-hidden px-4 pb-10 pt-[164px] md:px-10 lg:px-20', className)}>
       <div aria-hidden className="absolute inset-0">
-        <img src={heroUrl} alt="" className="size-full object-cover opacity-25 saturate-50" />
-        <div className="absolute inset-0 bg-gradient-to-b from-background/60 via-background/85 to-background" />
+        <img src={heroUrl} alt="" className="size-full object-cover opacity-60" />
+        <div className="absolute inset-0 bg-gradient-to-b from-background/10 via-background/40 to-background" />
       </div>
       <Reveal className="relative mx-auto flex max-w-[1280px] flex-col gap-8">
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">

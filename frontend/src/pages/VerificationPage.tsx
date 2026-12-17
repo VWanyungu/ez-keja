@@ -72,7 +72,7 @@ export default function VerificationPage() {
                     onSubmitted={() => setPicked(null)}
                   />
                 ) : (
-                  <p className="rounded-[2rem] bg-card p-8 text-[15px] leading-6 text-muted-foreground shadow-float">{t('lister.verification.allDone')}</p>
+                  <p className="rounded-[2rem] border bg-card p-8 text-[15px] leading-6 text-muted-foreground">{t('lister.verification.allDone')}</p>
                 )}
               </Reveal>
             </div>

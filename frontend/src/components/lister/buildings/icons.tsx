@@ -32,3 +32,30 @@ export const SearchIcon = ({ className = 'size-4' }: { className?: string }) => 
     <path d="m10.5 10.5 3 3" />
   </svg>
 );
+
+export const BuildingIcon = ({ className = 'size-3.5' }: { className?: string }) => (
+  <svg viewBox="0 0 16 16" className={className} {...base}>
+    <path d="M3.5 14V3.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1V14M10.5 6.5h2a1 1 0 0 1 1 1V14M2 14h12M6 5.5h2M6 8h2M6 10.5h2" />
+  </svg>
+);
+
+export const KeyIcon = ({ className = 'size-3.5' }: { className?: string }) => (
+  <svg viewBox="0 0 16 16" className={className} {...base}>
+    <circle cx="5.5" cy="10.5" r="2.5" />
+    <path d="m7.3 8.7 5.2-5.2M10.5 5.5l1.5 1.5" />
+  </svg>
+);
+
+export const ClockIcon = ({ className = 'size-3.5' }: { className?: string }) => (
+  <svg viewBox="0 0 16 16" className={className} {...base}>
+    <circle cx="8" cy="8" r="5.5" />
+    <path d="M8 5v3l2 1.2" />
+  </svg>
+);
+
+export const ShieldCheckIcon = ({ className = 'size-3.5' }: { className?: string }) => (
+  <svg viewBox="0 0 16 16" className={className} {...base}>
+    <path d="M8 2 3 3.8v3.9c0 3 2.1 5.2 5 6.3 2.9-1.1 5-3.3 5-6.3V3.8L8 2Z" />
+    <path d="m6 8 1.6 1.6L10.3 6.8" />
+  </svg>
+);
