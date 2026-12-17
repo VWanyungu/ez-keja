@@ -218,3 +218,28 @@ describe('the photo driver at the call sites', () => {
     expect(page.body.data.photos.cover.urls.thumb).toBe(thumb('Driver R2'));
   });
 });
+
+describe('the services page puts featured providers first and labels them', () => {
+  it('orders a featured provider before the free listing in its category, in the Nairobi-dated window', async () => {
+    delete process.env.PASS_REQUIRED;
+    const areaId = await makeArea('PB services');
+    const cat = await db('service_categories').where({ code: 'water_refill' }).first('id');
+    const mk = async (name: string) => {
+      const [p] = await db('service_providers').insert({ name, category_id: cat.id, phone: '+254700330001', languages: ['en'], starts_on: day(-1), ends_on: day(30), status: 'active', created_by: adminId }).returning('id');
+      await db('provider_areas').insert({ provider_id: p.id, area_id: areaId });
+      return p.id as string;
+    };
+    await mk('A Free Listing');
+    const star = await mk('Z Paid Provider');
+    await db('featured_placements').insert({ provider_id: star, area_id: areaId, starts_on: day(-1), ends_on: day(30), status: 'active', created_by: adminId });
+
+    const res = await call('GET', `/services?areaId=${areaId}`, null);
+    expect(res.status).toBe(200);
+    expect(res.body.data.items.map((p: Body) => [p.name, p.featured, p.label])).toEqual([
+      ['Z Paid Provider', true, 'featured'],
+      ['A Free Listing', false, null],
+    ]);
+    const other = await call('GET', `/services?areaId=${await makeArea('PB services other')}`, null);
+    expect(other.body.data.items).toEqual([]);
+  });
+});
