@@ -5,6 +5,8 @@ export class ApiError extends Error {
     public status: number,
     message: string,
     public details?: unknown,
+    /** The API's machine-readable error code (e.g. `SLOT_FULL`), when it sent one. */
+    public code?: string,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -16,6 +18,7 @@ interface Envelope<T> {
   status: string;
   data: T;
   message: string;
+  code?: string;
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -33,7 +36,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as Partial<Envelope<unknown>>;
-    throw new ApiError(res.status, body.message ?? res.statusText, body.data);
+    throw new ApiError(res.status, body.message ?? res.statusText, body.data, body.code);
   }
 
   if (res.status === 204) return undefined as T;
