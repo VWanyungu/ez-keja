@@ -1,8 +1,17 @@
+import { enAds, swAds } from './ads';
+import { enAlerts, swAlerts } from './alerts';
+import { enAssistedSearch, swAssistedSearch } from './assisted-search';
+import { enEarnings, swEarnings } from './earnings';
 import { enLister, swLister } from './lister';
 import { enListerBuildings, swListerBuildings } from './lister-buildings';
 import { enListerEditor, swListerEditor } from './lister-editor';
 import { enListerReminders, swListerReminders } from './lister-reminders';
 import { enListerVerification, swListerVerification } from './lister-verification';
+import { enPass, swPass } from './pass';
+import { enVisits, swVisits } from './visits';
+import { enViewingQueue, swViewingQueue } from './viewing-queue';
+import { enReviews, swReviews } from './reviews';
+import { enVideos, swVideos } from './videos';
 
 export type Language = 'en' | 'sw';
 
@@ -294,6 +303,17 @@ export const en = {
   ...enListerEditor,
   ...enListerVerification,
   ...enListerReminders,
+
+  // Release 2 namespaces (one file each, owned by one area; see Documentation/architecture/release2).
+  ...enPass,
+  ...enAssistedSearch,
+  ...enEarnings,
+  ...enVisits,
+  ...enViewingQueue,
+  ...enAlerts,
+  ...enReviews,
+  ...enAds,
+  ...enVideos,
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -570,6 +590,16 @@ export const sw: Partial<Record<MessageKey, string>> = {
   ...swListerEditor,
   ...swListerVerification,
   ...swListerReminders,
+
+  ...swPass,
+  ...swAssistedSearch,
+  ...swEarnings,
+  ...swVisits,
+  ...swViewingQueue,
+  ...swAlerts,
+  ...swReviews,
+  ...swAds,
+  ...swVideos,
 };
 
 export const messages: Record<Language, Partial<Record<MessageKey, string>>> = { en, sw };

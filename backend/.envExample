@@ -59,6 +59,61 @@ GOOGLE_MAPS_API_KEY=
 # Google calls allowed per day, per process (default 1000). A warning is logged at 80%.
 MAPS_DAILY_LIMIT=
 
+# ---- Release 2 (names registered by the foundation; each area fills in its own section) -------------------
+# Everything below is optional in development. Allocation and owners: Documentation/architecture/release2/00-reconciliation.md.
+
+# -- Feature switches (read on every call; restart to flip). Both default OFF. --
+# 1 or true: the House Hunter Pass gates vacancies, contact and booking a viewing. Off: everything is free.
+PASS_REQUIRED=
+# 1 or true: the assisted search service is live (needs legal advice on the Estate Agents Act first).
+ASSISTED_SEARCH_ENABLED=
+
+# -- Payments, M-Pesa Daraja (P1). PAYMENTS_PROVIDER: fake | daraja. Unset in development = the fake provider
+# that completes by itself after 5 s. Production refuses fake; daraja needs every MPESA_ name below. --
+PAYMENTS_PROVIDER=
+# sandbox | production
+MPESA_ENV=
+MPESA_CONSUMER_KEY=
+MPESA_CONSUMER_SECRET=
+MPESA_SHORTCODE=
+MPESA_PASSKEY=
+# CustomerPayBillOnline | CustomerBuyGoodsOnline
+MPESA_TRANSACTION_TYPE=
+# The till to credit when it differs from the shortcode (Buy Goods).
+MPESA_PARTY_B=
+# Public https base of this API; Safaricom posts to <base>/payments/mpesa/callback/<MPESA_CALLBACK_SECRET>.
+MPESA_CALLBACK_BASE_URL=
+# 32 or more random characters. Part of the callback URL path.
+MPESA_CALLBACK_SECRET=
+# Comma-separated Safaricom IPs allowed to call back (needs TRUST_PROXY). Empty = no IP check.
+MPESA_CALLBACK_IP_ALLOWLIST=
+# 1 (default) = a charge succeeds only after an STK Query confirms the callback.
+MPESA_VERIFY_WITH_QUERY=
+# Seconds a charge may stay pending before it expires (default 600).
+PAYMENT_PENDING_TTL_SECONDS=
+
+# -- Storage (P4). STORAGE_DRIVER: cloudinary (default, dev and staging) | r2 (production). --
+STORAGE_DRIVER=
+R2_ACCOUNT_ID=
+R2_ACCESS_KEY_ID=
+R2_SECRET_ACCESS_KEY=
+R2_BUCKET_PUBLIC=
+R2_BUCKET_PRIVATE=
+# https://media.<domain>, never an r2.dev address.
+R2_PUBLIC_BASE_URL=
+# Cache purge only: erased photos must leave the CDN.
+CLOUDFLARE_ZONE_ID=
+CLOUDFLARE_API_TOKEN=
+
+# -- Video tours (P4). Defaults: 100 MB, 120 s, 5 per building. ffmpeg/ffprobe must be on PATH in production. --
+VIDEO_MAX_BYTES=
+VIDEO_MAX_SECONDS=
+VIDEO_MAX_PER_BUILDING=
+FFMPEG_BIN=
+FFPROBE_BIN=
+# GB of stored files at which the daily storage-usage job e-mails the Admins (default 35).
+STORAGE_SOFT_CAP_GB=
+
 DB_HOST=
 DB_PORT=
 DB_USER=

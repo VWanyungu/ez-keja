@@ -110,6 +110,16 @@ Every variable the code reads is in `.envExample` with a comment (a test fails i
 - **CI** (`.github/workflows/ci.yml`) runs typecheck, unit and integration tests against a Postgres 16
   service container with no mail or Cloudinary secrets, plus commitlint and a branch-name check on pull requests.
 
+### Release 2 switches and names
+
+`PASS_REQUIRED` (House Hunter Pass gating) and `ASSISTED_SEARCH_ENABLED` both default OFF, are read on every
+call and need a restart to flip (one PM2 instance). With `PASS_REQUIRED` off the product behaves exactly as
+in release 1. `lib/entitlement.ts` is the one place that answers "is this user entitled?". Payments use
+`PAYMENTS_PROVIDER` (`fake` or `daraja`; production refuses `fake`, and needs `daraja` once either switch is
+on) and the `MPESA_*` names. Storage and video names (`STORAGE_DRIVER`, `R2_*`, `CLOUDFLARE_*`, `VIDEO_*`) are
+registered in `.envExample` and enforced by their owner. The M-Pesa callback is mounted in `app.ts`, outside
+the `api-v` check.
+
 ## Migrations
 
 - Every migration has a working `down`; the round-trip test proves it.
@@ -131,6 +141,23 @@ Schedules are in `deploy/crontab.example` (Africa/Nairobi time). Each is idempot
 | `purge-files` | nightly 02:00 | Cloudinary "not found" is success; each step re-checks its row |
 | `purge-expired-auth` | nightly 02:30 | deletes only rows already expired |
 | `snapshot-metrics` | Monday 03:30 | unique weekly key plus an advisory lock |
+
+Release 2 jobs (files exist as stubs that only log until their owner fills them in; allocation in
+`Documentation/architecture/release2/00-reconciliation.md`):
+
+| Job | When | Owner |
+|---|---|---|
+| `settle-payments` | every minute | P1: settles charges whose callback was lost, expires stale ones |
+| `remind-pass-expiry` | hourly | P1 (N-21) |
+| `reconcile-payments` | daily 04:00 | P1 (N-24) |
+| `assisted-housekeeping` | hourly | P2 |
+| `accrue-building-earnings` | every 15 minutes | P2 |
+| `visit-reminders` | daily 08:15 | P2 (N-41) |
+| `viewing-maintenance` | every 15 minutes | P3 |
+| `dispatch-vacancy-alerts` | every 5 minutes | P3 (N-50) |
+| `expire-ads` | daily 00:10 | P3 (N-52) |
+| `process-videos` | every minute, `nice -n 19` | P4 |
+| `storage-usage` | daily 03:40 | P4 (N-70) |
 
 `deploy/run-job.sh` adds a per-host `flock` so runs of one job never overlap, and logs one line per run.
 

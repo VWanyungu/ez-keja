@@ -1,6 +1,6 @@
 # Release 2, area 02: assisted search, earnings ledger, weekly verification visits
 
-Status: design, 2026-12-17. Backend paths are under `backend/v1/`. Conventions follow `DATABASE_DESIGN.md` (uuid v7 via `app_uuidv7()`, `timestamptz`, text + CHECK for sets, RESTRICT FKs, every FK indexed, `writeAudit` for money and staff actions, no `.del()`). Money is integer KES. Depends on the PaymentsPort as given; two assumptions to confirm with its architect: a registration call such as `registerChargePurpose('assisted_search', onSucceeded)` and a read `getCharge(chargeId) -> { status }`.
+Status: design, 2026-12-17. **Reconciled with designs 01, 03 and 04: `00-reconciliation.md` wins wherever it differs from this file** (the notification check is widened once by the foundation, WP0 shared edits are done by the foundation, N-30..N-49 are this area's, assisted-search routes are gated per prefix by `requireAssistedSearchEnabled()`). Backend paths are under `backend/v1/`. Conventions follow `DATABASE_DESIGN.md` (uuid v7 via `app_uuidv7()`, `timestamptz`, text + CHECK for sets, RESTRICT FKs, every FK indexed, `writeAudit` for money and staff actions, no `.del()`). Money is integer KES. Depends on the PaymentsPort of design 01, now published in `modules/payments/port.ts`: the registration call is `registerPurpose('assisted_search', { onSucceeded })` (in `payment-handler.ts`, exposed as `registerAssistedSearchPurpose()`) and the read is `getPaymentsPort().getCharge(chargeId) -> { id, status, failureCode, mpesaReceipt } | null`. Tests install an in-memory fake with `setPaymentsPort`.
 
 ## 1. Design decisions
 
@@ -22,7 +22,7 @@ Status: design, 2026-12-17. Backend paths are under `backend/v1/`. Conventions f
 
 All tables: `id uuid PK app_uuidv7()`, `created_at` (and `updated_at` + `set_updated_at` trigger where mutable). FKs RESTRICT, each indexed. Names `ix_`, `ux_`, `ck_` as in section 3.1 of the design.
 
-**20261219120040_assisted_earnings_foundation**: relax `ck_notif_event` to `^N-[0-9]{2}$` (skip if another area already did); extend `ck_avail_source` with `agent_visit`, `caretaker_report`; create `assisted_agents` (`user_id` unique FK auth_users, `is_active`, `max_open smallint`, `weekly_minutes_cap int`; only users with `agent_type='agent'`, checked by service). Seed file `09_release2_money_settings.ts` (insert-if-missing): `earn_visit_kes` 50, `earn_building_kes` 100, `earn_assisted_kes` 600, `earn_tip_kes` 100, `visit_photo_max_age_minutes` 60, `visit_reminder_after_days` 5, `spot_check_percent` 10, `tip_cooldown_days` 7, `assisted_dispute_days` 3, `assisted_default_max_open` 3, `assisted_default_weekly_minutes` 480.
+**20261219120040_assisted_earnings_foundation**: (the notification check is NOT touched here: widened once by `20261219080029`) extend `ck_avail_source` with `agent_visit`, `caretaker_report`; create `assisted_agents` (`user_id` unique FK auth_users, `is_active`, `max_open smallint`, `weekly_minutes_cap int`; only users with `agent_type='agent'`, checked by service). Seed file `seeds/09_release2_money_settings.ts` (insert-if-missing): `earn_visit_kes` 50, `earn_building_kes` 100, `earn_assisted_kes` 600, `earn_tip_kes` 100, `visit_photo_max_age_minutes` 60, `visit_reminder_after_days` 5, `spot_check_percent` 10, `tip_cooldown_days` 7, `assisted_dispute_days` 3, `assisted_default_max_open` 3, `assisted_default_weekly_minutes` 480.
 
 **20261219120041_assisted_searches**
 
@@ -140,7 +140,7 @@ Envelope, `api-v: v1` header and error shape as today. `agent` = role `agent` wi
 | Method, path | Notes | Errors |
 |---|---|---|
 | GET `/me/earnings?from&to&cursor` | balance, entries, payouts (own only) | |
-| POST `/visits/photos` (raw body, jpg/png <= 10 MB, rate group `uploads`) | `{fileId, uploadedAt}` | 400 `UNSUPPORTED_TYPE` |
+| POST `/visits/photos` (raw body, jpg/png <= `MAX_UPLOAD_BYTES`, default 8 MB, rate group `uploads`; built on the exported `uploadEvidence`) | `{fileId, uploadedAt}` | 400 `UNSUPPORTED_TYPE` |
 | POST `/buildings/:buildingId/visits` | `{photoFileId, counts:[{spaceTypeId, vacantCount}], note?}` for **every** live space type -> 201 `{visit, earnedKes, changes}` | 400 `VISIT_COUNTS_INCOMPLETE`, `VISIT_PHOTO_INVALID` (not yours, used, older than 60 min); 409 `VISIT_ALREADY_RECORDED_THIS_WEEK`, `BUILDING_NOT_PUBLISHED` |
 | GET `/agent/visits/due`, `/agent/visits` | assigned buildings with `due`/`overdue` | |
 | POST `/caretaker/vacancy-reports` `{spaceTypeId, vacantCount, note?}`; GET mine | applies the count (source `caretaker_report`) and records the report | 403 `NOT_A_MAINTAINER` |
@@ -173,19 +173,19 @@ Ledger sources: visit (50), `jobs/accrue-building-earnings.ts` (every 15 min: `v
 
 ## 7. Work packages and file ownership
 
-Order: WP0 first, then WP-A, WP-B, WP-C and FE0 in parallel, then FE-A, FE-B, FE-C, then WP-Z. A package never edits a file another one owns.
+Order: the foundation (done), then **one agent, P2, does WP-A, WP-B, WP-C and WP-N** (backend), **F2 does FE-A, FE-B, FE-C** (frontend; FE0 is done by the foundation), then the docs pass (WP-Z). A package never edits a file another one owns.
 
 | WP | Owns (create or edit) |
 |---|---|
-| **WP0 foundation** | migrations 120040 to 120046; `seeds/09_release2_money_settings.ts`; `lib/earnings.ts` (`recordEarning`, `reverseEntry`, balance); `lib/agent-guard.ts`; `lib/feature-flags.ts` (`ASSISTED_SEARCH_ENABLED`); stub `routes.ts` for `assisted-search/`, `earnings/`, `visits/`, `vacancy-reports/`; `v1/index.ts`; `rate-limit-routes.ts`; `lib/notify.ts` (event constants); `.envExample`; `deploy/crontab.example`; `scripts/run-integration-tests.ts`; `db/schema-guards.integration.ts` |
+| **WP0 split** | **Foundation (done):** `lib/feature-flags.ts`, the four stub `routes.ts`, `v1/index.ts`, `rate-limit-routes.ts`, `lib/notify.ts` constants, `.envExample`, `deploy/crontab.example`, `scripts/run-integration-tests.ts`, `db/schema-guards.integration.ts` (the append-only tables are pre-registered). **P2:** migrations 120040 to 120046; `seeds/09_release2_money_settings.ts`; `lib/earnings.ts` (`recordEarning`, `reverseEntry`, balance); `lib/agent-guard.ts`. `modules/files/visit-photo.ts` and the `insertFile` export are dropped (files belong to the storage package): the photo upload is `modules/visits/photo.ts` over the exported `uploadEvidence` |
 | **WP-A assisted search** | `modules/assisted-search/*` (routes, schemas, service, `payment-handler.ts`, `capacity.ts`, tests); `jobs/assisted-housekeeping.ts` |
 | **WP-B earnings** | `modules/earnings/*`; `jobs/accrue-building-earnings.ts` |
-| **WP-C visits and tips** | `modules/visits/*` (incl. photo upload using a new `modules/files/visit-photo.ts`; WP0 exports `insertFile` from `files/service.ts`); `modules/vacancy-reports/*`; `jobs/visit-reminders.ts` |
-| **WP-N notifications** | `notifications/templates.ts`, `notifications.test.ts` (templates for the table in section 6; WP-N runs after WP0, independent of A, B, C) |
-| **FE0 frontend foundation** | `routes/index.tsx` (all new routes, lazy), `api/query-keys.ts`, `i18n/messages.ts` registration, nav links |
-| **FE-A** | `pages/AssistedSearch*.tsx`, `components/assisted-search/*`, `api/assisted-search.ts`, `hooks/queries/use-assisted-search.ts`, `i18n/assisted-search.ts` |
-| **FE-B** | `pages/Earnings*.tsx`, `pages/admin/Earnings*.tsx`, `components/earnings/*`, `api/earnings.ts`, `hooks/queries/use-earnings.ts`, `i18n/earnings.ts` |
-| **FE-C** | `pages/Visits*.tsx`, `pages/CaretakerReports*.tsx`, `components/visits/*`, `api/visits.ts`, `hooks/queries/use-visits.ts`, `i18n/visits.ts` |
+| **WP-C visits and tips** | `modules/visits/*` (incl. `photo.ts`, the photo upload on top of the exported `uploadEvidence` from `modules/files/service.ts`, which the storage package keeps stable); `modules/vacancy-reports/*`; `jobs/visit-reminders.ts` |
+| **WP-N notifications** | `notifications/templates-assisted.ts` and a new test file next to it (templates for the table in section 6; `templates.ts` is closed). Erasure: this area must fill `modules/assisted-search/privacy.ts` (open searches, earnings and payout retention, candidate landlord phones, vacancy reports); the original design did not cover it |
+| **FE0 frontend foundation (done)** | `routes/index.tsx` (all routes lazy, guards `AgentRoute`/`AdminRoute`), placeholder pages at the exact paths below, `api/query-keys.ts` blocks, `i18n/messages.ts` registration. Nav links are added by F5 |
+| **FE-A** | `pages/AssistedSearchPage.tsx`, `AssistedSearchDetailPage.tsx`, `AssistedSearchAgentQueuePage.tsx`, `AssistedSearchAgentWorkspacePage.tsx`, `pages/admin/AssistedSearchQueuePage.tsx`, `AssistedSearchAdminDetailPage.tsx`, `AssistedSearchSettingsPage.tsx` (routes in `00-reconciliation.md` section 6); the old glob was `pages/AssistedSearch*.tsx`, `components/assisted-search/*`, `api/assisted-search.ts`, `hooks/queries/use-assisted-search.ts`, `types/assisted-search.ts`, `i18n/assisted-search.ts` |
+| **FE-B** | `pages/EarningsPage.tsx`, `pages/admin/EarningsSummaryPage.tsx`, `pages/admin/EarningsPersonPage.tsx`, `components/earnings/*`, `api/earnings.ts`, `hooks/queries/use-earnings.ts`, `i18n/earnings.ts` |
+| **FE-C** | `pages/VisitsDuePage.tsx`, `VisitsRecordPage.tsx`, `VisitsReportReviewPage.tsx`, `VisitsRewardConsentPage.tsx`, `pages/CaretakerReportsPage.tsx`, `pages/admin/VisitsCoveragePage.tsx`, `components/visits/*`, `api/visits.ts`, `hooks/queries/use-visits.ts`, `i18n/visits.ts` |
 | **WP-Z docs** | `DATABASE_DESIGN.md` section 5 additions, `backend/README.md` jobs table and settings, SRS BR notes |
 
 ## 8. UI surfaces (states only)
@@ -197,7 +197,7 @@ Order: WP0 first, then WP-A, WP-B, WP-C and FE0 in parallel, then FE-A, FE-B, FE
 ## 9. Test strategy
 
 - **Unit** (`*.test.ts`, fake clients, no mail): transition table, capacity maths, week-start (Nairobi), reversal sign rules, template rendering en and sw, refund amounts, agent-guard.
-- **Integration** (throwaway DB; PaymentsPort replaced by an in-memory fake that can succeed, fail, expire and succeed twice): happy path draft to completed with ledger 600; nothing-found to refunded (1,000 refund, 600 accrued); `onSucceeded` exactly once and orphan late payment; two concurrent assigns and two concurrent viewing bookings (limit 3 holds); agreement immutable (UPDATE rejected); visit confirms every space type, writes `agent_visit` events, ages the label back to fresh, rejects incomplete counts, a second visit in the week, an old or foreign photo; reject visit reverses 50; building-approval job is idempotent; payout over balance, duplicate receipt, void; tip cooldown and missing consent; role and ownership 403/404 checks; `ck_notif_event` accepts new codes; `schema-guards` and `delete-policy` still pass; migration round trip.
+- **Integration** (throwaway DB; PaymentsPort replaced by an in-memory fake that can succeed, fail, expire and succeed twice): happy path draft to completed with ledger 600; nothing-found to refunded (1,000 refund, 600 accrued); `onSucceeded` exactly once and orphan late payment; two concurrent assigns and two concurrent viewing bookings (limit 3 holds); agreement immutable (UPDATE rejected); visit confirms every space type, writes `agent_visit` events, ages the label back to fresh, rejects incomplete counts, a second visit in the week, an old or foreign photo; reject visit reverses 50; building-approval job is idempotent; payout over balance, duplicate receipt, void; tip cooldown and missing consent; role and ownership 403/404 checks; `schema-guards` and `delete-policy` still pass; migration round trip.
 - **Frontend**: component tests for terms gate, payment states and capacity states; no real M-Pesa or Cloudinary anywhere (fake clients).
 
 ## 10. Open questions for the owner (recommended default)

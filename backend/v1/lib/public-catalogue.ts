@@ -4,7 +4,6 @@
  * Search, the two public pages, lister profiles, contact events and commute all use it so the
  * rules cannot drift apart (BR-002, BR-009, FR-ACC-004, FR-VER-005, FR-SRC-007, FR-SRC-008).
  */
-import { getCloudinary } from './cloudinary.js';
 import { HttpError, notFound } from './http-error.js';
 import type { AuthContext } from '../middlewares/auth.js';
 
@@ -66,21 +65,8 @@ export function assertPubliclyAvailable(row: AvailabilityRow | undefined): void 
   throw notFound('Building not found.', { code: 'BUILDING_NOT_FOUND' });
 }
 
-export interface PhotoUrls {
-  thumb: string;
-  medium: string;
-  full: string;
-}
-
-/** NFR-PRF-02: three delivery sizes (thumb 320, medium 800, full) from the public Cloudinary id. */
-export function photoUrls(publicId: string): PhotoUrls {
-  const storage = getCloudinary();
-  return {
-    thumb: storage.publicUrl(publicId, 320),
-    medium: storage.publicUrl(publicId, 800),
-    full: storage.publicUrl(publicId),
-  };
-}
+// Photo URLs live in photo-urls.ts (owned by the storage work, release 2 Agent P4); re-exported so callers keep one import.
+export { photoUrls, type PhotoUrls } from './photo-urls.js';
 
 /** BR-009: only a request with a valid session sees a phone number. */
 export function gatePhone(

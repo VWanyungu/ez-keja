@@ -48,7 +48,8 @@ backups and deployment are in [`backend/README.md`](backend/README.md). The sche
   the in-app notification list stays. No SMS or WhatsApp: `notification_deliveries.channel` accepts only `email`.
 - **Release 2 is built now** (decided 2026-12-17), including advertising, reviews, alerts, video tours, the House Hunter
   Pass and assisted search. Designs are in `Documentation/architecture/release2/`. The pass gate sits behind
-  `PASS_REQUIRED`, which defaults to off (release 1 is free).
+  `PASS_REQUIRED`, which defaults to off (release 1 is free). Who owns which file, migration and notification code is
+  `Documentation/architecture/release2/00-reconciliation.md`.
 - **No "Rent on interest":** every space type has a fixed rent. **No self-registration for listers:** an admin onboards
   landlords, agents and caretakers by invitation; only hunters (role `client`) register themselves. **No geotagging**
   of verification photos for now.

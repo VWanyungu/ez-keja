@@ -1,4 +1,6 @@
 import { isStrictEnv, parseCorsOrigins, parseTrustProxy, type Env } from './http-config.js';
+import { findPaymentsEnvProblems } from './validate-env-payments.js';
+import { findStorageEnvProblems } from './validate-env-storage.js';
 
 const filled = (env: Env, name: string): boolean => (env[name] ?? '').trim() !== '';
 
@@ -33,6 +35,9 @@ export function findEnvProblems(env: Env = process.env): string[] {
   } catch {
     problems.push('TRUST_PROXY (a hop count, "loopback" or a CIDR list, not "true")');
   }
+
+  // Release 2 areas keep their rules in their own files, so no two agents edit this function.
+  problems.push(...findPaymentsEnvProblems(env), ...findStorageEnvProblems(env));
 
   return problems;
 }

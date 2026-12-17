@@ -1,4 +1,11 @@
-import type { LanguageCode } from '../../middlewares/auth.js';
+import { ASSISTED_TEMPLATES } from './templates-assisted.js';
+import { ENGAGEMENT_TEMPLATES } from './templates-engagement.js';
+import { PAYMENT_TEMPLATES } from './templates-payments.js';
+import { STORAGE_TEMPLATES } from './templates-storage.js';
+import { building, formatEat, reasonLine, spaceType, where, str, type Lang, type Payload, type RenderedNotification, type Template } from './template-kit.js';
+
+export { formatEat };
+export type { Payload, RenderedNotification };
 
 /**
  * Notification text per event code, in the recipient's language (FR-LOC-001, SRS §10.2). The
@@ -11,34 +18,6 @@ import type { LanguageCode } from '../../middlewares/auth.js';
  * NEEDS NATIVE REVIEW: the Kiswahili strings below were written without a native speaker. Have one
  * check tone, spelling and the real-estate terms before launch.
  */
-export type Payload = Record<string, unknown>;
-export interface RenderedNotification {
-  title: string;
-  body: string;
-}
-
-type Lang = LanguageCode;
-type Template = (p: Payload, lang: Lang) => RenderedNotification;
-
-const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
-
-const building = (p: Payload, lang: Lang): string => str(p.buildingName) ?? (lang === 'sw' ? 'jengo' : 'a building');
-const spaceType = (p: Payload, lang: Lang): string => str(p.spaceTypeName) ?? (lang === 'sw' ? 'nafasi' : 'a space');
-/** "Space at Building" / "Nafasi katika Building". */
-const where = (p: Payload, lang: Lang): string =>
-  lang === 'sw' ? `${spaceType(p, lang)} katika ${building(p, lang)}` : `${spaceType(p, lang)} at ${building(p, lang)}`;
-const reasonLine = (p: Payload, lang: Lang): string => {
-  const reason = str(p.reason);
-  return reason ? (lang === 'sw' ? ` Sababu: ${reason}` : ` Reason: ${reason}`) : '';
-};
-
-/** Kenya has no daylight saving, so a fixed +3 h is exact: "2026-12-01 10:00 (EAT)". */
-export function formatEat(iso: unknown): string | null {
-  const ms = typeof iso === 'string' ? Date.parse(iso) : Number.NaN;
-  if (!Number.isFinite(ms)) return null;
-  return `${new Date(ms + 3 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ')} (EAT)`;
-}
-
 const generic: Record<Lang, RenderedNotification> = {
   en: { title: 'You have a new notification', body: 'Open the app to see the details.' },
   sw: { title: 'Una arifa mpya', body: 'Fungua programu kuona maelezo.' },
@@ -293,6 +272,12 @@ const TEMPLATES: Record<string, Template> = {
     lang === 'sw'
       ? { title: `${building(p, lang)} iko tayari kuchapishwa`, body: `Akaunti yako imethibitishwa. Thibitisha na uchapishe ${building(p, lang)}.` }
       : { title: `${building(p, lang)} is ready to publish`, body: `Your account is verified. Confirm and publish ${building(p, lang)}.` },
+
+  // Release 2: each area owns one map in its own file (code ranges in template-kit.ts).
+  ...PAYMENT_TEMPLATES,
+  ...ASSISTED_TEMPLATES,
+  ...ENGAGEMENT_TEMPLATES,
+  ...STORAGE_TEMPLATES,
 };
 
 export function renderNotification(eventCode: string, payload: unknown, language: string | null | undefined): RenderedNotification {

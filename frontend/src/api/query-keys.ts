@@ -25,4 +25,55 @@ export const queryKeys = {
     spaceType: (id: string) => ['space-types', 'public', id] as const,
     services: (areaId?: string) => ['services', areaId ?? 'all'] as const,
   },
+  // Release 2 namespaces. Each area adds its own keys inside its own block and touches no other block.
+  pass: {
+    all: ['pass'] as const,
+    me: ['pass', 'me'] as const,
+    charge: (id: string) => ['pass', 'charge', id] as const,
+    charges: ['pass', 'charges'] as const,
+  },
+  assistedSearch: {
+    all: ['assisted-search'] as const,
+    terms: ['assisted-search', 'terms'] as const,
+    list: ['assisted-search', 'list'] as const,
+    detail: (id: string) => ['assisted-search', 'detail', id] as const,
+    agent: ['assisted-search', 'agent'] as const,
+    admin: ['assisted-search', 'admin'] as const,
+  },
+  earnings: {
+    all: ['earnings'] as const,
+    mine: ['earnings', 'mine'] as const,
+    admin: ['earnings', 'admin'] as const,
+  },
+  visits: {
+    all: ['visits'] as const,
+    due: ['visits', 'due'] as const,
+    reports: ['visits', 'vacancy-reports'] as const,
+    admin: ['visits', 'admin'] as const,
+  },
+  viewingQueue: {
+    all: ['viewing-queue'] as const,
+    sessions: (buildingId: string) => ['viewing-queue', 'sessions', buildingId] as const,
+    queue: (sessionId: string) => ['viewing-queue', 'queue', sessionId] as const,
+    position: (viewingId: string) => ['viewing-queue', 'position', viewingId] as const,
+  },
+  alerts: {
+    all: ['alerts'] as const,
+    list: ['alerts', 'list'] as const,
+  },
+  reviews: {
+    all: ['reviews'] as const,
+    building: (buildingId: string) => ['reviews', 'building', buildingId] as const,
+    admin: ['reviews', 'admin'] as const,
+  },
+  ads: {
+    all: ['ads'] as const,
+    banner: (slot: string) => ['ads', 'banner', slot] as const,
+    admin: ['ads', 'admin'] as const,
+  },
+  videos: {
+    all: ['videos'] as const,
+    tours: (buildingId: string) => ['videos', 'tours', buildingId] as const,
+    manage: (buildingId: string) => ['videos', 'manage', buildingId] as const,
+  },
 } as const;

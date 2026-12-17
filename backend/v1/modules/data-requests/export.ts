@@ -3,6 +3,7 @@ import db from '../../db/knex.js';
 import { withTx } from '../../db/tx.js';
 import { writeAudit } from '../../lib/audit.js';
 import { conflict, HttpError, notFound } from '../../lib/http-error.js';
+import { extraExportSectionNames, extraExportSections } from '../../lib/privacy-hooks.js';
 import type { AuthContext } from '../../middlewares/auth.js';
 import { EXPORT_WINDOW_DAYS } from './schemas.js';
 
@@ -56,8 +57,11 @@ type Row = Record<string, unknown>;
 export interface PersonalDataExport {
   generatedAt: string;
   userId: string;
-  sections: Record<(typeof EXPORT_SECTIONS)[number], unknown>;
+  sections: Record<(typeof EXPORT_SECTIONS)[number], unknown> & Record<string, unknown>;
 }
+
+/** The core sections plus those contributed by release 2 privacy hooks (lib/privacy-hooks.ts). */
+export const exportSectionNames = (): string[] => [...EXPORT_SECTIONS, ...extraExportSectionNames()];
 
 const iso = (v: unknown): string | null => (v instanceof Date ? v.toISOString() : v == null ? null : String(v));
 
@@ -153,6 +157,7 @@ export async function assemblePersonalData(trx: Knex.Transaction, userId: string
     .orderBy('id')
     .select('id', 'request_type', 'status', 'note', 'requested_at', 'completed_at', 'outcome')) as Row[];
 
+  const extra = await extraExportSections(trx, userId);
   return {
     generatedAt: new Date().toISOString(),
     userId,
@@ -194,6 +199,7 @@ export async function assemblePersonalData(trx: Knex.Transaction, userId: string
         id: r.id, type: r.request_type, status: r.status, note: r.note, requestedAt: iso(r.requested_at),
         completedAt: iso(r.completed_at), outcome: r.outcome,
       })),
+      ...extra,
     },
   };
 }
@@ -234,7 +240,7 @@ export async function runExport(auth: AuthContext, requestId: string, now: Date 
       objectId: requestId,
       changes: {
         requestType: request.request_type,
-        sections: [...EXPORT_SECTIONS],
+        sections: exportSectionNames(),
         counts: Object.fromEntries(
           Object.entries(data.sections).map(([k, v]) => [k, Array.isArray(v) ? v.length : 1]),
         ),

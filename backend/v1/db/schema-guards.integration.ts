@@ -94,6 +94,26 @@ describe('triggers T2, T3, T5, T6, T7, T8 (design 7.2, 10.2 item 2)', () => {
   });
 });
 
+// Release 2 append-only tables (T2). Registered here once so no area edits this file: a table is checked
+// as soon as its migration exists, and skipped before. Add a name here only through the integrator.
+const RELEASE2_APPEND_ONLY = [
+  'payment_events', 'payment_reconciliation_runs', // P1 (090030, 090033)
+  'assisted_search_terms', 'assisted_search_agreements', 'earning_entries', // P2 (120041, 120043)
+];
+
+describe('release 2 append-only tables (T2)', () => {
+  it.each(RELEASE2_APPEND_ONLY)('%s has the T2 triggers and refuses a bulk wipe, once it exists', async (table) => {
+    if (!(await db.schema.hasTable(table))) return; // not migrated yet
+    const { rows } = await db.raw<{ rows: Array<{ tgname: string }> }>(
+      `SELECT t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+        WHERE NOT t.tgisinternal AND c.relnamespace = 'public'::regnamespace AND c.relname = ?`,
+      [table],
+    );
+    expect(rows.map((r) => r.tgname)).toEqual(expect.arrayContaining([`trg_${table}_no_mutation`, `trg_${table}_no_truncate`]));
+    await expect(inTx((trx) => trx.raw(`TRUNCATE ${table}`))).rejects.toThrow(/append-only/);
+  });
+});
+
 // Design 3.3 and 7.3: every foreign key column is indexed. A column whose only index is PARTIAL is a
 // known, accepted exception: the parent rows are never deleted (BR-021, no delete in the data-access
 // layer), so no ON DELETE RESTRICT check ever scans it. This list is those nine foreign keys. A new

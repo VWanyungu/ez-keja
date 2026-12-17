@@ -3,6 +3,7 @@ import db from '../../db/knex.js';
 import { withTx } from '../../db/tx.js';
 import { writeAudit } from '../../lib/audit.js';
 import { conflict, forbidden, notFound, serviceUnavailable } from '../../lib/http-error.js';
+import { runErasureHooks, runErasurePrechecks } from '../../lib/privacy-hooks.js';
 import { revokeAllUserTokens } from '../../lib/tokens.js';
 import { sendEmail } from '../../lib/mailer.js';
 import type { AuthContext } from '../../middlewares/auth.js';
@@ -172,6 +173,8 @@ export async function completeDeletionRequest(
   if (!profile) throw notFound('User not found.', { code: 'USER_NOT_FOUND' });
   if (profile.erased_at) throw conflict('This account has already been erased.', { code: 'ALREADY_ERASED' });
   if ((await otherActiveAdmins(db, userId)) === 0) throw lastAdmin();
+  // Release 2 areas may refuse here (for example a payment still pending), before any e-mail goes out.
+  await runErasurePrechecks(db, userId);
 
   const send: EmailSender = options.sender ?? senderOverride ?? ((message) => sendEmail(message));
   const completionEmail = await sendCompletionEmail(requestId, userId, send);
@@ -318,6 +321,9 @@ export async function completeDeletionRequest(
           ),
       )
       .update({ purge_requested_at: trx.fn.now() });
+
+    // Release 2 data (passes, charges, assisted searches, earnings, alerts, reviews...): lib/privacy-hooks.ts.
+    await runErasureHooks(trx, { userId, actorUserId: auth.user.id });
 
     await writeAudit(trx, {
       actorUserId: auth.user.id,
