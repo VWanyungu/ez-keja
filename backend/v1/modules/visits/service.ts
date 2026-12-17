@@ -11,7 +11,7 @@ import type { ListVisitsQuery, VisitInput } from './schemas.js';
 import { nairobiWeekStart } from './week.js';
 
 /** `availability_events.source` for a visit. Migration 20261219120040 allows it; the union in availability/service.ts (not ours) predates it. */
-const VISIT_SOURCE = 'agent_visit' as unknown as CountActor['source'];
+const VISIT_SOURCE: CountActor['source'] = 'agent_visit';
 
 type Row = Record<string, unknown>;
 

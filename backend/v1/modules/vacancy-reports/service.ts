@@ -13,7 +13,7 @@ import { applyVacantCount, lockLiveSpaceType, type CountActor } from '../availab
 import type { ListReportsQuery } from './schemas.js';
 
 /** `availability_events.source` for a caretaker report (migration 20261219120040 allows it; availability/service.ts's union is older). */
-const REPORT_SOURCE = 'caretaker_report' as unknown as CountActor['source'];
+const REPORT_SOURCE: CountActor['source'] = 'caretaker_report';
 
 type Row = Record<string, unknown>;
 

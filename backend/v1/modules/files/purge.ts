@@ -83,6 +83,9 @@ export async function purgeFiles(options: PurgeOptions = {}): Promise<PurgeResul
     .whereRaw(
       'NOT EXISTS (SELECT 1 FROM videos x WHERE f.id IN (x.source_file_id, x.file_id, x.poster_file_id))',
     )
+    .whereRaw('NOT EXISTS (SELECT 1 FROM building_visits x WHERE x.photo_file_id = f.id)')
+    .whereRaw('NOT EXISTS (SELECT 1 FROM building_reward_consents x WHERE x.evidence_file_id = f.id)')
+    .whereRaw('NOT EXISTS (SELECT 1 FROM assisted_search_candidates x WHERE x.permission_file_id = f.id)')
     .select(...FILE_COLUMNS)
     .limit(BATCH_SIZE)) as FileRow[];
 

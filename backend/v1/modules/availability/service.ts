@@ -11,7 +11,7 @@ import type { BulkConfirmItem } from './schemas.js';
 
 type Conn = Knex | Knex.Transaction;
 
-export type AvailabilityEventSource = 'maintainer' | 'admin' | 'follow_up' | 'bulk_confirm';
+export type AvailabilityEventSource = 'maintainer' | 'admin' | 'follow_up' | 'bulk_confirm' | 'agent_visit' | 'caretaker_report';
 
 /** Who is acting, as `availability_events` records them (FR-AVL-008, FR-ADM-001). */
 export interface CountActor {
