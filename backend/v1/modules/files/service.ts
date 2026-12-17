@@ -165,10 +165,11 @@ function assertAcceptsPhotos(status: string): void {
   }
 }
 
-async function insertFile(
+export async function insertFile(
   trx: Knex.Transaction,
   params: { fileId: string; uploadedBy: string; filename: string; stored: StoredObject },
 ): Promise<void> {
+  // The one place a files row is written from a StoredObject (also used by the video module).
   const { stored } = params;
   await trx('files').insert({
     id: params.fileId,
