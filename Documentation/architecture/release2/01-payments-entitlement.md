@@ -1,6 +1,6 @@
 # Release 2, part 1: payments core and entitlement (House Hunter Pass)
 
-Status: design, nothing implemented. Scope: M-Pesa payments module, `PaymentsPort`, the pass, server-side gating, search rework, UI surfaces, work packages. Conventions follow `DATABASE_DESIGN.md` (uuid v7 via `app_uuidv7()`, `timestamptz`, `text` + named `CHECK`, `writeAudit`, append-only triggers, `ON DELETE RESTRICT`). One deliberate deviation: money is `integer` whole KES, not `numeric(14,2)`, because Daraja accepts whole shillings only and the contract says integers.
+Status: design, nothing implemented. **Reconciled with designs 02 to 04 on 2026-12-17: `00-reconciliation.md` wins wherever it differs from this file** (notification check widened once by the foundation, `lib/entitlement.ts`, migrations 090030 and 090031 and all WP0 edits done by the foundation, viewings gate owned by the engagement package). Scope: M-Pesa payments module, `PaymentsPort`, the pass, server-side gating, search rework, UI surfaces, work packages. Conventions follow `DATABASE_DESIGN.md` (uuid v7 via `app_uuidv7()`, `timestamptz`, `text` + named `CHECK`, `writeAudit`, append-only triggers, `ON DELETE RESTRICT`). One deliberate deviation: money is `integer` whole KES, not `numeric(14,2)`, because Daraja accepts whole shillings only and the contract says integers.
 
 ## 1. Decisions
 
@@ -27,7 +27,7 @@ Status: design, nothing implemented. Scope: M-Pesa payments module, `PaymentsPor
 | `payment_reconciliation_runs` | `run_by fk null` (null = job), `period_from/to`, `statement_rows int`, `matched int`, `summary jsonb` (`missingInLedger`, `missingInStatement`, `amountMismatch`, `anomalies`) | append-only |
 | `passes` | `user_id fk`, `charge_id fk null unique`, `source` (`payment`,`admin_grant`), `starts_at`, `expires_at`, `revoked_at`, `revoked_reason`, `revoked_by`, `granted_by` | `expires_at>starts_at`; `(source='payment') = (charge_id IS NOT NULL)`; partial `(user_id, expires_at DESC) WHERE revoked_at IS NULL` |
 
-Other schema changes: widen `ck_notif_event` to `^N-(0[1-9]|[1-3][0-9])$` (this migration owns that widening; N-20 to N-24 reserved here: N-20 pass receipt, N-21 pass expiring in 24 h, N-22 payment failed, N-23 refund recorded, N-24 reconciliation anomaly; other designers take N-25 and up). Seed the two `settings` rows. Account erasure: refuse while a charge is pending (409), then revoke passes (`account_erased`), mask `msisdn` and payload phones, keep ledger rows (tax and audit retention; period is Q4).
+Other schema changes: `ck_notif_event` is widened once, to `^N-[0-9]{2}$` (N-01 to N-99), by the foundation migration `20261219080029`; this area owns N-20 to N-29 (N-20 pass receipt, N-21 pass expiring in 24 h, N-22 payment failed, N-23 refund recorded, N-24 reconciliation anomaly). The two `settings` rows are seeded by `20261219090031`. Account erasure (through the `modules/payments/privacy.ts` hook of `lib/privacy-hooks.ts`, never by editing `data-requests`): refuse while a charge is pending (409, `precheckErasure`), then revoke passes (`account_erased`), set `payment_charges.msisdn` to the literal `erased` (allowed by `ck_pc_msisdn`), keep ledger rows (tax and audit retention; period is Q4). `payment_events` is append-only, so phones are masked when an event is written; erasure never updates events.
 
 ## 3. PaymentsPort (published contract)
 
@@ -40,6 +40,7 @@ export interface PaymentsPort {
                     msisdn: string; referenceId: string }): Promise<{ chargeId: string; status: 'pending' }>;
   refund(i: { chargeId: string; amountKes: number; reason: string },
          ctx?: { actorUserId: string; trx?: Knex.Transaction }): Promise<string /* refundId */>;
+  getCharge(chargeId: string): Promise<{ id: string; status: ChargeStatus; failureCode: string | null; mpesaReceipt: string | null } | null>; // added by the reconciliation: assisted search shows chargeStatus
 }
 export interface ChargeRow { id: string; userId: string; purpose: ChargePurpose; referenceId: string;
                              amountKes: number; mpesaReceipt: string | null; paidAt: Date }
@@ -49,6 +50,7 @@ export function registerPurpose(purpose: ChargePurpose, h: {
 }): void;
 ```
 
+- The file above already exists (foundation, `port.ts`): the types, `registerPurpose` / `getPurposeHandlers`, and `setPaymentsPort` / `getPaymentsPort` (503 `PAYMENTS_UNAVAILABLE` until the payments module installs the port; tests install a fake). Handlers must be registered in every process that settles a charge: `register-purposes.ts` calls `registerPassPurpose()` (this area, `modules/passes/payment-handler.ts`) and `registerAssistedSearchPurpose()`; call `registerAllPurposes()` from the callback route, the lazy query and `jobs/settle-payments.ts`.
 - `msisdn` accepts `07xx`, `01xx`, `+254..`, `254..`; normalised to `+254...`, anything else is 400 `INVALID_MSISDN`. `amountKes` must be a positive integer.
 - `createCharge` inserts the `pending` row first (so a fast callback always finds it), then calls the provider. Same `(userId,purpose,referenceId)` already pending: returns the existing charge (double-click safe). Provider rejects synchronously: charge `failed` (`provider_rejected`), 502 `PAYMENT_PROVIDER_ERROR`. Network timeout: stays pending without a checkout id; sweeper fails it as `initiation_unconfirmed` after 2 minutes. Unregistered purpose: throws at call (fail closed).
 - Status only moves `pending -> succeeded|failed|expired`, plus `expired -> succeeded` when real money arrives late (D3; event outcome `late_success`).
@@ -72,7 +74,7 @@ Path `backend/v1/modules/payments/`. Provider interface (`provider.ts`): `initia
 ## 5. House Hunter Pass
 
 - Price KES 200, 14 days from `settled_at` (the confirmation), no renewal field. Active = `revoked_at IS NULL AND starts_at <= now() < expires_at`. Extension per D5: `starts_at = greatest(settled_at, max(expires_at) of the user's non-revoked passes)`; serialised with `pg_advisory_xact_lock(hashtext('pass:'||user_id))`.
-- `hasActivePass(userId, conn = db): Promise<boolean>` in `lib/entitlement.ts`; also the entry point for jobs (alerts check it again at send time). Admin grant (`source='admin_grant'`, reason required, audited) covers support cases; admin revoke likewise.
+- `lib/entitlement.ts` (implemented by the foundation, see `00-reconciliation.md` 4.5): `isPassRequired`, `hasActivePassRecord` (raw data check for `GET /me/pass`), `hasActivePass` (true while the switch is off, for Admins and Azkeja agents, or with an active pass), `activePassUserIds(ids)` (one query, for jobs) and `requireEntitlement(userId, feature, { buildingId })`. It is also the entry point for jobs (alerts check it again at send time). Admin grant (`source='admin_grant'`, reason required, audited) covers support cases; admin revoke likewise.
 - Suspended accounts keep the pass running (no pause, no refund). Erasure: see section 2.
 - **Viewer context** (`lib/viewer.ts`), built once per request by `middlewares/viewer.ts` (after `optionalSession`/`requireSession`, sets `req.viewer`; `auth.ts` untouched):
 
@@ -81,7 +83,7 @@ interface Viewer { userId: string | null; loggedIn: boolean; roles: UserRole[]; 
                    passExpiresAt: Date | null; passRequired: boolean }
 canSee(v, feature: 'vacancies'|'contact'|'viewing', buildingId?): Promise<boolean>  // maintainer check is one EXISTS, only when buildingId given and nothing else grants
 access(v, buildingId?): Promise<Access>
-requireEntitlement(v, feature, buildingId?): Promise<void>  // 401 if guest, else 403 PASS_REQUIRED
+requireViewerEntitlement(v, feature, buildingId?): Promise<void>  // 401 if guest, else 403 PASS_REQUIRED (the userId-based requireEntitlement lives in lib/entitlement.ts)
 ```
 
 Rules: `!passRequired` grants everything (today's behaviour exactly, including BR-009 login-only phone); else staff or active pass grants all; else maintainer of `buildingId` grants all for that building; else nothing. Services receive `Viewer`, never raw `AuthContext`; unit tests build one with `makeViewer({...})`.
@@ -97,7 +99,7 @@ Rules: `!passRequired` grants everything (today's behaviour exactly, including B
 | `GET /search/buildings` | Section 7 | Section 7 |
 | `GET /listers/:userId` | `phone: null`, `phoneRequiresLogin` replaced by `access`; name stays | Phone shown |
 | `POST /buildings/:id/contact-events` | 401 guest, 403 `PASS_REQUIRED` (`contact`); no row written | 201 |
-| `POST /space-types/:id/viewings`, `.../viewings/:id/accept-counter` (caller is the hunter) | 403 `PASS_REQUIRED` (`viewing`) | as today |
+| `POST /space-types/:id/viewings`, `.../viewings/:id/accept-counter` (caller is the hunter) | 403 `PASS_REQUIRED` (`viewing`); **implemented by the engagement package (P3), which owns `modules/viewings/**`** | as today |
 | `cancel`, `decline-counter`, `GET /viewings`, all lister-side transitions | not gated (releasing a slot and reading history never need a pass) | as today |
 | Enquiry endpoints | removed by owner decision | |
 | Vacancy alert endpoints (other designer) | create and send both call `requireEntitlement`/`hasActivePass` | |
@@ -124,7 +126,7 @@ SQL (`buildSearchQuery(filters, mode)` where `mode = { vacancy: boolean }`): fre
 
 Index impact (migration 090032): `ix_space_types_building_live ON space_types (building_id) INCLUDE (category_id, currency_id, rent_amount[, rent_mode]) WHERE removed_at IS NULL` (index-only scan for the free lateral; confirmations change only `vacant_count` and `last_confirmed_at`, which are not in it, so HOT updates and write cost are unaffected); `ix_buildings_published_listed ON buildings (published_at DESC, id DESC) WHERE status='published'`. `ix_space_types_building_vacant` stays. Extend `search-performance.integration.ts` to EXPLAIN both modes.
 
-Tests for both modes: `describe.each` over `off` (existing assertions unchanged), `free`, `pass` in `public-pages`, `search`, `viewings`, `engagement`; `PASS_REQUIRED` is read per call so one process runs all three. Add `assertNoVacancyLeak(json)` (no key matching `vacant|fullyLet|lastConfirmed|confirmedDaysAgo|outdated|latestUpdate`, no `contact`) and a **leak-by-behaviour test**: flip vacancy counts through the availability service and assert a free viewer's ids, order, `total`, cursors and rent ranges are byte-identical.
+Tests for both modes: `describe.each` over `off` (existing assertions unchanged), `free`, `pass` in `public-pages` and `search` (this area), and in `viewings` / `engagement` (the engagement package); `PASS_REQUIRED` is read per call so one process runs all three. Add `assertNoVacancyLeak(json)` (no key matching `vacant|fullyLet|lastConfirmed|confirmedDaysAgo|outdated|latestUpdate`, no `contact`) and a **leak-by-behaviour test**: flip vacancy counts through the availability service and assert a free viewer's ids, order, `total`, cursors and rent ranges are byte-identical.
 
 ## 8. UI surfaces (no visual design)
 
@@ -149,25 +151,28 @@ Tests for both modes: `describe.each` over `off` (existing assertions unchanged)
 
 Rate limits: purchase and charge polling in the `moderate` tier (add to `rate-limit-routes.ts`); the callback is not rate limited by IP.
 
-## 10. Migrations (this area reserves 090030 to 090033; other designers start at 090034)
+## 10. Migrations (this area reserves 090030 to 090033; the others have their own ranges, see `00-reconciliation.md` 4.1)
 
-1. `20261219090030_payments_ledger.ts`: charges, events, refunds, ledger view, widened notification check.
-2. `20261219090031_passes.ts`: `passes`, settings rows.
-3. `20261219090032_search_free_indexes.ts`: the two indexes (`CREATE INDEX` non-concurrent is fine at this size).
-4. `20261219090033_payment_reconciliation.ts`: runs table.
+0. `20261219080029_widen_notification_events.ts`: foundation, the only widening of `ck_notif_event`.
+1. `20261219090030_payments_ledger.ts`: charges, events, refunds, ledger view. **Done by the foundation** (no notification change).
+2. `20261219090031_passes.ts`: `passes`, settings rows. **Done by the foundation.**
+3. `20261219090032_search_free_indexes.ts` (P1): the two indexes (`CREATE INDEX` non-concurrent is fine at this size).
+4. `20261219090033_payment_reconciliation.ts` (P1): runs table (append-only; already in the schema-guard list).
 
 Each has a working `down` (round-trip test) and no `DELETE` outside the policy allow-list.
 
 ## 11. Work packages (file ownership; nobody edits another package's files)
 
+Mapping to agents: WP0 is done by the foundation; **P1 = WP1, WP2, WP3, WP4** (backend); WP5 is empty (P3 owns `modules/viewings/**` and adds the gate); **F1 = WP6**; **F5 = WP7** (shared pages and components); the docs pass = WP8. P1's phase B also applies the call-site lines that P3 (featured, rating) and P4 (video embed, photo URLs) hand over for `search/**` and `public-pages/**`.
+
 | WP | Owns | Depends on |
 |---|---|---|
-| WP0 foundation | Migrations 090030 to 090033; `v1/index.ts` route mounting (including empty router stubs); `app.ts` callback mount; `rate-limit-routes.ts`; `validate-env.ts`; `.envExample`; `run-integration-tests.ts`; `deploy/crontab.example`; README section | none, first |
+| WP0 foundation (done) | Migrations 090030 and 090031 (090032, 090033 move to WP4 and WP1); `v1/index.ts` mounting and empty router stubs; `app.ts` callback mount; `rate-limit-routes.ts`; boot validation of the payments names (`validate-env-payments.ts`); `.envExample`; `run-integration-tests.ts`; `deploy/crontab.example`; `lib/entitlement.ts`; `payments/port.ts` | none, first |
 | WP1 payments | `v1/modules/payments/**` (port, registry, service, daraja, fake, callback, admin routes, reconcile), `jobs/settle-payments.ts`, `jobs/reconcile-payments.ts`, notification templates for N-20 to N-24 | WP0 |
-| WP2 entitlement | `lib/viewer.ts`, `lib/entitlement.ts`, `middlewares/viewer.ts`, `modules/passes/**`, `jobs/remind-pass-expiry.ts`, `modules/data-requests/erasure.ts` pass and charge handling | WP0, WP1 port |
+| WP2 entitlement | `lib/viewer.ts`, `lib/entitlement.ts`, `middlewares/viewer.ts`, `modules/passes/**`, `jobs/remind-pass-expiry.ts`, `modules/payments/privacy.ts` (pass and charge erasure, via `lib/privacy-hooks.ts`; `data-requests/*` is not edited) | WP0, WP1 port |
 | WP3 public gating | `modules/public-pages/**`, `modules/listers/**`, `lib/public-catalogue.ts` | WP2 |
 | WP4 search | `modules/search/**` (service, schemas, fixtures, both integration tests) | WP2 |
-| WP5 viewings gate | `modules/viewings/**` gate lines and tests; if the viewings redesign owner already holds these files, they add the two `requireEntitlement` calls and this WP is empty | WP2 |
+| WP5 viewings gate | **Empty: the engagement package (P3) owns `modules/viewings/**` and adds the two `requireEntitlement(userId, 'viewing')` calls and the three-mode tests there.** | n/a |
 | WP6 frontend pass | `frontend/src/pages/PassPage.tsx`, `components/pass/**`, `components/account/MyPassCard.tsx`, `hooks/usePass.ts`, `api/pass.ts`, pass i18n namespace | WP1, WP2 API |
 | WP7 frontend locks | `components/shared/Locked.tsx`, `BuildingCard`, `BuildingBanner`, `SpaceTypeCard`, `UnitPriceCard`, `UnitDetailPage`, `BuildingDetailPage`, `SearchPage`, `AccountPage` (one mount line), `lib/building-summary.ts`, call modal | WP3, WP4 |
 | WP8 docs | SRS v0.3 (BR-002, 007, 008, 009, 017, 026, 028, section 6.11), `DATABASE_DESIGN.md` | last |

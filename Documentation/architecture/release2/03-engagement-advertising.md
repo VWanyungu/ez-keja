@@ -1,12 +1,12 @@
 # Release 2 design 03: engagement and advertising
 
-Scope: BR6 viewing queue, BR12 vacancy alerts, BR11 reviews, BR13 featured placement, BR14 banners. Design only, nothing built. Advertising is no longer on hold (owner, 2026-12-17): WP-B5 removes that line from `CLAUDE.md` and `backend/README.md`. Ad sales, invoicing and payment stay OFFLINE (BR-026): the system records campaigns, periods, agreed prices and delivery counts only.
+**Reconciled with designs 01, 02 and 04 on 2026-12-17: `00-reconciliation.md` wins wherever it differs from this file.** Scope: BR6 viewing queue, BR12 vacancy alerts, BR11 reviews, BR13 featured placement, BR14 banners. Design only, nothing built. Advertising is no longer on hold (owner, 2026-12-17): WP-B5 removes that line from `CLAUDE.md` and `backend/README.md`. Ad sales, invoicing and payment stay OFFLINE (BR-026): the system records campaigns, periods, agreed prices and delivery counts only.
 
 ## 0. Needs from other designs
 
-- `lib/pass.ts` (payments owner): `hasActivePass(userId)` (true for everyone while `PASS_REQUIRED` is off, true for admins), `activePassUserIds(ids): Promise<Set<string>>` (one query, for the alert job), `requirePass()` middleware answering 403 `PASS_REQUIRED`. My routers take them as injectable deps, like `createViewingsRouter(deps)`.
+- `lib/entitlement.ts` (done by the foundation; there is no `lib/pass.ts` and no `requirePass()` middleware): `hasActivePass(userId, conn?, env?)` (true for everyone while `PASS_REQUIRED` is off, for Admins and Azkeja agents), `activePassUserIds(ids, conn?, env?): Promise<Set<string>>` (one query, for the alert job) and `requireEntitlement(userId, feature, { buildingId })` (401 for a guest, 403 `PASS_REQUIRED` otherwise; a maintainer of `buildingId` passes). Handlers call `requireEntitlement(req.auth?.user.id ?? null, 'viewing', { buildingId })`; routers still take it as an injectable dep for tests.
 - The pass is checked when a hunter books or creates an alert, and when an alert is sent. Never at the viewing itself: a pass that lapses after booking does not cancel it.
-- Event codes `N-30` vacancy alert, `N-31` review notice, `N-32` ads ending (Admins), `N-33` viewing booking and queue notices are reserved here. `ck_notif_event` allows only `N-01..N-14`; migration 050 widens it to `^N-[0-9]{2}$` for all Release 2 designs (skip if another design did).
+- Event codes **renumbered** (N-30..N-36 belong to the assisted-search design): `N-50` vacancy alert, `N-51` review notice, `N-52` ads ending (Admins), `N-53` viewing booking and queue notices; N-54 to N-69 spare. `ck_notif_event` is widened once by the foundation migration `20261219080029`; this design has no notification migration (its old migration 050 is deleted). Templates live in `notifications/templates-engagement.ts`.
 
 ## 1. Decisions
 
@@ -26,7 +26,7 @@ Scope: BR6 viewing queue, BR12 vacancy alerts, BR11 reviews, BR13 featured place
 
 Conventions as `DATABASE_DESIGN.md`: `app_uuidv7()` keys, `timestamptz`, RESTRICT FKs, named `ck_`/`ix_`/`ux_`, every FK indexed, `touchUpdatedAt`, no `.del()` (soft status).
 
-Migrations: `20261219150050_notification_event_codes`, `...051_viewing_queue`, `...052_vacancy_alerts`, `...053_building_reviews`, `...054_featured_and_banners` (each with a working `down`).
+Migrations: `20261219150051_viewing_queue`, `...052_vacancy_alerts`, `...053_building_reviews`, `...054_featured_and_banners` (each with a working `down`).
 
 ### 2.1 Viewing queue (051)
 
@@ -36,7 +36,7 @@ Migrations: `20261219150050_notification_event_codes`, `...051_viewing_queue`, `
 | `viewing_sessions` | `building_id`, `starts_at`, `ends_at` (max 8 h, after start), `slot_minutes` 5..120 (15), `capacity_per_slot` 1..10 (2), `priority_enabled`, `status` open/cancelled, `cancelled_at`, `created_by`. Index `(building_id, starts_at) WHERE status='open'`. |
 | `viewing_requests` (alter) | `session_id` FK (partial index), `reminder_sent_at`. `requested_for` = slot start. |
 | `viewing_queue_entries` | `session_id`, `kind` booking/walk_in, `viewing_request_id` (unique, nullable), `walk_in_label` 1..40 chars (a first name or "Hunter 3", never a phone), `space_type_id` nullable, `status` waiting/called/viewed/no_show/cancelled, `arrived_at`, `called_at`, `finished_at`, `recorded_by`. Check: booking has request and no label; walk_in has label and `arrived_at`. |
-| `settings` (seed) | `viewing_arrival_grace_min` 15, `viewing_noshow_limit` 3, `viewing_noshow_block_days` 14, `viewing_max_upcoming` 3, `viewing_priority_streak` 3. |
+| `settings` (seed `seeds/10_engagement_settings.ts`) | `viewing_arrival_grace_min` 15, `viewing_noshow_limit` 3, `viewing_noshow_block_days` 14, `viewing_max_upcoming` 3, `viewing_priority_streak` 3. |
 
 ### 2.2 Vacancy alerts (052)
 
@@ -61,9 +61,9 @@ Unsubscribe token is stateless: `HMAC-SHA256(getAuthSecret(), 'alert:' + alertId
 |---|---|
 | `featured_placements` | `building_id` or `provider_id` (arc), `area_id` (the location), `starts_on`, `ends_on`, `status` draft/active/paused/ended, `price_kes_per_month`, `free_until date`, `billing_reference` (offline invoice or M-Pesa code), `notes`, `status_reason`, `created_by`. Same date and "active needs dates" checks as `ad_campaigns`. Overlap of subject and area refused by the service under `pg_advisory_xact_lock` (409 `PLACEMENT_OVERLAP`); no `btree_gist` needed. Index `(area_id, starts_on, ends_on) WHERE status='active'`. |
 | `ad_campaigns` (alter) | `monthly_price_kes int default 0`, `billing_reference`, `notes`, `status_reason`. A renewal is an audited change of `ends_on`. |
-| `banner_slots` (alter, seed `09_banner_slots`) | `list_price_kes`. Slots `home_top` 5,000, `search_inline` 3,500, `building_detail` 2,500. |
+| `banner_slots` (alter, seed `seeds/11_banner_slots.ts`) | `list_price_kes`. Slots `home_top` 5,000, `search_inline` 3,500, `building_detail` 2,500. |
 | `ad_daily_metrics` (alter) | `placement_id` FK; subject arc over campaign, provider, placement; `ux_adm_placement_day`. Still no user column (BR-024). |
-| `settings` (seed) | `featured_price_building_kes` 1500, `featured_price_provider_kes` 1000, `featured_free_months` 3 (admin form default), `featured_max_per_search` 3, `review_min_for_average` 3. |
+| `settings` (seed `10_engagement_settings.ts`) | `featured_price_building_kes` 1500, `featured_price_provider_kes` 1000, `featured_free_months` 3 (admin form default), `featured_max_per_search` 3, `review_min_for_average` 3. |
 
 ## 3. Behaviour
 
@@ -74,7 +74,7 @@ Unsubscribe token is stateless: `HMAC-SHA256(getAuthSecret(), 'alert:' + alertId
 - Arrival is marked by the maintainer (no geotagging, no self check-in). Walk-ins are created already arrived.
 - `orderQueue(entries, now, priorityEnabled, streak)`: (1) priority off: by `arrived_at`. (2) priority on: bookings arriving from 15 min before their slot to 15 min after it go first, by `(slot_start, arrived_at)`; early or late bookings count as walk-ins from their arrival time. (3) After 3 consecutive priority calls, the oldest waiting non-priority entry is called. (4) Called entries never move. Hunters see position and number ahead, never other names.
 - Fully let or removal cancels bookings through the existing `closeSpaceTypeDemand`; cancelling a session cancels its bookings (reason `maintainer`). Requests without `session_id` keep the old accept, decline and counter flow; those actions on a booking answer 409 `SESSION_BOOKING`.
-- E-mail (`N-33`): booked, reminder 3 h before, session cancelled, no-show. A hunter cancelling reuses `N-07`.
+- E-mail (`N-53`): booked, reminder 3 h before, session cancelled, no-show. A hunter cancelling reuses `N-07`.
 - `jobs/viewing-maintenance.ts` every 15 min: reminders (`UPDATE ... WHERE reminder_sent_at IS NULL RETURNING`) and no-show sweep (never arrived by slot end plus grace). Idempotent.
 
 ### 3.2 Vacancy alerts
@@ -84,7 +84,7 @@ Unsubscribe token is stateless: `HMAC-SHA256(getAuthSecret(), 'alert:' + alertId
 3. SQL match: area, or bounding box then haversine (as search does), category, and fixed rent in range (a unit without fixed rent never matches a rent-limited alert).
 4. Subscribers: account active and not erased, not a maintainer of the building, in `activePassUserIds`. Lapsed pass: skipped, alert kept, nothing replayed after renewal.
 5. Limits: one mail per alert and space type per 24 h; one digest per user per run (up to 10 units); at most 3 alert e-mails per user per Nairobi day.
-6. Writes `notifications` N-30 (ids and public names only) and log rows in one transaction; `deliver-notifications` sends. `deliver.ts` re-checks the pass and abandons with `pass_inactive` if it lapsed meanwhile (lag at most 2 h).
+6. Writes `notifications` N-50 (ids and public names only) and log rows in one transaction; `deliver-notifications` sends. `deliver.ts` re-checks the pass and abandons with `pass_inactive` if it lapsed meanwhile (lag at most 2 h).
 7. Footer link `/alerts/unsubscribe?alert=<id>&token=<hmac>`; the page calls `POST /alerts/unsubscribe`. A `List-Unsubscribe` header waits until the mailer supports custom headers.
 
 ### 3.3 Reviews
@@ -92,7 +92,7 @@ Unsubscribe token is stateless: `HMAC-SHA256(getAuthSecret(), 'alert:' + alertId
 - Eligible: logged in, not a maintainer, account 24 h old, holds an `accepted` viewing of any space type of the building whose agreed time has passed (not a `no_show` queue entry), within 90 days. Max 3 review writes per user per day.
 - `PUT /buildings/:id/reviews` upserts; edits set `edited_at` ("edited" shown); hidden reviews cannot be edited. Delete withdraws; the author may post again later (same row).
 - Aggregate: mean to one decimal, count, distribution. Search cards carry `rating {average, count}`, `average` null under 3 reviews. One grouped read per page of ids, no cache table, no rating sort (keyset unchanged).
-- Abuse: any logged-in user, including the lister, reports through the existing `reports` queue. Admin hides or restores with a mandatory reason, an `audit_log` row and `N-31` to the author, using the same helpers as the moderation module (`writeAudit`, `notifyEach`); the endpoints live in `reviews` so `moderation/*` stays untouched.
+- Abuse: any logged-in user, including the lister, reports through the existing `reports` queue. Admin hides or restores with a mandatory reason, an `audit_log` row and `N-51` to the author, using the same helpers as the moderation module (`writeAudit`, `notifyEach`); the endpoints live in `reviews` so `moderation/*` stays untouched.
 - Author shown as the first word of `display_name`; erased accounts are already anonymised. Not built: lister replies, review photos.
 
 ### 3.4 Featured and banners
@@ -103,11 +103,11 @@ Unsubscribe token is stateless: `HMAC-SHA256(getAuthSecret(), 'alert:' + alertId
 - **Banners**: `GET /ads/banners` returns one banner or null: active campaigns of the slot and language (`any` matches) with fewest impressions today. `home_top` above the search form; `search_inline` once per page after card 3, never as a card; `building_detail` below the unit list. Campaigns in one slot rotate (no exclusivity).
 - **Eligible** = `status='active' AND nairobi_today BETWEEN starts_on AND ends_on`; the nightly job only tidies status.
 - **Metrics**: impressions on serve; banner click via `GET /ads/banners/:id/click` (302 to the stored https URL, `no-store`, `Referrer-Policy: no-referrer`, `rel="sponsored"`); featured click and provider phone tap via `POST /ads/events`. All `INSERT ... ON CONFLICT ... DO UPDATE SET n = n + 1`. The moderate IP rate limit caps inflation.
-- **Admin**: campaigns, placements, providers (CRUD does not exist yet), slots and prices, pause or end with mandatory reason (FR-ADV-007), report and CSV (FR-ADV-009). `jobs/expire-ads.ts` daily 00:10: ends expired rows, `N-32` to Admins 7 days before an end (`notifyAdminsOnce`). Image upload mirrors `uploadPhoto` (type vs magic bytes, Cloudinary signed upload, public `files` row).
+- **Admin**: campaigns, placements, providers (CRUD does not exist yet), slots and prices, pause or end with mandatory reason (FR-ADV-007), report and CSV (FR-ADV-009). `jobs/expire-ads.ts` daily 00:10: ends expired rows, `N-52` to Admins 7 days before an end (`notifyAdminsOnce`). Image upload mirrors `uploadPhoto` (type vs magic bytes, Cloudinary signed upload, public `files` row).
 
 ## 4. API contract
 
-Envelope and `api-v: v1` as today. S = session, P = `requirePass`, M = maintainer of the building or Admin, A = admin.
+Envelope and `api-v: v1` as today. S = session, P = `requireEntitlement(userId, feature, { buildingId })` (feature `viewing` for bookings and slots, so a maintainer of that building is exempt), M = maintainer of the building or Admin, A = admin.
 
 | Method and path | Who | Body or query | Result and errors |
 |---|---|---|---|
@@ -152,19 +152,19 @@ Each package writes only its own files; every file shared with another design be
 
 | WP | Owns | After |
 |---|---|---|
-| B0 | migration 050, `lib/engagement-events.ts`, `modules/notifications/templates-engagement.ts` (all N-30..33 text, en and sw) | none |
-| B1 queue | migration 051, `modules/viewing-queue/**`, `modules/viewings/{routes,service,schemas}.ts`, `jobs/viewing-maintenance.ts` | B0 |
+| B0 | `lib/engagement-events.ts`, `modules/notifications/templates-engagement.ts` (N-50..53 text, en and sw; the file exists as a stub). Migration 050 is gone. | none |
+| B1 queue | migration 051, `modules/viewing-queue/**`, `modules/viewings/**` (routes, service, schemas, **the pass gate** `requireEntitlement(..., 'viewing')` on `POST /space-types/:id/viewings` and `accept-counter`, and the off, free and pass mode tests in `engagement.integration.ts`; design 01's WP5 is empty), `jobs/viewing-maintenance.ts` | B0 |
 | B2 alerts | migration 052, `modules/alerts/**`, `jobs/dispatch-vacancy-alerts.ts` | B0 |
 | B3 reviews | migration 053, `modules/reviews/**`, `modules/reports/**` | B0 |
 | B4 ads | migration 054, `seeds/09_banner_slots.ts`, `modules/ads/**`, `jobs/expire-ads.ts` | B0 |
-| B5 integration | `v1/index.ts`, `rate-limit-routes.ts`, `scripts/run-integration-tests.ts`, `.envExample`, `deploy/crontab.example`, `notifications/{templates,deliver}.ts`, `search/{service,schemas}.ts`, `public-pages/service.ts`, `db/schema-guards.integration.ts`, `CLAUDE.md`, `backend/README.md`, `DATABASE_DESIGN.md`, `SRS-v0.3.md` | B0-B4, pass, search-gating and payments designs |
-| U1 | `frontend/src/components/viewing/**`, `pages/ViewingsPage.tsx`, `pages/lister/ViewingSessionsPage.tsx`, `api/viewing-queue.ts`, `types/viewing-queue.ts`, `i18n/viewing-queue.ts` | B1 contract |
+| B5 integration | **Done by the foundation:** `v1/index.ts`, `rate-limit-routes.ts`, `scripts/run-integration-tests.ts`, `.envExample`, `deploy/crontab.example`, `templates.ts` merging, `db/schema-guards.integration.ts`, the removal of the "advertising on hold" line. **P3 keeps:** `notifications/deliver.ts` (the `pass_inactive` re-check). **Phase B (applied by P1, owner of these files, from P3's wiring note):** `search/{service,schemas}.ts` and `public-pages/service.ts` (`featured[]`, `rating`, services ordering and labels). **Docs pass:** `backend/README.md`, `DATABASE_DESIGN.md`, `SRS-v0.3.md` | B0-B4, pass, search-gating and payments designs |
+| U1 (agent F3) | `frontend/src/components/viewing/**`, `pages/ViewingsPage.tsx`, `pages/lister/ViewingSessionsPage.tsx`, `api/viewing-queue.ts`, `types/viewing-queue.ts`, `i18n/viewing-queue.ts` | B1 contract |
 | U2 | `components/alerts/**`, `pages/AlertsPage.tsx`, `pages/AlertUnsubscribePage.tsx`, `api/alerts.ts`, `types/alerts.ts`, `i18n/alerts.ts` | B2 contract |
 | U3 | `components/reviews/**`, `pages/admin/ReviewModerationPage.tsx`, `api/reviews.ts`, `types/review.ts`, `i18n/reviews.ts` | B3 contract |
 | U4 | `components/ads/**`, `pages/admin/ads/**`, `api/ads.ts`, `types/ads.ts`, `i18n/ads.ts` | B4 contract |
-| U5 | `App.tsx`, `routes/**`, `i18n/messages.ts`, `pages/{Home,Search,BuildingDetail,UnitDetail,Services,Account}Page.tsx`, `components/search/BuildingCard.tsx`, `components/layout/**` | U1-U4 |
+| U5 (agent F5) | `App.tsx`, `pages/{Home,Search,BuildingDetail,UnitDetail,Services,Account}Page.tsx`, `components/search/BuildingCard.tsx`, `components/layout/**`, nav links. `routes/**` and `i18n/messages.ts` are done by the foundation; F5 also does design 01's WP7 and design 04's embed lines in these same files | U1-U4, backend phase B |
 
-B1 to B4 run in parallel after B0. Each hands B5 a wiring note (router export, rate-limit rows, test files, env keys, cron line). The enquiry-removal and assisted-search designs call `requestViewing`, never edit `viewings/*`.
+B1 to B4 are one agent (P3). The foundation already registered the router exports, rate-limit rows, env names and cron lines; P3 hands phase B only the search and public-pages wiring note (call site, function, props). The enquiry-removal and assisted-search designs call `requestViewing`, never edit `viewings/*`.
 
 ## 6. Test strategy
 
