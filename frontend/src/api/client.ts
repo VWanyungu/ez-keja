@@ -5,6 +5,8 @@ export class ApiError extends Error {
     public status: number,
     message: string,
     public details?: unknown,
+    /** The API's machine code (`ASSISTED_AT_CAPACITY`, `FEATURE_DISABLED`...), when the error has one. */
+    public code?: string,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -32,8 +34,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
 
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as Partial<Envelope<unknown>>;
-    throw new ApiError(res.status, body.message ?? res.statusText, body.data);
+    const body = (await res.json().catch(() => ({}))) as Partial<Envelope<unknown>> & { code?: string };
+    throw new ApiError(res.status, body.message ?? res.statusText, body.data, body.code);
   }
 
   if (res.status === 204) return undefined as T;
