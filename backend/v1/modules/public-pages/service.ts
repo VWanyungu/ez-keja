@@ -1,5 +1,6 @@
 import db from '../../db/knex.js';
 import { notFound } from '../../lib/http-error.js';
+import type { StorageDriver } from '../../lib/storage/index.js';
 import { isoMicros, outdatedSql, summariseBuildingFreshness } from '../../lib/freshness.js';
 import {
   assertPubliclyAvailable,
@@ -19,6 +20,10 @@ import {
   type VerificationIndicators,
 } from '../../lib/public-catalogue.js';
 import { access, requireViewerEntitlement, type Access, type Viewer } from '../../lib/viewer.js';
+import { videosForBuildings, type VideoTour } from '../../lib/public-videos.js';
+import { NAIROBI_TODAY_SQL } from '../../lib/engagement-settings.js';
+import { applyFeaturedProviders } from '../ads/featured.js';
+import { ratingDistribution, type RatingDistribution } from '../reviews/summary.js';
 import type { ContactEventInput, PublicServicesQuery } from './schemas.js';
 
 export interface PublicPhoto {
@@ -87,6 +92,10 @@ export interface PublicBuildingPage {
   spaceTypes: Array<PublicSpaceTypeFields & { photo: PhotoUrls | null }>;
   /** Null for a free viewer (design 01 section 6). */
   contact: PublicContact | null;
+  /** Published reviews: average (null under the minimum count), count and the 1 to 5 distribution (design 03). */
+  rating: RatingDistribution;
+  /** Ready video tours, free for everyone including Guests (design 04). */
+  videos: VideoTour[];
   access: Access;
 }
 
@@ -97,6 +106,8 @@ export interface PublicSpaceTypePage extends PublicSpaceTypeFields {
   verification: VerificationIndicators;
   /** Null when Fully let (FR-SRC-007) and for a free viewer. */
   contact: PublicContact | null;
+  /** This unit's tours and the whole-building ones (design 04). */
+  videos: VideoTour[];
   access: Access;
 }
 
@@ -176,10 +187,10 @@ const CONTACT_SELECT_SQL = 'ct.display_name AS contact_name, ct.phone AS contact
 const CONTACT_JOIN_SQL = `
   LEFT JOIN profiles ct ON ct.user_id = b.contact_user_id AND ct.account_status = 'active' AND ct.erased_at IS NULL`;
 
-const toPhoto = (row: { id: string; sort_order: number; public_id: string }): PublicPhoto => ({
+const toPhoto = (row: { id: string; sort_order: number; public_id: string; storage_driver: StorageDriver }): PublicPhoto => ({
   id: row.id,
   sortOrder: row.sort_order,
-  urls: photoUrls(row.public_id),
+  urls: photoUrls(row.public_id, row.storage_driver),
 });
 
 // ---- building page ---------------------------------------------------------------------------
@@ -221,7 +232,7 @@ export async function getPublicBuilding(viewer: Viewer, buildingId: string): Pro
     )
   ).rows as SpaceTypeRow[];
 
-  const [buildingPhotos, typePhotos] = await Promise.all([
+  const [buildingPhotos, typePhotos, rating, videos] = await Promise.all([
     db('photos as p')
       .join('files as f', 'f.id', 'p.file_id')
       .where('p.building_id', buildingId)
@@ -229,12 +240,12 @@ export async function getPublicBuilding(viewer: Viewer, buildingId: string): Pro
       .orderBy('p.sort_order')
       .orderBy('p.created_at')
       .orderBy('p.id')
-      .select('p.id', 'p.category', 'p.sort_order', 'f.public_id') as Promise<
-      Array<{ id: string; category: string; sort_order: number; public_id: string }>
+      .select('p.id', 'p.category', 'p.sort_order', 'f.public_id', 'f.storage_driver') as Promise<
+      Array<{ id: string; category: string; sort_order: number; public_id: string; storage_driver: StorageDriver }>
     >,
     // The first photo of each space type is its thumbnail on the building page.
     types.length === 0
-      ? Promise.resolve([] as Array<{ space_type_id: string; public_id: string }>)
+      ? Promise.resolve([] as Array<{ space_type_id: string; public_id: string; storage_driver: StorageDriver }>)
       : (db('photos as p')
           .join('files as f', 'f.id', 'p.file_id')
           .distinctOn('p.space_type_id')
@@ -244,9 +255,11 @@ export async function getPublicBuilding(viewer: Viewer, buildingId: string): Pro
           .orderBy('p.sort_order')
           .orderBy('p.created_at')
           .orderBy('p.id')
-          .select('p.space_type_id', 'f.public_id') as Promise<Array<{ space_type_id: string; public_id: string }>>),
+          .select('p.space_type_id', 'f.public_id', 'f.storage_driver') as Promise<Array<{ space_type_id: string; public_id: string; storage_driver: StorageDriver }>>),
+    ratingDistribution(buildingId),
+    videosForBuildings([buildingId]),
   ]);
-  const thumbOf = new Map(typePhotos.map((p) => [p.space_type_id, p.public_id]));
+  const thumbOf = new Map(typePhotos.map((p) => [p.space_type_id, p]));
   const fields = types.map((t) => toSpaceTypeFields(t, acc.vacancies));
   const freshness = acc.vacancies
     ? summariseBuildingFreshness(
@@ -270,10 +283,12 @@ export async function getPublicBuilding(viewer: Viewer, buildingId: string): Pro
     verification: toIndicators(b),
     ...(freshness ? { latestUpdate: freshness.latestUpdate, outdated: freshness.state === 'may_be_outdated' } : {}),
     spaceTypes: fields.map((t) => {
-      const publicId = thumbOf.get(t.id);
-      return { ...t, photo: publicId ? photoUrls(publicId) : null };
+      const thumb = thumbOf.get(t.id);
+      return { ...t, photo: thumb ? photoUrls(thumb.public_id, thumb.storage_driver) : null };
     }),
     contact: acc.contact ? toContact(b, viewer) : null,
+    rating,
+    videos: videos.get(buildingId) ?? [],
     access: acc,
   };
 }
@@ -309,6 +324,7 @@ export async function getPublicSpaceType(viewer: Viewer, spaceTypeId: string): P
     throw notFound('Space type not found.', { code: 'SPACE_TYPE_NOT_FOUND' });
   }
 
+  const videos = (await videosForBuildings([row.building_id])).get(row.building_id) ?? [];
   const photos = (await db('photos as p')
     .join('files as f', 'f.id', 'p.file_id')
     .where('p.space_type_id', spaceTypeId)
@@ -316,7 +332,7 @@ export async function getPublicSpaceType(viewer: Viewer, spaceTypeId: string): P
     .orderBy('p.sort_order')
     .orderBy('p.created_at')
     .orderBy('p.id')
-    .select('p.id', 'p.sort_order', 'f.public_id')) as Array<{ id: string; sort_order: number; public_id: string }>;
+    .select('p.id', 'p.sort_order', 'f.public_id', 'f.storage_driver')) as Array<{ id: string; sort_order: number; public_id: string; storage_driver: StorageDriver }>;
 
   const acc = await access(viewer, row.building_id);
   const fields = toSpaceTypeFields(row, acc.vacancies);
@@ -327,6 +343,7 @@ export async function getPublicSpaceType(viewer: Viewer, spaceTypeId: string): P
     management: toManagement(row),
     verification: toIndicators(row),
     contact: acc.contact && row.vacant_count > 0 ? toContact(row, viewer) : null,
+    videos: videos.filter((v) => v.unitId === null || v.unitId === spaceTypeId),
     access: acc,
   };
 }
@@ -374,6 +391,9 @@ export interface PublicServiceProvider {
   logo: PhotoUrls | null;
   languages: Array<'en' | 'sw'>;
   category: { id: string; code: string; nameEn: string; nameSw: string };
+  /** A paid placement (design 03): shown first in its category, labelled. */
+  featured: boolean;
+  label: 'featured' | null;
 }
 
 export interface PublicServiceCategorySummary {
@@ -398,6 +418,7 @@ interface PublicServiceRow {
   phone: string;
   website_url: string | null;
   logo_public_id: string | null;
+  logo_driver: StorageDriver | null;
   languages: Array<'en' | 'sw'>;
   category_id: string;
   category_code: string;
@@ -413,7 +434,7 @@ interface PublicServiceRow {
 export async function listPublicServices(input: PublicServicesQuery): Promise<PublicServicesResult> {
   const result = await db.raw(
     `SELECT sp.id, sp.name, sp.contact_name, sp.description, sp.email, sp.phone, sp.website_url, sp.languages,
-            lf.public_id AS logo_public_id,
+            lf.public_id AS logo_public_id, lf.storage_driver AS logo_driver,
             sc.id AS category_id, sc.code AS category_code,
             sc.name_en AS category_name_en, sc.name_sw AS category_name_sw,
             sc.sort_order AS category_sort_order
@@ -421,8 +442,8 @@ export async function listPublicServices(input: PublicServicesQuery): Promise<Pu
      JOIN service_categories sc ON sc.id = sp.category_id AND sc.is_active = TRUE
      LEFT JOIN files lf ON lf.id = sp.logo_file_id AND lf.visibility = 'public' AND lf.purged_at IS NULL
      WHERE sp.status = 'active'
-       AND sp.starts_on <= CURRENT_DATE
-       AND sp.ends_on >= CURRENT_DATE
+       AND sp.starts_on <= ${NAIROBI_TODAY_SQL}
+       AND sp.ends_on >= ${NAIROBI_TODAY_SQL}
        AND (?::uuid IS NULL OR EXISTS (
          SELECT 1 FROM provider_areas pa
          WHERE pa.provider_id = sp.id AND pa.area_id = ?::uuid
@@ -448,9 +469,10 @@ export async function listPublicServices(input: PublicServicesQuery): Promise<Pu
     }
   }
 
-  const filtered = input.categoryId
-    ? rows.filter((row) => row.category_id === input.categoryId)
-    : rows;
+  const filtered = await applyFeaturedProviders(
+    input.categoryId ? rows.filter((row) => row.category_id === input.categoryId) : rows,
+    { areaId: input.areaId, categoryOf: (row) => row.category_id },
+  );
 
   return {
     items: filtered.map((row) => ({
@@ -461,7 +483,7 @@ export async function listPublicServices(input: PublicServicesQuery): Promise<Pu
       email: row.email,
       phone: row.phone,
       websiteUrl: row.website_url,
-      logo: row.logo_public_id ? photoUrls(row.logo_public_id) : null,
+      logo: row.logo_public_id ? photoUrls(row.logo_public_id, row.logo_driver ?? undefined) : null,
       languages: row.languages,
       category: {
         id: row.category_id,
@@ -469,6 +491,8 @@ export async function listPublicServices(input: PublicServicesQuery): Promise<Pu
         nameEn: row.category_name_en,
         nameSw: row.category_name_sw,
       },
+      featured: row.featured,
+      label: row.label,
     })),
     categories: Array.from(categoryMap.values()),
   };

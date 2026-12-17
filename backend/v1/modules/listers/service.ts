@@ -1,6 +1,7 @@
 import db from '../../db/knex.js';
 import { notFound } from '../../lib/http-error.js';
 import { gatePhone, photoUrls, type PhotoUrls } from '../../lib/public-catalogue.js';
+import type { StorageDriver } from '../../lib/storage/index.js';
 import { access, type Access, type Viewer } from '../../lib/viewer.js';
 
 export interface ListerProfile {
@@ -34,13 +35,14 @@ export async function getLister(viewer: Viewer, userId: string): Promise<ListerP
     .where('p.account_status', 'active')
     .whereNull('p.erased_at')
     .whereExists(db('user_roles as r').whereRaw('r.user_id = p.user_id').whereIn('r.role', ['landlord', 'agent']))
-    .first('p.display_name', 'p.phone', 'p.agent_type', 'p.verification_status', 'f.public_id')) as
+    .first('p.display_name', 'p.phone', 'p.agent_type', 'p.verification_status', 'f.public_id', 'f.storage_driver')) as
     | {
         display_name: string;
         phone: string | null;
         agent_type: string | null;
         verification_status: string;
         public_id: string | null;
+        storage_driver: StorageDriver | null;
       }
     | undefined;
   if (!profile) throw notFound('Lister not found.', { code: 'LISTER_NOT_FOUND' });
@@ -60,7 +62,7 @@ export async function getLister(viewer: Viewer, userId: string): Promise<ListerP
   return {
     userId,
     displayName: profile.display_name,
-    photo: profile.public_id ? photoUrls(profile.public_id) : null,
+    photo: profile.public_id ? photoUrls(profile.public_id, profile.storage_driver ?? undefined) : null,
     agentType: profile.agent_type,
     accountVerification: profile.verification_status,
     publishedBuildings: Number(counted?.n ?? 0),
