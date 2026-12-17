@@ -8,6 +8,7 @@ import {
   type AvailabilityRow,
   type BuildingProfileRow,
 } from '../../lib/public-catalogue.js';
+import { makeViewer } from '../../lib/viewer.js';
 import { createListersRouter } from '../listers/routes.js';
 import { createPublicPagesRouter, type PublicPagesRouterDeps } from './routes.js';
 import { parseContactEventBody, parsePublicServicesQuery } from './schemas.js';
@@ -61,15 +62,15 @@ describe('assertPubliclyAvailable (404 vs 410)', () => {
 
 describe('gatePhone (BR-009)', () => {
   it('hides the phone from a Guest and asks for a login', () => {
-    expect(gatePhone(undefined, '+254700000001')).toEqual({ phone: null, phoneRequiresLogin: true });
+    expect(gatePhone(makeViewer(), '+254700000001')).toEqual({ phone: null, phoneRequiresLogin: true });
   });
 
   it('shows it to a logged-in user', () => {
-    expect(gatePhone({ user: { id: U } } as never, '+254700000001')).toEqual({ phone: '+254700000001', phoneRequiresLogin: false });
+    expect(gatePhone(makeViewer({ loggedIn: true, userId: U }), '+254700000001')).toEqual({ phone: '+254700000001', phoneRequiresLogin: false });
   });
 
   it('does not ask a Guest to log in for a number that does not exist', () => {
-    expect(gatePhone(undefined, null)).toEqual({ phone: null, phoneRequiresLogin: false });
+    expect(gatePhone(makeViewer(), null)).toEqual({ phone: null, phoneRequiresLogin: false });
   });
 });
 
@@ -134,7 +135,7 @@ describe('public routers', () => {
     return { server, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
   }
 
-  it('hands the viewer (or none) to the page services and rejects malformed ids', async () => {
+  it('hands the viewer (a Guest or the member) to the page services and rejects malformed ids', async () => {
     const seen: Array<{ viewer: unknown; id: string }> = [];
     const deps = (optionalAuth: RequestHandler): PublicPagesRouterDeps => ({
       optionalAuth,
@@ -150,8 +151,8 @@ describe('public routers', () => {
     const member = await start((app) => app.use(createPublicPagesRouter(deps(asMember))));
     await fetch(`${member.url}/buildings/${B}/public`);
     member.server.close();
-    expect(seen[0]).toEqual({ viewer: undefined, id: B });
-    expect(seen[1]!.viewer).toMatchObject({ user: { id: U } });
+    expect(seen[0]).toEqual({ viewer: makeViewer(), id: B });
+    expect(seen[1]!.viewer).toMatchObject({ userId: U, loggedIn: true });
   });
 
   it('answers 201 to a contact event and passes only the validated input on', async () => {
@@ -182,8 +183,8 @@ describe('public routers', () => {
     expect(extra.status).toBe(400);
     server.close();
     expect(calls).toEqual([
-      { viewer: undefined, id: B, input: { spaceTypeId: null } },
-      { viewer: undefined, id: B, input: { spaceTypeId: S } },
+      { viewer: makeViewer(), id: B, input: { spaceTypeId: null } },
+      { viewer: makeViewer(), id: B, input: { spaceTypeId: S } },
     ]);
   });
 

@@ -1,3 +1,14 @@
-// Release 2 foundation stub (owner: Agent P1). It only logs, so the cron line in deploy/crontab.example
-// never fails before the job exists. Replace the body; keep the file name and the JSON log line.
-console.log(JSON.stringify({ job: 'reconcile-payments', status: 'not implemented' }));
+import { closeDb } from '../v1/db/knex.js';
+import { runInvariantChecks } from '../v1/modules/payments/reconcile.js';
+
+// Daily 04:00. Internal consistency checks over the ledger; writes one payment_reconciliation_runs row and tells
+// the Admins (N-24) at most once per day. The statement reconciliation is an Admin action, not part of this job.
+try {
+  const { report, anomalies } = await runInvariantChecks();
+  console.log(JSON.stringify({ job: 'reconcile-payments', anomalies, unknownChargeEvents: report.unknownChargeEvents }));
+} catch (err) {
+  console.error('reconcile-payments failed', err);
+  process.exitCode = 1;
+} finally {
+  await closeDb();
+}

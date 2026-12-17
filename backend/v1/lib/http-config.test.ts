@@ -33,6 +33,17 @@ const productionOk = {
   USESENDY_API_KEY: SECRET_VALUE,
   MAIL_FROM: 'noreply@example.com',
   CORS_ORIGIN: 'https://khunt.example.com',
+  // Production stores on R2 and runs behind nginx (validate-env-storage.ts).
+  STORAGE_DRIVER: 'r2',
+  R2_ACCOUNT_ID: 'acct',
+  R2_ACCESS_KEY_ID: 'AKID',
+  R2_SECRET_ACCESS_KEY: SECRET_VALUE,
+  R2_BUCKET_PUBLIC: 'azkeja-public',
+  R2_BUCKET_PRIVATE: 'azkeja-private',
+  R2_PUBLIC_BASE_URL: 'https://media.example.com',
+  CLOUDFLARE_ZONE_ID: 'zone',
+  CLOUDFLARE_API_TOKEN: SECRET_VALUE,
+  TRUST_PROXY: '1',
 };
 
 describe('validateEnv', () => {

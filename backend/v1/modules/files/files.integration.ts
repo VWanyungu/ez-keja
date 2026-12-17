@@ -4,6 +4,8 @@ import { createApp } from '../../../app.js';
 import db, { closeDb } from '../../db/knex.js';
 import { closeAuthPool } from '../../lib/auth.js';
 import { setCloudinaryClient } from '../../lib/cloudinary.js';
+import { setStorageProvider } from '../../lib/storage/index.js';
+import { createFakeStorage } from '../../lib/storage/fake.js';
 import { generateUuidV7 } from '../../lib/uuid.js';
 import { JPEG_BYTES, PDF_BYTES, PNG_BYTES, createFakeCloudinary } from './fake-cloudinary.js';
 import { purgeFiles } from './purge.js';
@@ -417,5 +419,24 @@ describe('Files and photos (PostgreSQL integration, fake Cloudinary)', () => {
     // A purged file can no longer be downloaded.
     const gone = await fetch(`${baseUrl}/files/${removedPhoto.file_id}/download`, { headers: auth(admin.token) });
     expect(gone.status).toBe(410);
+  });
+  it('records the driver, WebP mime and the stored size when new uploads go to R2, and reads old Cloudinary rows by row', async () => {
+    const [oldFile] = await db('files').where({ storage_driver: 'cloudinary' }).limit(1).select('id');
+    expect(oldFile).toBeTruthy(); // earlier tests stored through the Cloudinary fake
+
+    const r2 = createFakeStorage({ driver: 'r2' });
+    setStorageProvider(r2.provider);
+    try {
+      const res = await uploadBuildingPhoto(buildingId, landlord.token, 'grounds');
+      expect(res.status).toBe(201);
+      const body = await json<{ data: { urls: { thumb: string }; file: { id: string; mimeType: string } } }>(res);
+      expect(body.data.file.mimeType).toBe('image/webp');
+      expect(body.data.urls.thumb).toStartWith('https://fake.test/khunt/test/photos/');
+      const file = await db('files').where({ id: body.data.file.id }).first();
+      expect(file).toMatchObject({ storage_driver: 'r2', format: 'webp', mime_type: 'image/webp', delivery_type: 'upload', resource_type: 'image' });
+      expect(r2.puts[0]).toMatchObject({ kind: 'photo', visibility: 'public' });
+    } finally {
+      setStorageProvider(null);
+    }
   });
 });
