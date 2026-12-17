@@ -23,8 +23,8 @@ export interface FakePayments {
   failNextCreate: boolean;
   /** Settles a pending charge as the callback would: runs the registered handler in a transaction. Returns false when not pending. */
   succeed(chargeId: string, opts?: { receipt?: string; force?: boolean }): Promise<boolean>;
-  fail(chargeId: string, code?: string): void;
-  expire(chargeId: string): void;
+  fail(chargeId: string, code?: string): Promise<void>;
+  expire(chargeId: string): Promise<void>;
   lastChargeId(): string;
   install(): void;
   uninstall(): void;
@@ -53,12 +53,15 @@ export function createFakePayments(): FakePayments {
           mpesaReceipt: null, paidAt: new Date(), status: 'pending', failureCode: null,
         });
         order.push(id);
+        await db('payment_charges').insert({ id, user_id: input.userId, purpose: input.purpose, reference_id: input.referenceId, amount_kes: input.amountKes, msisdn: input.msisdn, provider: 'fake', status: 'pending' });
         return { chargeId: id, status: 'pending' };
       },
       async refund(input, ctx) {
         const charge = charges.get(input.chargeId);
         if (!charge || charge.status !== 'succeeded') throw new Error('refund of a charge that did not succeed');
         const id = generateUuidV7();
+        // The search row's refund_id is a real foreign key, so the refund is a real row, written in the caller's transaction like P1's.
+        await (ctx?.trx ?? db)('payment_refunds').insert({ id, charge_id: input.chargeId, amount_kes: input.amountKes, reason: input.reason, requested_by: ctx?.actorUserId });
         refunds.push({ id, chargeId: input.chargeId, amountKes: input.amountKes, reason: input.reason, actorUserId: ctx?.actorUserId });
         return id;
       },
@@ -75,16 +78,19 @@ export function createFakePayments(): FakePayments {
       charge.mpesaReceipt = opts.receipt ?? `FAKE${chargeId.slice(-8).toUpperCase()}`;
       charge.paidAt = new Date();
       registerAssistedSearchPurpose();
+      await db('payment_charges').where({ id: chargeId }).update({ status: 'succeeded', mpesa_receipt: charge.mpesaReceipt, paid_at: charge.paidAt, settled_at: db.fn.now() });
       await db.transaction((trx: Knex.Transaction) => getPurposeHandlers(charge.purpose)!.onSucceeded(trx, { ...charge }));
       return true;
     },
-    fail(chargeId, code = 'USER_CANCELLED') {
+    async fail(chargeId, code = 'USER_CANCELLED') {
       const c = charges.get(chargeId)!;
       c.status = 'failed';
       c.failureCode = code;
+      await db('payment_charges').where({ id: chargeId }).update({ status: 'failed', failure_code: code });
     },
-    expire(chargeId) {
+    async expire(chargeId) {
       charges.get(chargeId)!.status = 'expired';
+      await db('payment_charges').where({ id: chargeId }).update({ status: 'expired' });
     },
     lastChargeId: () => order[order.length - 1]!,
     install: () => setPaymentsPort(fake.port),
