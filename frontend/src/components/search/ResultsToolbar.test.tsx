@@ -5,30 +5,22 @@ import { LanguageProvider } from '@/components/i18n/LanguageProvider';
 import { ResultsToolbar } from './ResultsToolbar';
 
 function renderToolbar(props: Partial<React.ComponentProps<typeof ResultsToolbar>> = {}) {
-  const onSortChange = vi.fn();
   const onToggleMap = vi.fn();
   const result = render(
     <LanguageProvider>
-      <ResultsToolbar
-        sort="updated"
-        onSortChange={onSortChange}
-        total={34}
-        showMap
-        onToggleMap={onToggleMap}
-        {...props}
-      />
+      <ResultsToolbar total={34} showMap onToggleMap={onToggleMap} {...props} />
     </LanguageProvider>,
   );
-  return { ...result, onSortChange, onToggleMap };
+  return { ...result, onToggleMap };
 }
 
 describe('ResultsToolbar', () => {
-  it('renders sort selector on the left, results count and map toggle on the right', () => {
+  it('renders the results count and map toggle, and no sort control (it lives in the filters)', () => {
     renderToolbar({ total: 411, showMap: true });
-    expect(screen.getByText('Sort by:')).toBeInTheDocument();
     expect(screen.getByText('411 results')).toBeInTheDocument();
     const toggle = screen.getByRole('switch', { name: 'Map' });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByText('Sort by:')).not.toBeInTheDocument();
   });
 
   it('uses singular count for 1 result and omits count when loading', () => {
@@ -37,7 +29,7 @@ describe('ResultsToolbar', () => {
 
     rerender(
       <LanguageProvider>
-        <ResultsToolbar sort="updated" onSortChange={vi.fn()} total={undefined} showMap onToggleMap={vi.fn()} />
+        <ResultsToolbar total={undefined} showMap onToggleMap={vi.fn()} />
       </LanguageProvider>,
     );
     expect(screen.queryByText(/result/)).not.toBeInTheDocument();

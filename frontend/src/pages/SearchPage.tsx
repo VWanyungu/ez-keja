@@ -5,12 +5,12 @@ import { FeaturedStrip } from '@/components/ads/FeaturedStrip';
 import { BuildingCard } from '@/components/buildings/BuildingCard';
 import { ActiveFilters } from '@/components/search/ActiveFilters';
 import { MobileFiltersSheet } from '@/components/search/MobileFiltersSheet';
+import { FilterPanel } from '@/components/search/FilterPanel';
 import { countActiveFilters } from '@/components/search/options';
 import { ResultsMap } from '@/components/search/ResultsMap';
 import { ResultsToolbar } from '@/components/search/ResultsToolbar';
 import { SearchBar } from '@/components/search/SearchBar';
 import { SearchExtras } from '@/components/search/SearchExtras';
-import { SearchPanel } from '@/components/search/SearchPanel';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { LoadingState } from '@/components/shared/LoadingState';
@@ -22,7 +22,7 @@ import { useLanguage } from '@/hooks/use-language';
 import { useAreas, useCategories } from '@/hooks/queries/use-reference';
 import { filtersFromParams, filtersToParams, RESULTS_PAGE_SIZE } from '@/lib/search-params';
 import { cn } from '@/lib/utils';
-import type { SearchFilters, SearchSort } from '@/types/search';
+import type { SearchFilters } from '@/types/search';
 
 export default function SearchPage() {
   const { t } = useLanguage();
@@ -54,10 +54,6 @@ export default function SearchPage() {
   const access = pages[0]?.access;
   const featured = current === 0 ? (pages[0]?.featured ?? []) : [];
   const selectedArea = areas.find((a) => a.id === filters.areaId);
-
-  const handleSortChange = (sort: SearchSort) => {
-    setFilters({ ...filters, sort: sort === 'updated' ? undefined : sort });
-  };
 
   const goToPage = async (target: number) => {
     if (target >= pages.length) await search.fetchNextPage();
@@ -115,7 +111,14 @@ export default function SearchPage() {
             )}
           >
             <div className="min-h-0 overflow-hidden">
-              <SearchPanel expandable values={filters} onChange={setFilters} areas={areas} categories={categories} />
+              <FilterPanel
+                values={filters}
+                onChange={setFilters}
+                onDone={() => setFiltersOpen(false)}
+                areas={areas}
+                categories={categories}
+                access={access}
+              />
             </div>
           </div>
         </div>
@@ -128,19 +131,12 @@ export default function SearchPage() {
           areas={areas}
           categories={categories}
           total={total}
+          access={access}
         />
 
-        <ResultsToolbar
-          sort={filters.sort ?? 'updated'}
-          onSortChange={handleSortChange}
-          total={total}
-          showMap={showMap}
-          onToggleMap={setShowMap}
-          access={access}
-          vacantOnly={filters.vacantOnly !== false}
-          onVacantOnlyChange={(vacantOnly) => setFilters({ ...filters, vacantOnly: vacantOnly ? undefined : false })}
-        />
-        <SearchExtras access={access} />
+        <ResultsToolbar total={total} showMap={showMap} onToggleMap={setShowMap}>
+          <SearchExtras access={access} />
+        </ResultsToolbar>
 
         <div
           className={cn(

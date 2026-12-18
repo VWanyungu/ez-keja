@@ -4,11 +4,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useLanguage } from '@/hooks/use-language';
 import { categoryName } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import type { Access } from '@/types/pass';
 import type { Area, SpaceCategory } from '@/types/reference';
 import type { SearchFilters } from '@/types/search';
 import { MoreFilters } from './MoreFilters';
 import { ANY, countActiveFilters, formatKes, RENT_STEPS } from './options';
 import { QuickFilters } from './QuickFilters';
+import { SortAndVacancy } from './SortAndVacancy';
 
 interface MobileFiltersSheetProps {
   open: boolean;
@@ -18,6 +20,8 @@ interface MobileFiltersSheetProps {
   areas: Area[];
   categories: SpaceCategory[];
   total?: number;
+  /** The `access` of the results, for the vacancy switch (see SortAndVacancy). */
+  access?: Access;
 }
 
 const SectionLabel = ({ children }: { children: React.ReactNode }) => (
@@ -32,6 +36,7 @@ export function MobileFiltersSheet({
   areas,
   categories,
   total,
+  access,
 }: MobileFiltersSheetProps) {
   const { language, t } = useLanguage();
   const activeCount = countActiveFilters(values);
@@ -176,6 +181,8 @@ export function MobileFiltersSheet({
         <div className="rounded-2xl border border-border bg-muted/60">
           <MoreFilters values={values} onChange={onChange} />
         </div>
+
+        <SortAndVacancy values={values} onChange={onChange} access={access} className="rounded-2xl border border-border bg-muted/60 px-5 py-4" />
       </div>
 
       <footer className="grid grid-cols-2 gap-3 border-t border-border bg-card/95 px-4 py-3.5 backdrop-blur-md">

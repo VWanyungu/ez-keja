@@ -107,6 +107,12 @@ export const en = {
   'filters.showResults': 'Show {total} results',
   'filters.showOneResult': 'Show 1 result',
   'filters.apply': 'Show results',
+  'filters.sortBy': 'Sort by',
+  'filters.availability': 'Availability',
+  'filters.none': 'No filters applied',
+  'filters.appliedOne': '1 filter applied',
+  'filters.appliedMany': '{count} filters applied',
+  'filters.done': 'Done',
 
   // Building card
   'card.verified': 'Verified building',
@@ -404,6 +410,12 @@ export const sw: Partial<Record<MessageKey, string>> = {
   'filters.showResults': 'Onyesha matokeo {total}',
   'filters.showOneResult': 'Onyesha tokeo 1',
   'filters.apply': 'Onyesha matokeo',
+  'filters.sortBy': 'Panga kwa',
+  'filters.availability': 'Upatikanaji',
+  'filters.none': 'Hakuna kichujio kinachotumika',
+  'filters.appliedOne': 'Kichujio 1 kinatumika',
+  'filters.appliedMany': 'Vichujio {count} vinatumika',
+  'filters.done': 'Tayari',
 
   'card.verified': 'Jengo lililothibitishwa',
   'card.outdated': 'Upatikanaji unaweza kuwa umepitwa na wakati',

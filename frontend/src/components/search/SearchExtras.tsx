@@ -4,7 +4,7 @@ import { GatedAction } from '@/components/shared/GatedAction';
 import { useLanguage } from '@/hooks/use-language';
 import type { Access } from '@/types/pass';
 
-/** Two quiet links under the results toolbar: vacancy alerts (pass holders; others see the lock) and the way into assisted search. */
+/** Two quiet links on the results toolbar row: vacancy alerts (pass holders; others see the lock) and the way into assisted search. */
 export function SearchExtras({ access }: { access: Access | undefined }) {
   const { t } = useLanguage();
   return (
