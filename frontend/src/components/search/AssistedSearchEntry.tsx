@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
-import arrowUpRightUrl from '@/assets/icons/arrow-up-right.svg';
-import { Button, ButtonIcon } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/hooks/use-language';
 import { cn } from '@/lib/utils';
 
@@ -20,18 +19,26 @@ export function AssistedSearchEntry({ variant = 'card', className }: { variant?:
   }
 
   return (
-    <aside className={cn('flex flex-col items-start justify-between gap-6 rounded-3xl bg-muted p-6 sm:flex-row sm:items-center sm:p-8', className)}>
-      <div className="flex max-w-xl flex-col gap-1.5">
-        <h2 className="text-xl font-semibold tracking-[-0.01em]">{t('assistedEntry.title')}</h2>
-        <p className="text-[15px] leading-6 text-muted-foreground">{t('assistedEntry.body')}</p>
+    // A bold teal banner: faint outlined shapes behind, headline and button at the bottom-left.
+    <aside
+      className={cn(
+        'relative isolate flex min-h-[320px] flex-col justify-end gap-6 overflow-hidden rounded-[32px] bg-primary p-8 text-white sm:min-h-[360px] sm:p-10',
+        className,
+      )}
+    >
+      <svg aria-hidden viewBox="0 0 400 320" fill="none" stroke="white" strokeOpacity="0.3" className="pointer-events-none absolute -right-6 top-1/2 -z-10 hidden h-[110%] -translate-y-1/2 sm:block">
+        <circle cx="120" cy="210" r="95" />
+        <rect x="20" y="30" width="130" height="130" rx="24" transform="rotate(-14 85 95)" />
+        <rect x="170" y="40" width="90" height="250" rx="36" transform="rotate(28 215 165)" />
+        <rect x="250" y="70" width="110" height="110" rx="26" transform="rotate(45 305 125)" />
+        <path d="M300 220l70-25-25 70-14-30z" />
+      </svg>
+      <div className="flex max-w-xl flex-col gap-3">
+        <h2 className="text-3xl font-semibold leading-[1.1] tracking-[-0.02em] sm:text-4xl">{t('assistedEntry.title')}</h2>
+        <p className="text-[15px] leading-6 text-white/80">{t('assistedEntry.body')}</p>
       </div>
-      <Button asChild variant="solid" size="lg" className="shrink-0">
-        <Link to="/assisted-search">
-          {t('assistedEntry.cta')}
-          <ButtonIcon>
-            <img src={arrowUpRightUrl} alt="" className="size-4" />
-          </ButtonIcon>
-        </Link>
+      <Button asChild size="lg" className="w-fit bg-white py-3 pr-5 text-primary hover:bg-white/90">
+        <Link to="/assisted-search">{t('assistedEntry.cta')}</Link>
       </Button>
     </aside>
   );

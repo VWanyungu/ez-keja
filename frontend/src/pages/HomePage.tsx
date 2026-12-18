@@ -1,5 +1,4 @@
 import { Link, useNavigate } from 'react-router-dom';
-import arrowUpRightUrl from '@/assets/icons/arrow-up-right.svg';
 import heroUrl from '@/assets/hero.jpg';
 import { BannerSlot } from '@/components/ads/BannerSlot';
 import { BuildingCard } from '@/components/buildings/BuildingCard';
@@ -9,7 +8,7 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { Reveal } from '@/components/shared/Reveal';
-import { Button, ButtonIcon } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { useBuildingSearch } from '@/hooks/queries/use-building-search';
 import { useLanguage } from '@/hooks/use-language';
 import { useAreas, useCategories } from '@/hooks/queries/use-reference';
@@ -34,22 +33,17 @@ export default function HomePage() {
       <section className="relative min-h-[640px] overflow-hidden px-4 pb-24 pt-40 md:px-10 md:pt-[168px] lg:px-20">
         <div aria-hidden className="absolute inset-0">
           <img src={heroUrl} alt="" className="size-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-r from-background/95 via-background/60 via-[42%] to-transparent to-[82%]" />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/55 via-[42%] to-transparent to-[82%]" />
           {/* In dark mode the header text is light, so the bright sky needs a scrim behind it. */}
           <div className="absolute inset-x-0 top-0 hidden h-48 bg-gradient-to-b from-background/80 to-transparent dark:block" />
         </div>
         <div className="relative mx-auto flex w-full max-w-[1280px] flex-col gap-7">
-          <h1 className="relative max-w-[680px] text-5xl font-semibold leading-[1.04] tracking-[-0.03em] md:text-[64px]">
+          <h1 className="relative max-w-[680px] text-5xl text-white font-semibold leading-[1.04] tracking-[-0.03em] md:text-[64px]">
             {t('hero.title')}
           </h1>
-          <p className="relative max-w-[500px] text-[17px] leading-[26px] text-muted-foreground">{t('hero.body')}</p>
-          <Button asChild size="lg" className="relative w-fit">
-            <Link to="/search">
-              {t('hero.cta')}
-              <ButtonIcon>
-                <img src={arrowUpRightUrl} alt="" className="size-4" />
-              </ButtonIcon>
-            </Link>
+          <p className="relative max-w-[500px] text-[17px] leading-[26px] text-white/80">{t('hero.body')}</p>
+          <Button asChild size="lg" className="relative w-fit py-3 pr-5">
+            <Link to="/search">{t('hero.cta')}</Link>
           </Button>
           {/* Above the search form; it takes no space when there is no banner. */}
           <BannerSlot slot="home_top" className="relative" />
@@ -72,9 +66,12 @@ export default function HomePage() {
           <div className="flex justify-end">
             <Link
               to="/search"
-              className="text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-primary-bright"
+              className="inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-primary-bright"
             >
               {t('home.seeMore')}
+              <svg aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-3.5">
+                <path d="M4.67 11.33l6.66-6.66M11.33 10.67V4.67h-6" />
+              </svg>
             </Link>
           </div>
 

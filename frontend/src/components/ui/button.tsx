@@ -8,8 +8,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        // The teal call-to-action: a keyline in the page colour plus a soft teal ring (Figma "Button").
-        default: 'border-2 border-background bg-primary text-primary-foreground shadow-cta hover:bg-primary-dark',
+        default: 'bg-primary text-primary-foreground hover:bg-primary-dark',
         outline: 'bg-card text-foreground ring-1 ring-foreground/10 hover:bg-muted',
         ghost: 'text-foreground hover:bg-muted',
         // The primary button without the keyline and ring: one flat teal fill, for the lister pages.

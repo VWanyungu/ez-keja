@@ -69,7 +69,7 @@ export function BuildingCard({ building, access, className }: BuildingCardProps)
     ) : (
       <span className="flex flex-wrap items-center gap-x-1.5">
         <span className="font-medium text-foreground sm:text-white">{t(hasVacancy ? 'card.vacantNow' : 'card.fullyLet')}</span>
-        {updated && <span className={outdated ? 'text-orange' : 'text-muted-foreground sm:text-white/80'}>· {updated}</span>}
+        {updated && <span className={outdated ? 'text-orange' : 'text-muted-foreground sm:text-white/80'}>{updated}</span>}
       </span>
     );
 

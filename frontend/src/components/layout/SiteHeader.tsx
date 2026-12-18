@@ -86,7 +86,7 @@ export function SiteHeader() {
             aria-label={t('nav.account')}
             className="rounded-full transition-transform duration-500 ease-fluid hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
           >
-            <UserAvatar name={user.displayName} className="size-10 text-base" />
+            <UserAvatar name={user.displayName} className="size-8 text-sm" />
           </Link>
         ) : (
           // Nothing while the session is still loading, so a signed-in visitor never sees these flash.
