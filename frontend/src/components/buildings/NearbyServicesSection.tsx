@@ -3,7 +3,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useNearbyServices } from '@/hooks/queries/use-building-detail';
 import { useLanguage } from '@/hooks/use-language';
 import { selectPromotedProviders } from '@/lib/building-summary';
-import { ServiceCard } from '@/components/buildings/ServiceCard';
+import { ServiceCard, serviceGrid } from '@/components/buildings/ServiceCard';
 import { categoryName } from '@/lib/format';
 
 // Radix Select items cannot have an empty value, so "no filter" gets a sentinel.
@@ -47,7 +47,7 @@ export function NearbyServicesSection({ areaId }: { areaId: string }) {
               {t('services.promoted')}
             </h3>
           </div>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className={serviceGrid}>
             {promoted.map((provider) => (
               <ServiceCard key={provider.id} provider={provider} />
             ))}
@@ -80,7 +80,7 @@ export function NearbyServicesSection({ areaId }: { areaId: string }) {
             </Select>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className={serviceGrid}>
             {filtered.map((provider) => (
               <ServiceCard key={provider.id} provider={provider} />
             ))}

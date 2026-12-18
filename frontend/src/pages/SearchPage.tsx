@@ -4,6 +4,7 @@ import { BannerSlot } from '@/components/ads/BannerSlot';
 import { FeaturedStrip } from '@/components/ads/FeaturedStrip';
 import { BuildingCard } from '@/components/buildings/BuildingCard';
 import { ActiveFilters } from '@/components/search/ActiveFilters';
+import { FiltersButton } from '@/components/search/FiltersButton';
 import { MobileFiltersSheet } from '@/components/search/MobileFiltersSheet';
 import { FilterPanel } from '@/components/search/FilterPanel';
 import { countActiveFilters } from '@/components/search/options';
@@ -67,38 +68,7 @@ export default function SearchPage() {
         <div className="flex flex-col">
           <div className="flex items-center gap-3">
             <SearchBar className="min-w-0 flex-1" values={filters} onChange={setFilters} />
-            <button
-              type="button"
-              aria-expanded={filtersOpen}
-              aria-controls={filterPanelId}
-              aria-label={
-                activeFilterCount > 0
-                  ? t('filters.buttonWithCount', { count: activeFilterCount })
-                  : t('filters.button')
-              }
-              onClick={() => setFiltersOpen((open) => !open)}
-              className={cn(
-                'relative flex size-[58px] shrink-0 items-center justify-center gap-2 rounded-full border text-sm font-medium transition-colors duration-300 ease-fluid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto sm:px-5',
-                filtersOpen || activeFilterCount > 0
-                  ? 'border-transparent bg-accent text-accent-foreground hover:bg-tint'
-                  : 'border-line bg-muted text-foreground hover:bg-card',
-              )}
-            >
-              <svg viewBox="0 0 18 18" fill="none" className="size-[18px] shrink-0" aria-hidden>
-                <path
-                  d="M2.5 4.5h13M5.5 9h7M7.5 13.5h3"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span className="hidden sm:inline">{t('filters.button')}</span>
-              {activeFilterCount > 0 && (
-                <span className="pointer-events-none absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-none text-primary-foreground ring-2 ring-background">
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
+            <FiltersButton open={filtersOpen} count={activeFilterCount} controls={filterPanelId} onClick={() => setFiltersOpen((open) => !open)} />
           </div>
 
           <div

@@ -10,11 +10,14 @@ const DEBOUNCE_MS = 350;
 interface SearchBarProps {
   values: SearchFilters;
   onChange: (next: SearchFilters) => void;
+  /** Overrides the default label and placeholder (the property search's). */
+  label?: string;
+  placeholder?: string;
   className?: string;
 }
 
 /** Free-text search over building and area names. Typing searches after a short pause; Enter or the button searches at once. */
-export function SearchBar({ values, onChange, className }: SearchBarProps) {
+export function SearchBar({ values, onChange, label, placeholder, className }: SearchBarProps) {
   const { t } = useLanguage();
   const [text, setText] = useState(values.q ?? '');
   // What the URL last held or we last sent: the guard against echoing our own change back.
@@ -62,8 +65,8 @@ export function SearchBar({ values, onChange, className }: SearchBarProps) {
         value={text}
         maxLength={MAX_QUERY_LENGTH}
         onChange={(e) => setText(e.target.value)}
-        aria-label={t('search.label')}
-        placeholder={t('search.placeholder')}
+        aria-label={label ?? t('search.label')}
+        placeholder={placeholder ?? t('search.placeholder')}
         className="min-w-0 flex-1 bg-transparent text-[15px] leading-6 text-foreground placeholder:text-muted-foreground focus:outline-none [&::-webkit-search-cancel-button]:hidden"
       />
       <button
